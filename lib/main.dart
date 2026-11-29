@@ -5567,6 +5567,12 @@ class _ClientMainPageState extends State<ClientMainPage>
             ]),
             _settingsGroup(AppL.dataSection, [
               _navSettingRow(
+                Icons.send_rounded,
+                AppL.lang == 'en' ? 'Send progress to coach (.gymlog)' : 'Invia progressi al coach (.gymlog)',
+                _esportaProgressi,
+                sub: AppL.lang == 'en' ? 'File for GymCoach, also copied to clipboard' : 'File per GymCoach, copiato anche negli appunti',
+              ),
+              _navSettingRow(
                 Icons.file_open_rounded,
                 AppL.lang == 'en' ? 'Import progress (.gymlog)' : 'Importa progressi (.gymlog)',
                 _importaProgressiDaFile,
@@ -5688,6 +5694,35 @@ class _ClientMainPageState extends State<ClientMainPage>
         _loadData();
       }
     });
+  }
+
+  /// Stesso formato di "Invia progressi" di Gym Logbook: "TIPO:PROGRESSI_GYM\n" + {clientName, logs}.
+  Future<void> _esportaProgressi() async {
+    Navigator.pop(context);
+    final en = AppL.lang == 'en';
+    final messenger = ScaffoldMessenger.of(context);
+    final logs = history.whereType<Map>().toList();
+    if (logs.isEmpty) {
+      messenger.showSnackBar(SnackBar(content: Text(en ? 'No workouts to send yet.' : 'Nessun allenamento da inviare.')));
+      return;
+    }
+    final name = ((await SharedPreferences.getInstance()).getString('athlete_name') ?? '').trim();
+    final text = 'TIPO:PROGRESSI_GYM\n${jsonEncode(name.isEmpty ? logs : {'clientName': name, 'logs': logs})}';
+    await Clipboard.setData(ClipboardData(text: text));
+    if (kIsWeb) {
+      messenger.showSnackBar(SnackBar(
+        content: Text(en ? 'Progress copied: paste it to your coach.' : 'Progressi copiati: incollali al tuo coach.'),
+        backgroundColor: Colors.green,
+      ));
+      return;
+    }
+    try {
+      final file = File('${(await getTemporaryDirectory()).path}/miei_progressi.gymlog');
+      await file.writeAsString(text, flush: true);
+      await Share.shareXFiles([XFile(file.path, mimeType: 'application/octet-stream')]);
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text('${en ? 'Export error' : 'Errore esportazione'}: $e')));
+    }
   }
 
   Future<void> _importaProgressiDaFile() async {
