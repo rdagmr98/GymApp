@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:gym_app/main.dart';
 
 void main() {
@@ -147,5 +148,28 @@ void main() {
 
     // Non trova una voce inesistente
     expect(updateHistoryEntrySeries(history, 'sid_999', 'Panca Piana', updated), isFalse);
+  });
+  test('importaStreakDaGymlog: badge e numero dal file più avanti, date per giorno le più recenti', () async {
+    SharedPreferences.setMockInitialValues({
+      'streak_count': 0,
+      'microcycle_done': '[]',
+      'last_session_date_Push': '2026-10-01T10:00:00.000',
+      'last_session_date_Legs': '2026-12-05T10:00:00.000',
+    });
+    const text = 'TIPO:PROGRESSI_GYM\n'
+        '{"streak":4,"streakDone":["Push"],"streakCompletedAt":null,"streakLastCycle":["Push","Pull","Legs"],'
+        '"lastSessionDates":{"Push":"2026-12-04T10:00:00.000","Legs":"2026-11-30T10:00:00.000"},"logs":[]}';
+    await importaStreakDaGymlog(text);
+    final p = await SharedPreferences.getInstance();
+    expect(p.getInt('streak_count'), 4);
+    expect(p.getString('microcycle_done'), '["Push"]');
+    expect(p.getString('last_session_date_Push'), '2026-12-04T10:00:00.000');
+    expect(p.getString('last_session_date_Legs'), '2026-12-05T10:00:00.000');
+    // file più indietro: lo streak attuale resta
+    await importaStreakDaGymlog(text.replaceFirst('"streak":4', '"streak":1'));
+    expect(p.getInt('streak_count'), 4);
+    // file vecchio senza streak: nessun effetto
+    await importaStreakDaGymlog('TIPO:PROGRESSI_GYM\n[]');
+    expect(p.getInt('streak_count'), 4);
   });
 }
