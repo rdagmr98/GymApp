@@ -5023,15 +5023,57 @@ List<Map<String, dynamic>> parseProgressiGym(String text) {
   return out;
 }
 
-/// Streak salvato nel .gymlog (0 se assente o file vecchio).
-int streakDaGymlog(String text) {
+/// Streak e badge del microciclo da mettere nel .gymlog (stessi campi di Gym Logbook).
+/// lastSessionDates serve alla regola dei 13 giorni di [updateStreak]: senza, dopo un cambio app
+/// i giorni sembrerebbero fermi e il primo allenamento azzererebbe lo streak.
+Future<Map<String, dynamic>> streakPerGymlog() async {
+  final p = await SharedPreferences.getInstance();
+  const pre = 'last_session_date_';
+  return {
+    'streak': p.getInt('streak_count') ?? 0,
+    'streakDone': jsonDecode(p.getString('microcycle_done') ?? '[]'),
+    'streakCompletedAt': p.getString('microcycle_completed_at'),
+    'streakLastCycle': jsonDecode(p.getString('microcycle_last_sessions') ?? '[]'),
+    'lastSessionDates': {
+      for (final k in p.getKeys())
+        if (k.startsWith(pre)) k.substring(pre.length): p.getString(k),
+    },
+  };
+}
+
+/// Streak e badge da un .gymlog: per ogni giorno tiene la data più recente; numero e badge
+/// si prendono dal file solo se è più avanti (streak più alto, o pari con più giorni fatti).
+Future<void> importaStreakDaGymlog(String text) async {
+  Map? d;
   try {
     final t = text.replaceFirst('\uFEFF', '').trim();
-    final d = jsonDecode(t.substring(t.indexOf('\n') + 1));
-    return d is Map && d['streak'] is int ? d['streak'] as int : 0;
-  } catch (_) {
-    return 0;
+    final j = jsonDecode(t.substring(t.indexOf('\n') + 1));
+    if (j is Map) d = j;
+  } catch (_) {}
+  if (d == null || d['streak'] is! int) return; // file vecchio, senza streak
+  final p = await SharedPreferences.getInstance();
+  final dates = d['lastSessionDates'];
+  if (dates is Map) {
+    for (final e in dates.entries) {
+      final k = 'last_session_date_${e.key}';
+      final inc = DateTime.tryParse('${e.value}');
+      final cur = DateTime.tryParse(p.getString(k) ?? '');
+      if (inc != null && (cur == null || inc.isAfter(cur))) await p.setString(k, inc.toIso8601String());
+    }
   }
+  final st = d['streak'] as int, cur = p.getInt('streak_count') ?? 0;
+  final done = [for (final x in (d['streakDone'] is List ? d['streakDone'] as List : const [])) '$x'];
+  final curDone = (jsonDecode(p.getString('microcycle_done') ?? '[]') as List).length;
+  if (st < cur || (st == cur && done.length <= curDone)) return;
+  await p.setInt('streak_count', st);
+  await p.setString('microcycle_done', jsonEncode(done));
+  final at = d['streakCompletedAt'];
+  if (at is String) {
+    await p.setString('microcycle_completed_at', at);
+  } else {
+    await p.remove('microcycle_completed_at');
+  }
+  await p.setString('microcycle_last_sessions', jsonEncode(d['streakLastCycle'] is List ? d['streakLastCycle'] : const []));
 }
 
 /// Unisce incoming a history senza duplicati (chiave session_id|exercise|date) e riordina per date crescente stabile.
@@ -5914,9 +5956,8 @@ class _ClientMainPageState extends State<ClientMainPage>
       messenger.showSnackBar(SnackBar(content: Text(AppL.noWorkoutsToSend)));
       return;
     }
-    final prefs = await SharedPreferences.getInstance();
-    final name = (prefs.getString('athlete_name') ?? '').trim();
-    final text = 'TIPO:PROGRESSI_GYM\n${jsonEncode({if (name.isNotEmpty) 'clientName': name, 'streak': prefs.getInt('streak_count') ?? 0, 'logs': logs})}';
+    final name = ((await SharedPreferences.getInstance()).getString('athlete_name') ?? '').trim();
+    final text = 'TIPO:PROGRESSI_GYM\n${jsonEncode({if (name.isNotEmpty) 'clientName': name, ...await streakPerGymlog(), 'logs': logs})}';
     await Clipboard.setData(ClipboardData(text: text));
     if (kIsWeb) {
       messenger.showSnackBar(SnackBar(
@@ -5998,12 +6039,10 @@ class _ClientMainPageState extends State<ClientMainPage>
               final n = mergeProgressi(history, voci);
               final prefs = await SharedPreferences.getInstance();
               await prefs.setString('client_history', jsonEncode(history));
-              // ponytail: tiene lo streak più alto, i giorni già fatti del microciclo non viaggiano nel file
-              final st = streakDaGymlog(text);
-              if (st > (prefs.getInt('streak_count') ?? 0)) {
-                await prefs.setInt('streak_count', st);
-                _streak = st;
-              }
+              await importaStreakDaGymlog(text);
+              final sd = await getStreakData();
+              _streak = sd.count;
+              _streakDone = sd.done;
               if (!mounted) return;
               setState(() {});
               _loadData();
