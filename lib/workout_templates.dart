@@ -179,6 +179,24 @@ const _days = <String, (String, List<String>, List<_Slot>)>{
     ('I', null, 'pushdown', 'pushdown'),
     ('K', 'deadBug', 'pallof', 'pallof'),
   ]),
+  'fbD': ('Full Body D', ['full_body'], [
+    ('H', 'legPress', 'hack', 'hack'),
+    ('C', 'spalleMacchina', 'spalleM', 'lento'),
+    ('C', 'rowMachine', 'tbar', 'tbar'),
+    ('C', 'chestPress', 'pancaIncl', 'pancaIncl'),
+    ('I', 'legExt', 'legExt', 'legExt'),
+    ('I', null, 'hammer', 'hammer'),
+    ('K', 'crunch', 'plankLat', 'abWheel'),
+  ]),
+  'fbE': ('Full Body E', ['full_body'], [
+    ('H', 'goblet', 'rdl', 'rdl'),
+    ('C', 'lat', 'trazioni', 'trazioni'),
+    ('C', 'manubri', 'dip', 'dip'),
+    ('C', 'stepUp', 'affondi', 'walking'),
+    ('I', 'alzLatMacchina', 'alzLatCavo', 'alzLatMacchina'),
+    ('I', null, 'overhead', 'french'),
+    ('K', 'deadBug', 'crunchCavo', 'legRaise'),
+  ]),
   'upA': ('Upper A', ['petto', 'dorso', 'spalle', 'braccia'], [
     ('H', 'chestPress', 'panca', 'panca'),
     ('C', 'lat', 'rematore', 'rematore'),
@@ -328,7 +346,7 @@ const _days = <String, (String, List<String>, List<_Slot>)>{
 // immagine muscoli di ogni giorno generato (assets/muscle). ponytail: per il full body non c'è
 // un'immagine intera, quindi A/B/C prendono spinta/tirata/gambe per distinguerli.
 const _dayImage = {
-  'fbA': 'push.png', 'fbB': 'pull.png', 'fbC': 'gambe.png',
+  'fbA': 'push.png', 'fbB': 'pull.png', 'fbC': 'gambe.png', 'fbD': 'spalle.png', 'fbE': 'glutei.png',
   'upA': 'push.png', 'upB': 'pull.png', 'loA': 'gambe.png', 'loB': 'gambe.png',
   'push': 'push.png', 'pull': 'pull.png', 'legs': 'gambe.png',
   'pettoTri': 'push.png', 'dorsoBi': 'pull.png', 'spalleCore': 'spalle.png',
@@ -371,6 +389,10 @@ const _types = <(String, String, String, String, String, bool, bool, List<String
   ('Split', 'Split', 'Petto e tricipiti, dorso e bicipiti, gambe, spalle e addome: la monofrequenza classica, tanto volume per gruppo.', 'Chest and triceps, back and biceps, legs, shoulders and abs: the classic once-a-week split with lots of volume per group.', 'split4', true, true, ['pettoTri', 'dorsoBi', 'legs', 'spalleCore']),
   ('Upper / Lower + PPL', 'Upper / Lower + PPL', 'Upper e lower, poi spinta, tirata e gambe: ogni muscolo 2 volte a settimana con 5 sedute.', 'Upper and lower, then push, pull and legs: each muscle twice a week over 5 sessions.', 'ulppl5', true, false, ['upA', 'loA', 'push', 'pull', 'legs']),
   ('Split', 'Split', 'Un gruppo al giorno: petto, dorso, gambe, spalle, braccia. Monofrequenza con il massimo volume per seduta.', 'One muscle group a day: chest, back, legs, shoulders, arms. Once a week with maximum volume per session.', 'split5', true, true, ['petto', 'dorso', 'legs', 'spalle', 'braccia']),
+  // con questi ogni combinazione possibile dei filtri ha almeno una scheda per livello
+  ('Upper / Lower / Full body', 'Upper / Lower / Full body', 'Parte alta, parte bassa e un total body: ogni muscolo 2 volte a settimana con sole 3 sedute.', 'Upper body, lower body and a full body session: each muscle twice a week in just 3 sessions.', 'ulfb3', true, false, ['upA', 'loA', 'fbB']),
+  ('Full body', 'Full body', 'Quattro sedute total body da A a D: ogni muscolo più volte a settimana con poco volume per seduta, sedute corte.', 'Four whole-body sessions A to D: each muscle several times a week with little volume per session, short sessions.', 'fb4', false, false, ['fbA', 'fbB', 'fbC', 'fbD']),
+  ('Full body', 'Full body', 'Cinque sedute total body brevi da A a E, per chi va in palestra quasi ogni giorno: resta lontano dal cedimento per recuperare tra una seduta e la successiva.', 'Five short whole-body sessions A to E, for those who train almost every day: stay well short of failure to recover between sessions.', 'fb5', false, false, ['fbA', 'fbB', 'fbC', 'fbD', 'fbE']),
 ];
 
 Map<String, dynamic> _tpl(int lv, String nameIt, String nameEn, String descIt, String descEn,
@@ -393,12 +415,12 @@ List<Map<String, dynamic>> get kWorkoutTemplates => [
         for (final t in _types) _tpl(lv, t.$1, t.$2, t.$3, t.$4, t.$5, t.$6, t.$7, t.$8),
       _tpl(1, 'Focus glutei', 'Glute focus', 'Glutei e femorali 2 volte a settimana, con una seduta di parte alta in mezzo.', 'Glutes and hamstrings twice a week, with an upper-body session in between.', 'glutei3', true, false, ['gluteiA', 'upA', 'gluteiB']),
       _tpl(1, 'Focus glutei', 'Glute focus', 'Due sedute glutei e due di parte alta: massimo lavoro sui glutei mantenendo il resto del corpo allenato.', 'Two glute sessions and two upper-body sessions: maximum glute work while keeping the rest trained.', 'glutei4', true, false, ['gluteiA', 'upA', 'gluteiB', 'upB']),
-      _gianmarco(),
     ];
 
 // Scheda personale (import .workout), lasciata com'era.
 Map<String, dynamic> _gianmarco() => {
       'id': 'gianmarco',
+      'author': true,
       'name': 'Scheda Gianmarco',
       'desc': _l('Split personale petto, dorso, gambe, spalle, braccia.', 'Personal split: chest, back, legs, shoulders, arms.'),
       'info': '',
@@ -443,9 +465,37 @@ Map<String, dynamic> _gianmarco() => {
       ],
     };
 
-const List<Map<String, dynamic>> kCuratedWorkoutTemplates = [];
+// Schede fatte a mano da Gianmarco: le stesse dei modelli del coach (app_pt, kCuratedWorkoutTemplates),
+// in cima alla lista con la stella. Livello e frequenza servono ai filtri.
+Map<String, dynamic> _mia(String name, String descIt, String descEn, int lv, bool mono, String payload) => {
+      'name': name,
+      'desc': _l(descIt, descEn),
+      'info': '',
+      'level': lv,
+      'levelName': _l(_levelNames[lv].$1, _levelNames[lv].$2),
+      'split': true,
+      'mono': mono,
+      'author': true,
+      'payload': payload,
+    };
+
+List<Map<String, dynamic>> get kCuratedWorkoutTemplates => [
+      _gianmarco(),
+      _mia('Ivan A/B', '2 giorni · upper / lower', '2 days · upper / lower', 0, true,
+          'GYM1:H4sIAApl5WkC_82VUWvbMBDHv4rQsw1Nuo2tb03WjUG6GZq3EcJZvsXHZElIctqs7LvvZJs2c9Y-ZsYgzJ18-p3811-PUmlCE79Cg_JKftmDkZn0to1kOPD9UVZwGJLXnMEH9IoChi5n-kQBRoEoCAzwlAh-h_EOI895w7XQhRWFyB_M5tnsInufvduksLJ79Ic1pRIfLjJJJqK_GeoX0AaOz-acMDZiseZ1ZP--7IixD4TWoQ8YPzOzk1c8fUc_PpHGga1Eo-rceQxB_s6ekVH9FB95GAFf_gv4jLiOkbZV4jqCXUEUt6Dq9Eumhash5q7VurL35q_t5RgexAJCsJOTRECIWOUKSo25t_fH4MvWa6GsEQvSrGpCP7UtL8GXqHWumPSE_BZ85KSdGHMNTYN-QN4k6GdXWbzkKivciaI7t6828zbr-jmn6HF3aiiJ9uYhoglkzYh4frr9Z8bFJ7IRclLN1DyFecfivqttqyv0vSCSGSY3hImRh4ZinTe9U-dhYD7VyrX-xQ4k2NbRg6aJdVG1Tdk5jO75cg9c_ph_7UmRo0gCSCxhP7UOvHXI11Kox9fSN169RqhE6gDdiwf2fzdgB85t7Di3R8d3w88fY9uharUJAAA'),
+      _mia('Angela 3 Day', '3 giorni · split personalizzata', '3 days · custom split', 1, false,
+          'GYM1:H4sIAApl5WkC_82Wb2_aMBDGv0qU11gCtkms7ygr2ws6ocFeTVXlOAc54diZ_7RlVb_7ziR0WdKiVZpClAghX-z8zr7nyT3GQiIo95XnEF_EU7UFyeNBbLR3qGjox2Oc8n0VXnqbURAewAi0YA9hVcW4EjxaIldhvuNmC24Fjp55T8tBYRdoHU2YDA7XTRgU-g7Mfo1hgY_DQYzKgbmqVl9yb2l8NKaA0g6Wa3pLXP6fHaChHLC-AGPBfSboIr6gx7e4maOEiiwBJTJWGLA2fhr8AfZSwj665NbqnhFb4A5SJngigRl9X8f-pnOuaJejT8BTiRvXYH_XZu-Q3FR0LD3S1dC_YBGtM-Ntv5gzLG5diVWDXRsUWKDDiGM043d4skZGwwHdXe91AawgSab6XtXR5yZUfLQ8VHzfqFOfJwlIyeyOBMgE7XsGJn66CQnUrUbKV62GprDvxenUJoPj3WFy4TQYReo2A2JHWhW7nnlMQUi3aeBqKHSapF44bU5qtKyc0bBjmfIj29td5UzEbWOZeSMjoVV0zZVPDEZTSS9X3GF_tSqIuZXDNTeOgrp32BnPczAVdMNXFrB9zVZWPz13h5O5REndDIKBvjUGAbF-EJTOiz5_3i-qhG273wqoVw8OlEWt_kGqXQPDM1sDOhR7g3fc5O0atinIVaa9TMGUxUDSFCLDVid-3qqwObqM5TyQAbMVcbtQpvIXtb_R3GjluMSelcqzJ24CHzOcFn-BfkE_pk3_4W_6cWmOb0th8t9SkCXkMYkbun4D0U-glBEOAAA'),
+      _mia('Elisa PPL', '3 giorni · pull / push / legs', '3 days · pull / push / legs', 1, true,
+          'GYM1:H4sIAApl5WkC_9WWwW7bMAyGX0Xw2QKabgO23lY33Q7dFjS5DUGgyExMTJY8Sm6aFX33UbFbGE2Q9ZRqsA-2RMuf6Z8_9ZBpg2DDd1VDdpGNDXqV5Rm5NqDlkZ8PWam2_eykNUbwLQfAPZBGD34XYrv5b0pX_JS4dRsOCYrWEKYQOOY9LwmNv0Ef-IGP-e6Yx0Ht7oC2M4wLfDrLM7QBaNyvPlGt5_HROU9YF2Ay47dk3XWx44ZuwLcNkIfwhcGb7ILD17i6RgM9mQcVoJTkNrLuILPH_Jn7RgXRs7_gfrfPfUJqo4JsOOel29ghb9GSEcqIQt05cam8d0lha7U0IDVDDqFvXa0sKiuuQJUGV-GfEhmd8XlCbuoJZflEONQIrEXMe2LCNrDuMz2PsMNa9dWxWi0q8EFMCLyP2o_iV2mpKALKJgIeqtmCnEahnWV62y4Jk4Iv23q5BGPkymyH1D_45RWrS8wINTRifB_AenQ2KXrXUy7CjnIBz5SDT7kmsLrqFJRm7v0v9k6piSsBaIg-rVxrSqCU5e9rDNWT8KXvibt6GH7LZ_OHW5vgFgakDB61p9GHfHQebfVNfofpECUpXn7Pr6K_HrGrOH1Iain4794_mf5ueUcRvekSjbIagdLaWPgI-LK7vc6Ldk35tH055vigBX3FRswqru-QmCoqbBahA_u_thDzx79h3fVZEQwAAA'),
+      _mia('Gaetano PPL', '3 giorni · pull / push / legs', '3 days · pull / push / legs', 2, true,
+          'GYM1:H4sIAApl5WkC_82Wb2-bMBDGvwry6zCl3R9tfbdmbTUp2dCSd1UUHeYKVo3NbNOUVf3uOwONUkqjvAooURTZ5vy788NzfmJcClTuF-TILtgNoAOl2YQZXTqhaOz2iSVQtfNRKSVNxjqpIjDO0jSLDXAugK0nLC8tl_gzh9QvLmjxh0Kl9AA-ouHCoq3jqSbYAnhGWwR_9JaWODApuiX6oJ9pfyzsXFhHD3yZfK0_Z9O1H-f6AU21Ej7Gt-mECeXQXLUbRFBaGj87pwmlHUYr2og1_2d1ptgM2LJAY9HdUKIFu6Dlqbi7FhJbOIvgMAmN3oZ5w8meJzt0XwesgkuwVnfYP_WwD0HOIZbo-fe55-CCtuwHsc-mk5fvCckluNCLJtFbtU89K40MuFbBpZCguECDYyt6DCZGKUNOqG_QQQYzeNBHyGWYujdS6UVf0FtOeXWpP_ZSnxA5gzxH0zKvPfW-Sdmsa1K2AHpj-zzKZoc8amY0F7X2FqDK2IixCS8p87hW3p2sXp1eDQ7CK0-M8V2vhEpbk-qgR8jvgx_0c1B0dU84IXBBQJvEU-2hLjNdygRNEBm01lur91YYXUvIhcte-lhoW-iw8ND76XyX_6h3BNQl0IA8RjanPYOd2GVDGBqg8MdnMLhtvZdAx8HmmNqug6WQxz0GVg8fcjCK1ahzbKKUmL5V4PJvSVeUg71-8EO0nvHVrYpKfPXoUFmhVYf2vGtaJ64w7rg6wL69j8pgPW33DrIygotCuOM62QAiNrrA0F8iunfW37R7hpAEPgUs3tXHGHqxblk3rmbd9Grm2qDiWa-VDKubnafa-9LfwA2dBhrvqevn_68FreTfDgAA'),
+      _mia('Valentina 4/4', '4 giorni · split completa', '4 days · full split', 1, true,
+          'GYM1:H4sIAApl5WkC_82Y0U7bMBSGX8XKzW6SDWiZgDsosE2CrYJuu5gQOnFOU6uOndkO0CHeZ--xF9txUlhpSmGlrSJFVZs48Xdi-_9_9zbgUqBynyHDYC_4BpJ-CAVBGBhd0Dc6--M2SGA0bvFdmyFdYJvv2tQm1smoC8ZZanURBllhucRPGaS-aV5I-TZXKbXDGzRcWLTl01T1qBNw7BT4wHcSBg5Miu4c_bNa1Dvm9kRYRzdsboQ74fsLf47rKzSjnvD3726EgVAOzdH44V0oLJ3f3KILSjvs9qiToPreKavE6oQtcjQW3QcqMQ_2qHkq-seCSq_AJLjIwyf6WgV34QPwGWbgtEHGtWIHQoLiAk3D4GMwMUoZxXRL5HuMjL6erKJLleGIHYC1ulnoFsFhEnGIJU5TP3r3p6CK2IgV4p9TR2_-_GaFBSaBXRVyiGqRmpIii8vxmKqnZwQXuXCCgWAduBLNGgqjc6Q1YAfTa-AL9T5ASJgvAHN2dONQWaFVs_j1GPPSlZiX-IA5UcuxQcUHrGvQ2in8rRr-gvBLmDl2SCs24oZGA80kf8cUxD__xW-H5VGjb72IvsVuWAY3i-DzCu7uwgPX_WPref_4WUByv0rm-cg5NXTzNbldn41rljbPODl2J5jOnHhTpFshwb5i-i1kf5hGeYk2xdvQte55Z67vjyJn-3FScDKOZiEPRH4J92QTxPv9vlbJs15QHmvEfZAiWShampMSBLLPzqBcknMn8k6pQzuzpGh13JzoIuPpHkWJwloBivWuPdtC6rm7avU0FWPkSsanRLT1khBuB_PEs4t8yA7po2mKmRPTZeLBHjme5mtITF996qMESJ2kcmwn_y9LI6HScZjty9GjCE4uBaxLAwwNLyL2CanuBvvyF0V1dmy0ciBXqldLCFB9j1nXgXERtA1FUy9i-wkjXqsV_xPeCrJexMwMWNfe8bEgentVKbD9vIClsnA4N_95m-8NSDFd80zeVVyT7qMzUN5-Dml7IkXfNW3jV-FFyT3eVAjsFEY2L_9xT7Vg9Ft3mnoq_Pk3y0B6b9Mz_55ZqicvxR4qd5t--WUhp7SgSbl003LFALIMTZ35BXvp14noUvbSF3d_AeQpIbSyFQAA'),
+      _mia('Andrea 4/4', '4 giorni · split completa', '4 days · full split', 1, false,
+          'GYM1:H4sIAApl5WkC_9WXX0_bMBDAv4qV50RraZEYb6WDDQmmCvo2VdPFuTbWHDuzHWiH-O47JwGytupQ2cBIfajs2P7d_7u7iEuByn2FAqPjaKQygxDFkdGVE4qWvt1FGaza7f6HIe2lOltNwDhLu7M4KirLJZ4XsKBPVCVlHOESDRcWbX1eNYcvged0JbvSt3SJA7NAd43-lgG9h6W9ENbRgf5B3O_FRzO_yPUNmtVU-As-9uJIKIfmtL19ApWl9f4BbSjtcDKlV6Lm_7iWCpsFW5VoLLrPJFUZHdPnCzE_ExJbMovgMEuMvk2KBjK6jx-5L8Cxlj0wbgkuKUnhmb5VXeIrLMBpg4xrxU6EBMUFmtDoUzApSpmkdCTxL3oDvG_FT43gohROMBBsDDciMG6jSyRwm6-DnxlUPGcTg9YGxpxVRVr7if1BGk-4IXw0XfhxZeRuVz_YlOENHJ0TZ3Q_8-RPKfXgJSn1-mdFMbJT9OGG6LUFX1UB1mN2LfZFlGyakyXdX2l7r-1vuSi_u4atm1J1AUqAYp8QMinmAYKbFjHJHhDXND5Ks4pTXQgswL3C4QGtG9Yg5-wKap_fqeyj2P8OybNfkZoTXWI83R_MpqI8ulvBhzXr4Z6sA7ZkBSz3Qm7g1jPQ4CUZaGw0F3UGugRVpUY8Iy6O3qZ-zOWqa6oJ5UtgEwoYCK0x8rU4Keta3PWtHK1rSrRvi3xfFBo594gN-bZO-jrXlczQhC2ELYTLH_AT2zJv2mMkf9HYwKhLRQNShFcQHj1fNoib6aqJgXNFM6ACB7tFaPPW_qlruH_qEjUiJp2Z4SlE1vLZ8D93VIOtln3rduqdFfcLXLDTpUNlhVahTXe4SPCRbQ3aDxsB8jazxZaZqC3LbCTpaQpyEep4t1UCkH6M1uwErNWhFTtIJW7HvqTEQzLpoMbQHIqC6tgG8DNa1t6Lctw_aVln978BapFsfKsUAAA'),
+    ];
 
 List<Map<String, dynamic>> get kAllWorkoutTemplates => [
-      ...kWorkoutTemplates,
       ...kCuratedWorkoutTemplates,
+      ...kWorkoutTemplates,
     ];
