@@ -6609,8 +6609,9 @@ class _ClientMainPageState extends State<ClientMainPage>
     ));
   }
 
-  /// Home (utente 2026-12-06, giro 2): streak, avvio rapido dell'allenamento del giorno e le 4 sezioni.
-  /// Le sezioni si aprono da qui e con indietro tornano qui.
+  /// Home (utente 2026-12-06): streak, avvio rapido dell'allenamento del giorno e le 4 sezioni.
+  /// I riquadri sono pieni di immagini (muscoli e GIF, il segno di GymApp): la versione con miniature
+  /// in fondo a riquadri vuoti è stata bocciata. Le sezioni si aprono da qui e con indietro tornano qui.
   Widget _buildHomePage() {
     final accent = appAccentNotifier.value;
     final dark = _isDarkCtx(context);
@@ -6621,63 +6622,75 @@ class _ClientMainPageState extends State<ClientMainPage>
         ? null
         : myRoutine.firstWhere((d) => d.dayName == want, orElse: () => myRoutine.first);
 
-    Widget imgs(List<String> paths, {bool white = false}) => Row(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            for (final p in paths.take(4))
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.only(right: 6),
-                  child: Align(
-                    alignment: Alignment.bottomCenter,
-                    child: AspectRatio(
-                      aspectRatio: 1,
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(10),
-                        child: Container(
-                          color: white ? Colors.white : (dark ? const Color(0xFF111113) : const Color(0xFFF4F4F6)),
-                          child: Image.asset(p, fit: white ? BoxFit.contain : BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox.shrink()),
-                        ),
+    Widget pic(String p, {bool white = false}) => Container(
+          margin: const EdgeInsets.all(1),
+          color: white ? Colors.white : Colors.black,
+          child: Image.asset(p, fit: white ? BoxFit.contain : BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox.shrink()),
+        );
+    // collage che riempie il riquadro: 1-2 immagini affiancate, 3-4 in griglia 2x2
+    Widget collage(List<String> paths, {bool white = false}) {
+      final c = [for (final p in paths.take(4)) pic(p, white: white)];
+      if (c.isEmpty) return Container(color: dark ? const Color(0xFF1C1C1E) : const Color(0xFFF4F4F6));
+      Widget row(List<Widget> r) => Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [for (final w in r) Expanded(child: w)],
+          );
+      return c.length < 3
+          ? row(c)
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [Expanded(child: row(c.sublist(0, 2))), Expanded(child: row(c.sublist(2)))],
+            );
+    }
+
+    Widget tile(int idx, IconData icon, String label, String sub, Widget visual) => GestureDetector(
+          onTap: () => setState(() => _currentIndex = idx),
+          child: Container(
+            foregroundDecoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: dark ? Colors.white12 : Colors.black12),
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(18),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  visual,
+                  // velo scuro in basso: l'etichetta si legge su qualsiasi immagine
+                  const DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        stops: [0.45, 1],
+                        colors: [Colors.transparent, Color(0xE6000000)],
                       ),
                     ),
                   ),
-                ),
-              ),
-          ],
-        );
-
-    Widget tile(int idx, IconData icon, String label, String sub, Widget visual) => Material(
-          color: dark ? const Color(0xFF1C1C1E) : Colors.white,
-          borderRadius: BorderRadius.circular(18),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(18),
-            onTap: () => setState(() => _currentIndex = idx),
-            child: Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(18),
-                border: Border.all(color: dark ? Colors.white10 : Colors.black12),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(children: [
-                    Icon(icon, color: accent, size: 22),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(color: dark ? Colors.white : Colors.black87, fontSize: 16, fontWeight: FontWeight.w800),
-                      ),
+                  Positioned(
+                    left: 12,
+                    right: 12,
+                    bottom: 12,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Row(children: [
+                          Icon(icon, color: accent, size: 20),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              label,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w900),
+                            ),
+                          ),
+                        ]),
+                        Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white70, fontSize: 12)),
+                      ],
                     ),
-                    Icon(Icons.chevron_right_rounded, color: muted),
-                  ]),
-                  const SizedBox(height: 2),
-                  Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: muted, fontSize: 12)),
-                  const SizedBox(height: 10),
-                  Expanded(child: visual),
+                  ),
                 ],
               ),
             ),
@@ -6691,11 +6704,57 @@ class _ClientMainPageState extends State<ClientMainPage>
           if (exerciseGifPath(e.name, e.gifFilename) case final g?) g,
     ];
     final sessions = sessioniFatte(history);
+    // allenamenti per settimana, ultime 8 (la più recente a destra)
+    final weeks = List.filled(8, 0);
+    final seen = <String>{};
+    final now = DateTime.now();
+    for (final e in history) {
+      if (e is! Map) continue;
+      final d = DateTime.tryParse('${e['date']}');
+      if (d == null || !seen.add('${e['session_id'] ?? e['date']}')) continue;
+      final w = now.difference(d).inDays ~/ 7;
+      if (w >= 0 && w < 8) weeks[7 - w]++;
+    }
+    final top = weeks.reduce(scala.max).clamp(1, 1 << 20);
+    final progressVisual = Container(
+      color: dark ? const Color(0xFF111113) : const Color(0xFFF4F4F6),
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 60),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('$sessions', style: TextStyle(color: accent, fontSize: 40, fontWeight: FontWeight.w900, height: 1.1)),
+          const SizedBox(height: 8),
+          Expanded(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final w in weeks)
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 3),
+                      child: FractionallySizedBox(
+                        alignment: Alignment.bottomCenter,
+                        heightFactor: (w / top).clamp(0.06, 1.0),
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: w == 0 ? accent.withAlpha(40) : accent,
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
 
     return LayoutBuilder(
       builder: (_, box) {
         final heroH = (box.maxHeight * 0.3).clamp(150.0, 220.0);
-        final tilesH = scala.max(300.0, box.maxHeight - heroH - 70);
+        final tilesH = scala.max(320.0, box.maxHeight - heroH - 70);
         return SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
           child: Column(
@@ -6710,44 +6769,22 @@ class _ClientMainPageState extends State<ClientMainPage>
                 _trainDayCard(day, heroH, suggested, accent),
               ] else
                 _buildTrainPage(),
-              const SizedBox(height: 16),
+              const SizedBox(height: 14),
               SizedBox(
                 height: tilesH,
                 child: Column(
                   children: [
                     Expanded(
                       child: Row(children: [
-                        Expanded(
-                          child: tile(1, Icons.play_circle_fill_rounded, AppL.train,
-                              AppL.chooseAndStartShort, imgs(dayImgs)),
-                        ),
+                        Expanded(child: tile(1, Icons.play_circle_fill_rounded, AppL.train, AppL.chooseAndStartShort, collage(dayImgs))),
                         const SizedBox(width: 12),
-                        Expanded(
-                          child: tile(2, Icons.view_list_rounded, AppL.mySchedule,
-                              AppL.editAndShare, imgs(exGifs, white: true)),
-                        ),
+                        Expanded(child: tile(2, Icons.view_list_rounded, AppL.mySchedule, AppL.editAndShare, collage(exGifs, white: true))),
                       ]),
                     ),
                     const SizedBox(height: 12),
                     Expanded(
                       child: Row(children: [
-                        Expanded(
-                          child: tile(
-                            3,
-                            Icons.bar_chart_rounded,
-                            AppL.progress,
-                            AppL.chartsAndRecords,
-                            Align(
-                              alignment: Alignment.bottomLeft,
-                              child: FittedBox(
-                                child: Text(
-                                  '$sessions',
-                                  style: TextStyle(color: accent, fontSize: 44, fontWeight: FontWeight.w900, height: 1),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
+                        Expanded(child: tile(3, Icons.bar_chart_rounded, AppL.progress, AppL.chartsAndRecords, progressVisual)),
                         const SizedBox(width: 12),
                         Expanded(
                           child: tile(
@@ -6755,7 +6792,7 @@ class _ClientMainPageState extends State<ClientMainPage>
                             Icons.menu_book_rounded,
                             AppL.exercises,
                             AppL.byMuscleWithGifs,
-                            imgs([for (final f in const ['petto.png', 'dorso.png', 'gambe.png', 'spalle.png']) muscleAssetPath(f)]),
+                            collage([for (final f in const ['petto.png', 'dorso.png', 'gambe.png', 'spalle.png']) muscleAssetPath(f)]),
                           ),
                         ),
                       ]),
@@ -6769,7 +6806,6 @@ class _ClientMainPageState extends State<ClientMainPage>
       },
     );
   }
-
 
   /// Streak fissa sopra entrambe le schede: badge dei giorni fatti nel microciclo.
   Widget _buildStreakBanner() {
@@ -7095,12 +7131,18 @@ class _ClientMainPageState extends State<ClientMainPage>
             Divider(color: _isDarkCtx(context) ? Colors.white12 : Colors.black87.withAlpha(10), height: 1),
             Expanded(
               child: _belowFold(
-                padding: EdgeInsets.fromLTRB(24, 16, 24, _bottomNavInset(c) + 24),
+                // righe esercizio a filo del bordo sinistro, il resto rientrato di 24
+                padding: EdgeInsets.fromLTRB(0, 16, 0, _bottomNavInset(c) + 24),
                 ad: _buildWorkoutProgressNativeAd(),
                 children: [
                   // ponytail: righe che crescono finché gli esercizi riempiono la pagina, come la vecchia lista (52-96)
                   for (int idx = 0; idx < day.exercises.length; idx++)
                     _dayExRow(c, day, idx, ((MediaQuery.of(c).size.height * 0.85 - 110) / day.exercises.length - 17).clamp(52.0, 96.0), accent),
+                  Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 24),
+                  child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
                   const SizedBox(height: 20),
                   Row(
                     children: [
@@ -7164,6 +7206,8 @@ class _ClientMainPageState extends State<ClientMainPage>
                       ],
                     ),
                   ],
+                  ]),
+                  ),
                 ],
               ),
             ),
@@ -7238,12 +7282,11 @@ class _ClientMainPageState extends State<ClientMainPage>
             children: [
               Container(
                 width: 4,
-                margin: const EdgeInsets.only(left: 8),
                 color: ex.supersetGroup > 0 ? Colors.deepPurpleAccent : Colors.transparent,
               ),
               Expanded(
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(8, 8, 16, 8),
+                  padding: const EdgeInsets.fromLTRB(0, 8, 16, 8),
                   child: Row(
                     children: [
                       ClipRRect(
@@ -7289,8 +7332,13 @@ class _ClientMainPageState extends State<ClientMainPage>
                         onTap: () async {
                           Navigator.pop(c);
                           final dayIdx = myRoutine.indexOf(day);
-                          if (dayIdx >= 0) await _editExercise(dayIdx, idx);
-                          if (mounted) _showWorkoutProgress(day);
+                          if (dayIdx < 0) return;
+                          await Navigator.push(
+                            context,
+                            MaterialPageRoute(builder: (_) => ScheduleBuilderScreen(editDay: dayIdx, editEx: idx)),
+                          );
+                          await _loadData();
+                          if (mounted && dayIdx < myRoutine.length) _showWorkoutProgress(myRoutine[dayIdx]);
                         },
                         child: Container(
                           width: 36,
@@ -8556,456 +8604,15 @@ class _ClientMainPageState extends State<ClientMainPage>
       _loadData();
     }
   }
-
-  Future<void> _editExercise(int dayIdx, int exIdx) async {
-    final accent = appAccentNotifier.value;
-    final original = myRoutine[dayIdx].exercises[exIdx];
-    final nameCtrl = TextEditingController(text: original.name);
-    final setsCtrl = TextEditingController(text: '${original.targetSets}');
-    final recoveryCtrl = TextEditingController(
-      text: '${original.recoveryTime}',
-    );
-    final pausaCtrl = TextEditingController(
-      text: '${original.interExercisePause}',
-    );
-    final noteCtrl = TextEditingController(text: original.notePT);
-    final cardioCtrl = TextEditingController(
-      text: '${original.cardioSeconds > 0 ? original.cardioSeconds : 300}',
-    );
-    int supersetGroup = original.supersetGroup;
-    int currentSets = original.targetSets;
-    List<TextEditingController> repsCtrls = List.generate(
-      original.repsList.length,
-      (i) => TextEditingController(text: '${original.repsList[i]}'),
-    );
-    ExerciseInfo? selectedExInfo;
-    if (original.gifFilename != null) {
-      selectedExInfo = findByGifSlug(original.gifFilename!);
-    }
-    bool isCardioMode = original.isCardio ||
-        (resolveExerciseInfo(original.name)?.category == 'cardio');
-    List<ExerciseInfo> suggestions = [];
-
-    await showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: _isDarkCtx(context) ? const Color(0xFF1C1C1E) : Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (c) => StatefulBuilder(
-        builder: (ctx, setS) {
-          void updateSets(String val) {
-            final n = (int.tryParse(val) ?? 1).clamp(1, 20);
-            setS(() {
-              currentSets = n;
-              while (repsCtrls.length < n)
-                repsCtrls.add(
-                  TextEditingController(
-                    text: repsCtrls.isNotEmpty ? repsCtrls.last.text : '10',
-                  ),
-                );
-              while (repsCtrls.length > n) {
-                repsCtrls.last.dispose();
-                repsCtrls.removeLast();
-              }
-            });
-          }
-
-          return Padding(
-            padding: EdgeInsets.only(
-              bottom: MediaQuery.of(ctx).viewInsets.bottom,
-            ),
-            child: DraggableScrollableSheet(
-              initialChildSize: 0.9,
-              minChildSize: 0.5,
-              maxChildSize: 0.95,
-              expand: false,
-              builder: (_, scrollCtrl) => ListView(
-                controller: scrollCtrl,
-                padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
-                children: [
-                  Center(
-                    child: Container(
-                      width: 40,
-                      height: 4,
-                      margin: const EdgeInsets.only(bottom: 16),
-                      decoration: BoxDecoration(
-                        color: _isDarkCtx(context) ? Colors.white24 : Colors.black26,
-                        borderRadius: BorderRadius.circular(2),
-                      ),
-                    ),
-                  ),
-                  Text(
-                    AppL.editExercise,
-                    style: TextStyle(
-                      color: accent,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 16,
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  TextField(
-                    controller: nameCtrl,
-                    style: TextStyle(color: _isDarkCtx(context) ? Colors.white : Colors.black87),
-                    decoration: InputDecoration(
-                      labelText: AppL.exerciseName,
-                      labelStyle: TextStyle(color: _isDarkCtx(context) ? Colors.white54 : Colors.black54),
-                      filled: true,
-                      fillColor: _isDarkCtx(context) ? Colors.black26 : Colors.black.withAlpha(10),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        borderSide: BorderSide.none,
-                      ),
-                    ),
-                    onChanged: (v) => setS(() {
-                      suggestions = searchExercises(v, limit: 6);
-                      isCardioMode = resolveExerciseInfo(v)?.category == 'cardio';
-                    }),
-                  ),
-                  if (suggestions.isNotEmpty)
-                    Container(
-                      margin: const EdgeInsets.only(top: 4),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF2C2C2E),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      constraints: const BoxConstraints(maxHeight: 240),
-                      child: ListView.separated(
-                        shrinkWrap: true,
-                        physics: const ClampingScrollPhysics(),
-                        itemCount: suggestions.length,
-                        separatorBuilder: (_, __) =>
-                            Divider(color: _isDarkCtx(context) ? Colors.white10 : Colors.black12, height: 1),
-                        itemBuilder: (_, i) {
-                          final ex = suggestions[i];
-                          return ListTile(
-                            contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 4,
-                            ),
-                            leading: ex.gifFilename != null
-                                ? ClipRRect(
-                                    borderRadius: BorderRadius.circular(8),
-                                    child: Image.asset(
-                                      exerciseAnimationAssetPath(
-                                        ex.gifFilename!,
-                                      ),
-                                      width: 48,
-                                      height: 48,
-                                      fit: BoxFit.cover,
-                                      errorBuilder: (_, __, ___) => const Icon(
-                                        Icons.fitness_center,
-                                        color: Colors.white30,
-                                      ),
-                                    ),
-                                  )
-                                : const Icon(
-                                    Icons.fitness_center,
-                                    color: Colors.white30,
-                                  ),
-                            title: Text(
-                              ex.name,
-                              style: TextStyle(
-                                color: _isDarkCtx(context) ? Colors.white : Colors.black87,
-                                fontSize: 13,
-                              ),
-                            ),
-                            onTap: () {
-                              nameCtrl.text = ex.name;
-                              setS(() {
-                                suggestions = [];
-                                selectedExInfo = ex;
-                                isCardioMode = ex.category == 'cardio';
-                              });
-                            },
-                          );
-                        },
-                      ),
-                    ),
-                  const SizedBox(height: 8),
-                  if (selectedExInfo != null &&
-                      selectedExInfo!.gifFilename != null) ...[
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(12),
-                      child: Image.asset(
-                        exerciseAnimationAssetPath(
-                          selectedExInfo!.gifFilename!,
-                        ),
-                        height: 140,
-                        width: double.infinity,
-                        fit: BoxFit.contain,
-                        errorBuilder: (_, __, ___) => const SizedBox.shrink(),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                  ],
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    activeThumbColor: accent,
-                    title: Text(
-                      AppL.timedCardio,
-                      style: TextStyle(color: _isDarkCtx(context) ? Colors.white : Colors.black87),
-                    ),
-                    value: isCardioMode,
-                    onChanged: (v) => setS(() => isCardioMode = v),
-                  ),
-                  if (isCardioMode) ...[
-                    TextField(
-                      controller: cardioCtrl,
-                      keyboardType: TextInputType.number,
-                      style: TextStyle(color: _isDarkCtx(context) ? Colors.white : Colors.black87),
-                      decoration: InputDecoration(
-                        labelText: AppL.cardioDurationSec,
-                        labelStyle: TextStyle(color: _isDarkCtx(context) ? Colors.white54 : Colors.black54),
-                        filled: true,
-                        fillColor: _isDarkCtx(context) ? Colors.black26 : Colors.black.withAlpha(10),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
-                          borderSide: BorderSide.none,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: pausaCtrl,
-                      keyboardType: TextInputType.number,
-                      style: TextStyle(color: _isDarkCtx(context) ? Colors.white : Colors.black87),
-                      decoration: InputDecoration(
-                        labelText: AppL.pauseSec,
-                        labelStyle: TextStyle(color: _isDarkCtx(context) ? Colors.white54 : Colors.black54),
-                        filled: true,
-                        fillColor: _isDarkCtx(context) ? Colors.black26 : Colors.black.withAlpha(10),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
-                          borderSide: BorderSide.none,
-                        ),
-                      ),
-                    ),
-                  ] else ...[
-                    Row(
-                      children: [
-                        Expanded(
-                          child: TextField(
-                            controller: setsCtrl,
-                            keyboardType: TextInputType.number,
-                            style: TextStyle(color: _isDarkCtx(context) ? Colors.white : Colors.black87),
-                            decoration: InputDecoration(
-                              labelText: AppL.sets,
-                              labelStyle: TextStyle(color: _isDarkCtx(context) ? Colors.white54 : Colors.black54),
-                              filled: true,
-                              fillColor: _isDarkCtx(context) ? Colors.black26 : Colors.black.withAlpha(10),
-                              border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(12),
-                                borderSide: BorderSide.none,
-                              ),
-                            ),
-                            onChanged: updateSets,
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: TextField(
-                            controller: recoveryCtrl,
-                            keyboardType: TextInputType.number,
-                            style: TextStyle(color: _isDarkCtx(context) ? Colors.white : Colors.black87),
-                            decoration: InputDecoration(
-                              labelText: AppL.recovery,
-                              labelStyle: TextStyle(color: _isDarkCtx(context) ? Colors.white54 : Colors.black54),
-                              filled: true,
-                              fillColor: _isDarkCtx(context) ? Colors.black26 : Colors.black.withAlpha(10),
-                              border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(12),
-                                borderSide: BorderSide.none,
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: TextField(
-                            controller: pausaCtrl,
-                            keyboardType: TextInputType.number,
-                            style: TextStyle(color: _isDarkCtx(context) ? Colors.white : Colors.black87),
-                            decoration: InputDecoration(
-                              labelText: AppL.pauseSec,
-                              labelStyle: TextStyle(color: _isDarkCtx(context) ? Colors.white54 : Colors.black54),
-                              filled: true,
-                              fillColor: _isDarkCtx(context) ? Colors.black26 : Colors.black.withAlpha(10),
-                              border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(12),
-                                borderSide: BorderSide.none,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    Text(
-                      AppL.repsPerSet,
-                      style: TextStyle(color: _isDarkCtx(context) ? Colors.white54 : Colors.black54, fontSize: 12),
-                    ),
-                    const SizedBox(height: 6),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: List.generate(
-                        currentSets,
-                        (i) => SizedBox(
-                          width: 58,
-                          child: TextField(
-                            controller: repsCtrls[i],
-                            keyboardType: TextInputType.number,
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              color: _isDarkCtx(context) ? Colors.white : Colors.black87,
-                              fontSize: 13,
-                            ),
-                            decoration: InputDecoration(
-                              labelText: 'S${i + 1}',
-                              labelStyle: TextStyle(
-                                color: _isDarkCtx(context) ? Colors.white38 : Colors.black38,
-                                fontSize: 11,
-                              ),
-                              filled: true,
-                              fillColor: _isDarkCtx(context) ? Colors.black26 : Colors.black.withAlpha(10),
-                              contentPadding: const EdgeInsets.symmetric(
-                                vertical: 8,
-                              ),
-                              border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(10),
-                                borderSide: BorderSide.none,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: 16),
-                  TextField(
-                    controller: noteCtrl,
-                    maxLines: 3,
-                    style: TextStyle(color: _isDarkCtx(context) ? Colors.white : Colors.black87),
-                    decoration: InputDecoration(
-                      labelText: AppL.notes,
-                      labelStyle: TextStyle(color: _isDarkCtx(context) ? Colors.white54 : Colors.black54),
-                      filled: true,
-                      fillColor: _isDarkCtx(context) ? Colors.black26 : Colors.black.withAlpha(10),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        borderSide: BorderSide.none,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    AppL.circuit,
-                    style: TextStyle(
-                      color: _isDarkCtx(context) ? Colors.white : Colors.black87,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 14,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    AppL.circuitHint,
-                    style: TextStyle(color: _isDarkCtx(context) ? Colors.white38 : Colors.black38, fontSize: 11),
-                  ),
-                  const SizedBox(height: 8),
-                  Row(
-                    children: List.generate(
-                      6,
-                      (i) => Padding(
-                        padding: const EdgeInsets.only(right: 8),
-                        child: GestureDetector(
-                          onTap: () => setS(() => supersetGroup = i),
-                          child: Container(
-                            width: 40,
-                            height: 40,
-                            decoration: BoxDecoration(
-                              color: supersetGroup == i
-                                  ? accent
-                                  : Colors.white10,
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: Center(
-                              child: Text(
-                                '$i',
-                                style: TextStyle(
-                                  color: supersetGroup == i
-                                      ? Colors.black
-                                      : Colors.white,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 20),
-                  SizedBox(
-                    width: double.infinity,
-                    child: ElevatedButton(
-                      onPressed: () {
-                        final name = nameCtrl.text.trim();
-                        if (name.isEmpty) return;
-                        final cardioSec = isCardioMode
-                            ? (int.tryParse(cardioCtrl.text) ?? 300).clamp(1, 86400)
-                            : 0;
-                        final sets = isCardioMode ? 1 : (int.tryParse(setsCtrl.text) ?? 3).clamp(1, 20);
-                        final repsList = isCardioMode ? [1] : repsCtrls.map((c) => int.tryParse(c.text) ?? 10).toList();
-                        final recovery = int.tryParse(recoveryCtrl.text) ?? 90;
-                        final pausa = int.tryParse(pausaCtrl.text) ?? 120;
-                        Navigator.pop(c);
-                        setState(() {
-                          final updated = ExerciseConfig(
-                            name: name,
-                            targetSets: sets,
-                            repsList: repsList,
-                            recoveryTime: recovery,
-                            interExercisePause: pausa,
-                            notePT: noteCtrl.text.trim(),
-                            noteCliente: original.noteCliente,
-                            supersetGroup: supersetGroup,
-                            gifFilename:
-                                selectedExInfo?.gifFilename ??
-                                original.gifFilename,
-                            useQuarterStep: original.useQuarterStep,
-                            cardioSeconds: cardioSec,
-                          );
-                          updated.results = original.results;
-                          myRoutine[dayIdx].exercises[exIdx] = updated;
-                        });
-                        _saveMyRoutine();
-                      },
-                      child: Text(
-                        AppL.save,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 16,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          );
-        },
-      ),
-    );
-  }
 }
 
 // --- COSTRUTTORE SCHEDA AUTONOMO ---
 class ScheduleBuilderScreen extends StatefulWidget {
-  const ScheduleBuilderScreen({super.key, this.importText, this.modelli = false, this.guidata = false});
+  const ScheduleBuilderScreen({super.key, this.importText, this.modelli = false, this.guidata = false, this.editDay, this.editEx});
   /// Parte subito la creazione guidata (scheda vuota: «Crea scheda»).
   final bool guidata;
+  /// Apre subito l'editor di quell'esercizio e, chiuso l'editor, torna indietro (modifica dalla pagina del giorno).
+  final int? editDay, editEx;
   /// Testo di una scheda .workout aperta da fuori (Apri con / condividi): propone subito l'import.
   final String? importText;
   /// Apre subito i modelli pronti (avvio rapido dalla scheda vuota).
@@ -9040,6 +8647,12 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
     if (mounted && widget.importText != null) _importaScheda(widget.importText!);
     if (mounted && widget.modelli) _mostraTemplateDialog();
     if (mounted && widget.guidata && _days.isEmpty) _creaSchedaGuidata();
+    final ed = widget.editDay, ee = widget.editEx;
+    if (mounted && ed != null && ee != null && ed < _days.length && ee < _days[ed].exercises.length) {
+      _aggiungiEsercizio(ed, editIdx: ee).then((_) {
+        if (mounted) Navigator.pop(context);
+      });
+    }
   }
 
   /// Esercizio dal catalogo con valori di partenza (3x10, 90 s): si cambiano toccandolo.
@@ -9975,7 +9588,9 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
           '"${localizeMixedLabel(template['name'] as String)}"?',
           style: TextStyle(color: _isDarkCtx(context) ? Colors.white : Colors.black87, fontSize: 16),
         ),
-        content: SingleChildScrollView(
+        content: SizedBox(
+          width: double.maxFinite,
+          child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -9993,10 +9608,39 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
                   child: Text(localizeMixedLabel('${d['dayName'] ?? ''}'),
                       style: TextStyle(color: accent, fontWeight: FontWeight.w700, fontSize: 13)),
                 ),
+                // GIF di ogni esercizio: chi inizia capisce che allenamento sta scegliendo
                 for (final e in ((d['exercises'] as List?) ?? const []).cast<Map>())
-                  Text(
-                    '${e['targetSets']}×${{...(e['repsList'] as List? ?? const [])}.join('/')}  ${localizedExerciseName('${e['name']}')}',
-                    style: TextStyle(color: _isDarkCtx(context) ? Colors.white54 : Colors.black54, fontSize: 12),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 3),
+                    child: Row(children: [
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(8),
+                        child: Container(
+                          width: 56,
+                          height: 56,
+                          color: Colors.white,
+                          child: switch (exerciseGifPath('${e['name']}', e['gifFilename'] as String?)) {
+                            final g? => Image.asset(g, fit: BoxFit.contain, errorBuilder: (_, __, ___) => const SizedBox.shrink()),
+                            null => const Icon(Icons.fitness_center_rounded, color: Colors.black26),
+                          },
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text(
+                            localizedExerciseName('${e['name']}'),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(color: _isDarkCtx(context) ? Colors.white : Colors.black87, fontSize: 13, fontWeight: FontWeight.w600),
+                          ),
+                          Text(
+                            '${e['targetSets']}×${{...(e['repsList'] as List? ?? const [])}.join('/')}',
+                            style: TextStyle(color: _isDarkCtx(context) ? Colors.white54 : Colors.black54, fontSize: 12),
+                          ),
+                        ]),
+                      ),
+                    ]),
                   ),
               ],
               const SizedBox(height: 12),
@@ -10006,6 +9650,7 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
               ),
             ],
           ),
+        ),
         ),
         actions: [
           TextButton(
@@ -10049,7 +9694,7 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
   }
 
   /// Form unico per aggiungere ([editIdx] null) o modificare un esercizio.
-  void _aggiungiEsercizio(int dayIdx, {int? editIdx}) {
+  Future<void> _aggiungiEsercizio(int dayIdx, {int? editIdx}) {
     final accent = appAccentNotifier.value;
     final orig = editIdx == null ? null : _days[dayIdx].exercises[editIdx];
     final nameCtrl = TextEditingController(text: orig?.name ?? '');
@@ -10089,7 +9734,7 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
       cardioSeconds: isCardioMode ? (int.tryParse(cardioCtrl.text) ?? 300).clamp(1, 86400) : 0,
     );
 
-    showModalBottomSheet(
+    return showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: _isDarkCtx(context) ? const Color(0xFF1C1C1E) : Colors.white,
