@@ -291,8 +291,7 @@ void main() async {
         .resolvePlatformSpecificImplementation<
           AndroidFlutterLocalNotificationsPlugin
         >();
-    await androidPlugin?.requestNotificationsPermission();
-    await androidPlugin?.requestExactAlarmsPermission();
+    // permesso notifiche: al primo allenamento, con spiegazione (chiediNotificheUnaVolta), non all'avvio
     // Canali con importanza corretta — allineati ad app_cliente
     await androidPlugin?.createNotificationChannel(
       const AndroidNotificationChannel(
@@ -540,10 +539,11 @@ const Duration _webDonationBannerHideDuration = Duration(days: 7);
 // ponytail: blocco donazione disattivato, riattivare mettendo true per ripristinare l'app che si blocca
 const bool kWebDonationLockEnabled = false;
 const String _webDonationVoluntaryLastShownKey = 'web_donation_voluntary_last_shown_at';
-const Duration _webDonationVoluntaryInterval = Duration(days: 30);
+const String _webWorkoutsDoneKey = 'web_workouts_done';
 
-Future<void> openPaypalDonationPage() async {
-  final uri = Uri.parse('https://paypal.me/gianmarcosare');
+/// [eur]: importo già compilato su paypal.me, altrimenti importo libero.
+Future<void> openPaypalDonationPage([int? eur]) async {
+  final uri = Uri.parse('https://paypal.me/gianmarcosare${eur == null ? '' : '/${eur}EUR'}');
   if (kIsWeb) {
     await launchUrl(uri, webOnlyWindowName: '_blank');
     return;
@@ -615,50 +615,116 @@ getWebDonationGateState() async {
   );
 }
 
-Future<void> maybeShowVoluntaryDonationReminder(BuildContext context) async {
+/// Offerta libera sul web (iPhone): nei momenti felici, traguardi di allenamenti o un record, mai un blocco.
+/// Traguardo al massimo una volta a settimana, record al massimo una volta al mese.
+Future<void> maybeShowVoluntaryDonationReminder(BuildContext context, {bool record = false}) async {
   if (!kIsWeb || kWebDonationLockEnabled) return;
   final prefs = await SharedPreferences.getInstance();
-  final lastShownRaw = prefs.getString(_webDonationVoluntaryLastShownKey);
-  final lastShown = DateTime.tryParse(lastShownRaw ?? '');
-  if (lastShown != null &&
-      DateTime.now().difference(lastShown) < _webDonationVoluntaryInterval) {
-    return;
-  }
+  final done = (prefs.getInt(_webWorkoutsDoneKey) ?? 0) + 1;
+  await prefs.setInt(_webWorkoutsDoneKey, done);
+  final milestone = const {5, 10, 25}.contains(done) || done % 50 == 0;
+  final lastShown = DateTime.tryParse(prefs.getString(_webDonationVoluntaryLastShownKey) ?? '');
+  final since = lastShown == null ? null : DateTime.now().difference(lastShown);
+  final show = milestone
+      ? (since == null || since.inDays >= 7)
+      : record && (since == null || since.inDays >= 30);
+  if (!show) return;
   await prefs.setString(_webDonationVoluntaryLastShownKey, DateTime.now().toIso8601String());
   if (!context.mounted) return;
+  final en = AppL.lang == 'en';
   final isDark = Theme.of(context).brightness == Brightness.dark;
+  Widget amount(BuildContext c, int eur) => OutlinedButton(
+    onPressed: () {
+      Navigator.pop(c);
+      openPaypalDonationPage(eur);
+    },
+    child: Text('$eur €', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+  );
   await showDialog<void>(
     context: context,
     builder: (c) => AlertDialog(
       backgroundColor: isDark ? const Color(0xFF1C1C1E) : Colors.white,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       title: Text(
-        AppL.lang == 'en' ? 'Support GymApp Web' : 'Sostieni GymApp Web',
+        milestone
+            ? (en ? '$done workouts!' : '$done allenamenti!')
+            : (en ? 'New personal record!' : 'Nuovo record personale!'),
         textAlign: TextAlign.center,
       ),
-      content: Text(
-        AppL.lang == 'en'
-            ? 'If GymApp Web is useful to you, consider a small voluntary donation to help fund development. It is completely optional, the app keeps working either way.'
-            : 'Se GymApp Web ti è utile, valuta una piccola donazione volontaria per sostenere lo sviluppo. È del tutto facoltativa, l\'app continua a funzionare comunque.',
-        textAlign: TextAlign.center,
-        style: TextStyle(color: isDark ? Colors.white70 : Colors.black87, height: 1.4),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            en
+                ? 'GymApp is free and will stay free. If it helps you, buy me a coffee: pay what you want, even 1 € helps.'
+                : 'GymApp è gratis e lo resterà. Se ti è utile, offrimi un caffè: offerta libera, anche 1 € aiuta.',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: isDark ? Colors.white70 : Colors.black87, height: 1.4),
+          ),
+          const SizedBox(height: 16),
+          Wrap(
+            alignment: WrapAlignment.center,
+            spacing: 10,
+            runSpacing: 10,
+            children: [amount(c, 1), amount(c, 3), amount(c, 5)],
+          ),
+          const SizedBox(height: 8),
+          TextButton(
+            onPressed: () {
+              Navigator.pop(c);
+              openPaypalDonationPage();
+            },
+            child: Text(en ? 'Another amount' : 'Altro importo'),
+          ),
+        ],
       ),
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(c),
-          child: Text(AppL.lang == 'en' ? 'Maybe later' : 'Magari più tardi'),
-        ),
-        ElevatedButton(
-          onPressed: () {
-            Navigator.pop(c);
-            openPaypalDonationPage();
-          },
-          child: Text(AppL.openPayPal),
+          child: Text(en ? 'Maybe later' : 'Magari più tardi'),
         ),
       ],
     ),
   );
 }
+
+/// Permesso notifiche chiesto una volta sola, al primo allenamento e spiegando a cosa serve (prima era in main(),
+/// prima ancora della scelta della lingua). Su web non serve.
+Future<void> chiediNotificheUnaVolta(BuildContext context) async {
+  if (kIsWeb) return;
+  final prefs = await SharedPreferences.getInstance();
+  if (prefs.getBool('notif_asked') ?? false) return;
+  await prefs.setBool('notif_asked', true);
+  final android = flutterLocalNotificationsPlugin
+      .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
+  // chi aggiorna l'app le ha già concesse: niente spiegazione
+  if (android == null || (await android.areNotificationsEnabled() ?? false)) return;
+  if (!context.mounted) return;
+  final en = AppL.lang == 'en';
+  await showDialog<void>(
+    context: context,
+    builder: (c) => AlertDialog(
+      icon: const Icon(Icons.notifications_active_rounded, size: 36),
+      title: Text(en ? 'Rest timer alerts' : 'Avvisi di fine recupero', textAlign: TextAlign.center),
+      content: Text(
+        en
+            ? 'GymApp tells you when the rest is over, even with the screen off. Allow notifications on the next screen.'
+            : 'GymApp ti avvisa quando il recupero è finito, anche a schermo spento. Consenti le notifiche nella schermata che segue.',
+        textAlign: TextAlign.center,
+      ),
+      actions: [TextButton(onPressed: () => Navigator.pop(c), child: Text(en ? 'Continue' : 'Continua'))],
+    ),
+  );
+  await android.requestNotificationsPermission();
+  await android.requestExactAlarmsPermission();
+}
+
+/// Allenamenti senza pubblicità a schermo intero, per la prima impressione.
+const int kNoInterstitialSessions = 3;
+
+/// Allenamenti fatti: sessioni distinte dello storico (le voci vecchie senza session_id contano per data).
+int sessioniFatte(List<dynamic> history) =>
+    {for (final e in history) if (e is Map) e['session_id'] ?? e['date']}.length;
 
 class AdManager {
   AdManager._();
@@ -5382,6 +5448,8 @@ class _ClientMainPageState extends State<ClientMainPage>
   }
 
   void _mostraAdEAvviaAllenamento(WorkoutDay day) {
+    // prima impressione: niente pubblicità a schermo intero nei primi allenamenti
+    if (sessioniFatte(history) < kNoInterstitialSessions) return _startWorkout(day);
     AdManager.instance.showStartInterstitialThenRun(() => _startWorkout(day));
   }
 
@@ -7720,6 +7788,9 @@ class _ClientMainPageState extends State<ClientMainPage>
 
   void _startWorkout(WorkoutDay d, {bool resume = false}) async {
     if (!await _handleWebDonationStartGate()) return;
+    if (!mounted) return;
+    await chiediNotificheUnaVolta(context);
+    if (!mounted) return;
     
     // Una volta sola: chi è nuovo fa la prova guidata, chi aggiorna legge la novità del peso prima della serie
     final prefs = await SharedPreferences.getInstance();
@@ -11949,11 +12020,15 @@ class _WorkoutEngineState extends State<WorkoutEngine>
   // Pubblicità e promemoria donazione a fine allenamento; il riepilogo è già la schermata del motore.
   void _afterFinish() {
     if (!kIsWeb) {
-      AdManager.instance.showInterstitialThenRun(() {});
+      // lo storico contiene già questo allenamento
+      if (sessioniFatte(widget.history) > kNoInterstitialSessions) AdManager.instance.showInterstitialThenRun(() {});
     } else if (kWebDonationLockEnabled) {
       _recordWebDonationPromptIfNeeded();
     } else {
-      maybeShowVoluntaryDonationReminder(context);
+      maybeShowVoluntaryDonationReminder(
+        context,
+        record: sessionRecords(widget.history, _allCompletedExercises, _sessionId).isNotEmpty,
+      );
     }
   }
 
@@ -14479,8 +14554,6 @@ class _WorkoutEngineState extends State<WorkoutEngine>
     final bool dark = _isDarkCtx(context);
     final Color fg = dark ? Colors.white : Colors.black87;
     final Color muted = dark ? Colors.white.withAlpha(90) : Colors.black54;
-    final TextStyle big = TextStyle(color: fg, fontSize: 34, fontWeight: FontWeight.w800, height: 1.1);
-    final TextStyle small = TextStyle(color: muted, fontSize: 15, fontWeight: FontWeight.w600);
 
     // Volta scorsa della serie che viene dopo; senza storico le reps obiettivo della scheda.
     final last = prossimoConfig == null ? const <String, dynamic>{} : _getSuggest(prossimoConfig.name, nextSet);
@@ -14505,7 +14578,8 @@ class _WorkoutEngineState extends State<WorkoutEngine>
         // normali); scorrendo, sotto, la pubblicità.
         child: LayoutBuilder(
           builder: (ctx, box) {
-            final double ringSize = scala.min(box.maxHeight * 0.28, box.maxWidth * 0.7).clamp(110.0, 300.0);
+            // cerchio grande come prima: 85% della metà alta (richiesta utente 2026-12-06)
+            final double ringSize = scala.min((box.maxHeight - 40) / 2 * 0.85, box.maxWidth * 0.85).clamp(80.0, 320.0);
             return SingleChildScrollView(
               child: Column(
                 children: [
@@ -14672,20 +14746,17 @@ class _WorkoutEngineState extends State<WorkoutEngine>
                                                       ),
                                                     ],
                                                   ),
-                                                  FittedBox(
-                                                    fit: BoxFit.scaleDown,
-                                                    child: Text.rich(
-                                                      TextSpan(
-                                                        children: [
-                                                          if (lastReps > 0 && lastKg > 0) ...[
-                                                            TextSpan(text: formatWeightValue(lastKg, usePounds: _displayInPounds), style: big),
-                                                            TextSpan(text: ' ${_displayInPounds ? 'lb' : 'kg'}  ×  ', style: small),
-                                                          ],
-                                                          TextSpan(text: '${lastReps > 0 ? lastReps : nextPlan?.target ?? 0}', style: big),
-                                                          TextSpan(text: ' reps', style: small),
-                                                        ],
-                                                      ),
-                                                    ),
+                                                  const SizedBox(height: 6),
+                                                  // chips grandi: in palestra si leggono, il testo «kg × reps» no (Regole)
+                                                  Wrap(
+                                                    alignment: WrapAlignment.center,
+                                                    spacing: 10,
+                                                    runSpacing: 8,
+                                                    children: [
+                                                      if (lastReps > 0 && lastKg > 0)
+                                                        _pill(context, '${formatWeightValue(lastKg, usePounds: _displayInPounds)} ${_displayInPounds ? 'lb' : 'kg'}', fontSize: 22),
+                                                      _pill(context, '${lastReps > 0 ? lastReps : nextPlan?.target ?? 0} reps', fontSize: 22),
+                                                    ],
                                                   ),
                                                 ],
                                                 if (totSets > 1) ...[
