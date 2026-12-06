@@ -6703,7 +6703,7 @@ class _ClientMainPageState extends State<ClientMainPage>
             children: [
               if (day != null) ...[
                 Text(
-                  (_resumeDay != null ? AppL.resumeWorkoutYes : (AppL.lang == 'en' ? "Today's workout" : 'Allenamento di oggi')).toUpperCase(),
+                  (_resumeDay != null ? AppL.resumeWorkoutYes : AppL.todaysWorkout).toUpperCase(),
                   style: TextStyle(color: muted, fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 1.2),
                 ),
                 const SizedBox(height: 8),
@@ -6719,12 +6719,12 @@ class _ClientMainPageState extends State<ClientMainPage>
                       child: Row(children: [
                         Expanded(
                           child: tile(1, Icons.play_circle_fill_rounded, AppL.train,
-                              AppL.lang == 'en' ? 'Choose and start' : 'Scegli e inizia', imgs(dayImgs)),
+                              AppL.chooseAndStartShort, imgs(dayImgs)),
                         ),
                         const SizedBox(width: 12),
                         Expanded(
                           child: tile(2, Icons.view_list_rounded, AppL.mySchedule,
-                              AppL.lang == 'en' ? 'Edit and share' : 'Modifica e condividi', imgs(exGifs, white: true)),
+                              AppL.editAndShare, imgs(exGifs, white: true)),
                         ),
                       ]),
                     ),
@@ -6736,7 +6736,7 @@ class _ClientMainPageState extends State<ClientMainPage>
                             3,
                             Icons.bar_chart_rounded,
                             AppL.progress,
-                            AppL.lang == 'en' ? 'Charts and records' : 'Grafici e record',
+                            AppL.chartsAndRecords,
                             Align(
                               alignment: Alignment.bottomLeft,
                               child: FittedBox(
@@ -6754,7 +6754,7 @@ class _ClientMainPageState extends State<ClientMainPage>
                             4,
                             Icons.menu_book_rounded,
                             AppL.exercises,
-                            AppL.lang == 'en' ? 'By muscle, with GIFs' : 'Per muscolo, con GIF',
+                            AppL.byMuscleWithGifs,
                             imgs([for (final f in const ['petto.png', 'dorso.png', 'gambe.png', 'spalle.png']) muscleAssetPath(f)]),
                           ),
                         ),
@@ -9053,7 +9053,7 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
       context,
       setState,
       (_) {},
-      title: title ?? (AppL.lang == 'en' ? 'Choose the exercises' : 'Scegli gli esercizi'),
+      title: title ?? AppL.chooseExercises,
       initialCategory: categoria ?? (_days[dayIdx].bodyParts.isNotEmpty ? _days[dayIdx].bodyParts.first : null),
       onCustom: () => _aggiungiEsercizio(dayIdx),
       onSelectMany: (list) {
@@ -9066,11 +9066,10 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
 
   /// Creazione guidata: quanti giorni → giorni con nome pronto → per ogni giorno il catalogo già sul muscolo giusto.
   Future<void> _creaSchedaGuidata() async {
-    final en = AppL.lang == 'en';
     final p = bodyPartName;
     final splits = <int, List<(String, String?)>>{
       1: [('Full body', null)],
-      2: [(en ? 'Upper body' : 'Parte alta', 'petto'), (p('gambe'), 'gambe')],
+      2: [(AppL.upperBody, 'petto'), (p('gambe'), 'gambe')],
       3: [('Push', 'petto'), ('Pull', 'dorso'), (p('gambe'), 'gambe')],
       4: [('Push', 'petto'), ('Pull', 'dorso'), (p('gambe'), 'gambe'), (p('spalle'), 'spalle')],
       5: [(p('petto'), 'petto'), (p('dorso'), 'dorso'), (p('gambe'), 'gambe'), (p('spalle'), 'spalle'), (p('braccia'), 'braccia')],
@@ -9080,7 +9079,7 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
     final n = await showDialog<int>(
       context: context,
       builder: (c) => AlertDialog(
-        title: Text(en ? 'How many days a week do you train?' : 'Quanti giorni a settimana ti alleni?'),
+        title: Text(AppL.howManyDaysPerWeek),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -9109,9 +9108,7 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
       if (i >= plan.length) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
           duration: const Duration(seconds: 6),
-          content: Text(en
-              ? 'Schedule ready! Tap an exercise to change sets, reps and rest.'
-              : 'Scheda pronta! Tocca un esercizio per cambiare serie, ripetizioni e recupero.'),
+          content: Text(AppL.scheduleReadyHint),
         ));
         return;
       }
@@ -9166,7 +9163,6 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
     final g = ex[i].supersetGroup;
     final linked = g > 0 && g == ex[i + 1].supersetGroup;
     final size = linked ? ex.where((e) => e.supersetGroup == g).length : 0;
-    final en = AppL.lang == 'en';
     final muted = _isDarkCtx(context) ? Colors.white38 : Colors.black38;
     return Padding(
       padding: const EdgeInsets.only(left: 16),
@@ -9181,8 +9177,8 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
             icon: Icon(linked ? Icons.link_rounded : Icons.add_link_rounded, size: 18),
             label: Text(
               linked
-                  ? '${size > 2 ? (en ? 'CIRCUIT' : 'CIRCUITO') : (en ? 'SUPERSET' : 'SUPERSERIE')} · ${en ? 'unlink' : 'scollega'}'
-                  : (en ? 'Link as superset' : 'Collega in superserie'),
+                  ? '${size > 2 ? AppL.circuitUpper : AppL.supersetPrefix} · ${AppL.unlinkLabel}'
+                  : AppL.linkAsSuperset,
               style: TextStyle(fontSize: 12, fontWeight: linked ? FontWeight.w800 : FontWeight.w500),
             ),
           ),
@@ -9199,18 +9195,11 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
   }
 
   void _spiegaSuperserie() {
-    final en = AppL.lang == 'en';
     showDialog(
       context: context,
       builder: (c) => AlertDialog(
-        title: Text(en ? 'Supersets and circuits' : 'Superserie e circuiti'),
-        content: Text(en
-            ? 'Linked exercises are done one after the other, without rest in between: you rest only after the last one, then start again from the first.\n\n'
-                '2 linked exercises = superset (e.g. curl + pushdown).\n3 or more = circuit.\n\n'
-                'Tap "Link" between two exercises to join them, tap again to separate them.'
-            : 'Gli esercizi collegati si fanno uno dopo l\'altro, senza recupero in mezzo: recuperi solo dopo l\'ultimo, poi ricominci dal primo.\n\n'
-                '2 esercizi collegati = superserie (es. curl + pushdown).\n3 o più = circuito.\n\n'
-                'Tocca «Collega» tra due esercizi per unirli, toccalo di nuovo per separarli.'),
+        title: Text(AppL.supersetsAndCircuits),
+        content: Text(AppL.supersetsAndCircuitsBody),
         actions: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('OK'))],
       ),
     );
@@ -10614,9 +10603,7 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        AppL.lang == 'en'
-                            ? 'Superset or circuit: in the schedule tap "Link" between two exercises.'
-                            : 'Superserie o circuito: nella scheda tocca «Collega» tra due esercizi.',
+                        AppL.supersetOrCircuitHint,
                         style: TextStyle(color: _isDarkCtx(context) ? Colors.white54 : Colors.black54, fontSize: 12),
                       ),
                     ),
@@ -10744,7 +10731,7 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
                             onCustom();
                           },
                           icon: const Icon(Icons.edit_rounded, size: 16),
-                          label: Text(AppL.lang == 'en' ? 'Custom' : 'Personalizzato'),
+                          label: Text(AppL.customLabel),
                         ),
                     ]),
                   ),
@@ -11164,7 +11151,7 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
                   ElevatedButton.icon(
                     onPressed: _creaSchedaGuidata,
                     icon: const Icon(Icons.auto_fix_high_rounded),
-                    label: Text(AppL.lang == 'en' ? 'GUIDED SETUP' : 'CREAZIONE GUIDATA'),
+                    label: Text(AppL.guidedSetupUpper),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: accent,
                       foregroundColor: Colors.black,
