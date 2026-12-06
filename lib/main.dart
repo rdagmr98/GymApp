@@ -1018,7 +1018,15 @@ class OnboardingScreen extends StatefulWidget {
 
 class _OnboardingScreenState extends State<OnboardingScreen> {
   final PageController _pageCtrl = PageController();
+  final TextEditingController _nameCtrl = TextEditingController();
   int _currentPage = 0;
+
+  @override
+  void dispose() {
+    _pageCtrl.dispose();
+    _nameCtrl.dispose();
+    super.dispose();
+  }
 
   List<_OnboardingPage> get _pages => [
     _OnboardingPage(
@@ -1035,23 +1043,17 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       icon: Icons.timer_outlined,
       title: AppL.onboardingTrainTitle,
       text: AppL.onboardingTrainText,
-    ),
-    _OnboardingPage(
-      icon: Icons.show_chart_rounded,
-      title: AppL.onboardingProgressTitle,
-      text: AppL.onboardingProgressText,
-    ),
-    _OnboardingPage(
-      icon: Icons.workspace_premium_outlined,
-      title: AppL.proTrainer,
-      text: AppL.onboardingProText,
-      isPromo: true,
+      askName: true,
     ),
   ];
+  // ponytail: 3 pagine (erano 5): progressi si scoprono usando l'app, la promo PT sta nel menu GYMAPP PRO
+
 
   Future<void> _completeOnboarding() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool('onboarding_done', true);
+    // nome facoltativo: intestazione del menu, schede condivise, progressi mandati al coach
+    if (_nameCtrl.text.trim().isNotEmpty) await prefs.setString('athlete_name', _nameCtrl.text.trim());
     if (!mounted) return;
     Navigator.of(context).pushReplacement(
       MaterialPageRoute(builder: (_) => const ClientMainPage()),
@@ -1066,6 +1068,23 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       body: SafeArea(
         child: Column(
           children: [
+            Align(
+              alignment: Alignment.centerRight,
+              child: Visibility(
+                visible: _currentPage < _pages.length - 1,
+                maintainSize: true,
+                maintainAnimation: true,
+                maintainState: true,
+                child: TextButton(
+                  onPressed: () => _pageCtrl.animateToPage(
+                    _pages.length - 1,
+                    duration: const Duration(milliseconds: 400),
+                    curve: Curves.easeInOut,
+                  ),
+                  child: Text(AppL.skip, style: TextStyle(color: _isDarkCtx(context) ? Colors.white54 : Colors.black45)),
+                ),
+              ),
+            ),
             Expanded(
               child: PageView.builder(
                 controller: _pageCtrl,
@@ -1150,62 +1169,56 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   }
 
   Widget _buildPage(_OnboardingPage page, Color accent) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 32),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(page.icon, size: 72, color: accent),
-          const SizedBox(height: 32),
-          Text(
-            page.title,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              color: _isDarkCtx(context) ? Colors.white : Colors.black87,
-              fontSize: 26,
-              fontWeight: FontWeight.w900,
-              letterSpacing: -0.5,
-            ),
-          ),
-          const SizedBox(height: 16),
-          Text(
-            page.text,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              color: _isDarkCtx(context) ? Colors.white60 : Colors.black54,
-              fontSize: 16,
-              height: 1.6,
-            ),
-          ),
-          if (page.isPromo) ...[
+    final dark = _isDarkCtx(context);
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.symmetric(horizontal: 32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(page.icon, size: 72, color: accent),
             const SizedBox(height: 32),
-            OutlinedButton.icon(
-              onPressed: () async {
-                final uri = Uri.parse('mailto:osare199@gmail.com');
-                if (await canLaunchUrl(uri)) await launchUrl(uri);
-              },
-              icon: Icon(Icons.mail_outline_rounded, size: 18),
-              label: Text(AppL.contactGianmarco),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: accent,
-                side: BorderSide(color: accent.withAlpha(120)),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 24,
-                  vertical: 12,
-                ),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
+            Text(
+              page.title,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: dark ? Colors.white : Colors.black87,
+                fontSize: 26,
+                fontWeight: FontWeight.w900,
+                letterSpacing: -0.5,
               ),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 16),
             Text(
-              AppL.proInfoText,
-              style: const TextStyle(color: Colors.white30, fontSize: 12),
+              page.text,
               textAlign: TextAlign.center,
+              style: TextStyle(color: dark ? Colors.white60 : Colors.black54, fontSize: 16, height: 1.6),
             ),
+            if (page.askName) ...[
+              const SizedBox(height: 32),
+              TextField(
+                controller: _nameCtrl,
+                textAlign: TextAlign.center,
+                textCapitalization: TextCapitalization.words,
+                textInputAction: TextInputAction.done,
+                onSubmitted: (_) => _completeOnboarding(),
+                decoration: InputDecoration(
+                  hintText: AppL.lang == 'en' ? 'Your name (optional)' : 'Il tuo nome (facoltativo)',
+                  prefixIcon: Icon(Icons.person_rounded, color: accent),
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                AppL.lang == 'en'
+                    ? 'Shown when you share your schedule with a friend'
+                    : 'Compare quando condividi la scheda con un amico',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: dark ? Colors.white38 : Colors.black38, fontSize: 12),
+              ),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }
@@ -1215,12 +1228,12 @@ class _OnboardingPage {
   final IconData icon;
   final String title;
   final String text;
-  final bool isPromo;
+  final bool askName;
   const _OnboardingPage({
     required this.icon,
     required this.title,
     required this.text,
-    this.isPromo = false,
+    this.askName = false,
   });
 }
 
@@ -4969,10 +4982,11 @@ Future<void> condividiScheda(BuildContext context, List<WorkoutDay> days) async 
       },
   ]);
   final code = codiceScheda(json);
+  final name = ((await SharedPreferences.getInstance()).getString('athlete_name') ?? '').trim();
   final text = en
-      ? 'Try my workout schedule on GymApp! Get the app: $kInviteUrl\n'
+      ? '${name.isEmpty ? 'Try my workout schedule' : "Try $name's workout schedule"} on GymApp! Get the app: $kInviteUrl\n'
           'Then open the attached file with GymApp, or in My schedule > Templates paste this whole message.\n\n$code'
-      : "Prova la mia scheda su GymApp! Scarica l'app: $kInviteUrl\n"
+      : "${name.isEmpty ? 'Prova la mia scheda' : 'Prova la scheda di $name'} su GymApp! Scarica l'app: $kInviteUrl\n"
           'Poi apri il file allegato con GymApp, oppure in La mia scheda > Modelli incolla tutto questo messaggio.\n\n$code';
   if (kIsWeb) {
     // web: niente file temporanei; se il browser non condivide, il messaggio va negli appunti
@@ -5447,6 +5461,37 @@ class _ClientMainPageState extends State<ClientMainPage>
     );
   }
 
+  /// Nome dell'atleta: intestazione del menu, schede condivise, progressi per il coach.
+  Future<void> _modificaNome() async {
+    final prefs = await SharedPreferences.getInstance();
+    final c = TextEditingController(text: prefs.getString('athlete_name') ?? '');
+    if (!mounted) return;
+    final en = AppL.lang == 'en';
+    final v = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(en ? 'Your name' : 'Il tuo nome'),
+        content: TextField(
+          controller: c,
+          autofocus: true,
+          textCapitalization: TextCapitalization.words,
+          onSubmitted: (t) => Navigator.pop(ctx, t.trim()),
+          decoration: InputDecoration(
+            hintText: en ? 'Shown when you share your schedule' : 'Compare quando condividi la scheda',
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(en ? 'Cancel' : 'Annulla')),
+          TextButton(onPressed: () => Navigator.pop(ctx, c.text.trim()), child: const Text('OK')),
+        ],
+      ),
+    );
+    c.dispose();
+    if (v == null) return;
+    await prefs.setString('athlete_name', v);
+    if (mounted) setState(() {});
+  }
+
   void _mostraAdEAvviaAllenamento(WorkoutDay day) {
     // prima impressione: niente pubblicità a schermo intero nei primi allenamenti
     if (sessioniFatte(history) < kNoInterstitialSessions) return _startWorkout(day);
@@ -5495,7 +5540,10 @@ class _ClientMainPageState extends State<ClientMainPage>
               future: SharedPreferences.getInstance(),
               builder: (ctx, snap) {
                 final name = (snap.data?.getString('athlete_name') ?? '').trim();
-                return Row(children: [
+                return InkWell(
+                  borderRadius: BorderRadius.circular(14),
+                  onTap: _modificaNome,
+                  child: Row(children: [
                   CircleAvatar(
                     radius: 24,
                     backgroundColor: accent.withAlpha(40),
@@ -5521,7 +5569,9 @@ class _ClientMainPageState extends State<ClientMainPage>
                       ],
                     ),
                   ),
-                ]);
+                  Icon(Icons.edit_rounded, size: 18, color: subColor),
+                ]),
+                );
               },
             ),
             _settingsGroup(AppL.sets, [
@@ -6495,7 +6545,7 @@ class _ClientMainPageState extends State<ClientMainPage>
       endDrawer: _buildMainSettingsDrawer(),
       appBar: AppBar(
         title: Text(
-          "GYM LOGBOOK",
+          "GymApp",
           style: TextStyle(
             color: _isDarkCtx(context) ? Colors.white : Colors.black87,
             fontWeight: FontWeight.bold,
@@ -7787,6 +7837,12 @@ class _ClientMainPageState extends State<ClientMainPage>
   );
 
   void _startWorkout(WorkoutDay d, {bool resume = false}) async {
+    if (d.exercises.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(AppL.lang == 'en' ? 'Add at least one exercise to this day.' : 'Aggiungi almeno un esercizio a questo giorno.'),
+      ));
+      return;
+    }
     if (!await _handleWebDonationStartGate()) return;
     if (!mounted) return;
     await chiediNotificheUnaVolta(context);
@@ -10788,23 +10844,17 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
         title: Text(AppL.mySchedule),
         leading: IconButton(
           icon: Icon(Icons.arrow_back_ios_new, color: _isDarkCtx(context) ? Colors.white : Colors.black87),
-          onPressed: () => Navigator.pop(context),
+          // ogni modifica si salva da sola: niente pulsante Salva, l'indietro salva per sicurezza
+          onPressed: () async {
+            await _save();
+            if (mounted) Navigator.pop(context);
+          },
         ),
         actions: [
           IconButton(
             tooltip: AppL.lang == 'en' ? 'Share with a friend' : 'Condividi con un amico',
             icon: Icon(Icons.share_rounded, color: accent),
             onPressed: () => condividiScheda(context, _days),
-          ),
-          TextButton(
-            onPressed: () async {
-              await _save();
-              if (mounted) Navigator.pop(context);
-            },
-            child: Text(
-              AppL.save,
-              style: TextStyle(color: accent, fontWeight: FontWeight.bold),
-            ),
           ),
         ],
       ),
