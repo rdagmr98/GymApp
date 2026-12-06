@@ -5369,10 +5369,10 @@ class _ClientMainPageState extends State<ClientMainPage>
     );
   }
 
-  void _apriCostruttoreScheda() {
+  void _apriCostruttoreScheda({bool modelli = false}) {
     Navigator.push(
       context,
-      MaterialPageRoute(builder: (_) => const ScheduleBuilderScreen()),
+      MaterialPageRoute(builder: (_) => ScheduleBuilderScreen(modelli: modelli)),
     ).then((_) => _loadData());
   }
 
@@ -6553,11 +6553,7 @@ class _ClientMainPageState extends State<ClientMainPage>
           ),
         ),
         iconTheme: IconThemeData(color: _isDarkCtx(context) ? Colors.white : Colors.black87),
-        leading: IconButton(
-          icon: Icon(Icons.bar_chart_rounded, color: _isDarkCtx(context) ? Colors.white : Colors.black87),
-          tooltip: AppL.overallProgress,
-          onPressed: _showOverallProgressPage,
-        ),
+        automaticallyImplyLeading: false,
         actions: [
           Builder(
             builder: (ctx) => IconButton(
@@ -6571,13 +6567,25 @@ class _ClientMainPageState extends State<ClientMainPage>
         children: [
           Column(
             children: [
-              if (kIsWeb && _currentIndex == 1) _buildWebDonationBanner(),
-              if (myRoutine.isNotEmpty)
+              if (kIsWeb && _currentIndex == 0) _buildWebDonationBanner(),
+              // streak in vista sulle sezioni di allenamento; Progressi ha la sua
+              if (myRoutine.isNotEmpty && _currentIndex < 2)
                 Padding(padding: const EdgeInsets.fromLTRB(16, 10, 16, 0), child: _buildStreakBanner()),
               Expanded(
-                child: _currentIndex == 0
-                    ? _buildRoutinePage()
-                    : _buildTrainPage(),
+                child: switch (_currentIndex) {
+                  0 => _buildTrainPage(),
+                  1 => _buildRoutinePage(),
+                  2 => _OverallProgressPage(
+                    history: history,
+                    routine: myRoutine,
+                    streak: _streak,
+                    accent: appAccentNotifier.value,
+                    usePounds: _stUsePounds,
+                    buildAd: _buildOverallProgressNativeAd,
+                    embedded: true,
+                  ),
+                  _ => const _CatalogoEsercizi(),
+                },
               ),
               if (_bannerAdLoaded && _bannerAd != null && !kIsWeb)
                 SizedBox(
@@ -6597,15 +6605,12 @@ class _ClientMainPageState extends State<ClientMainPage>
         unselectedItemColor: Theme.of(context).colorScheme.onSurface.withAlpha(80),
         type: BottomNavigationBarType.fixed,
         onTap: (i) => setState(() => _currentIndex = i),
+        // home a 4 sezioni (utente 2026-12-06): si apre su Allenati, il prossimo allenamento è in evidenza
         items: [
-          BottomNavigationBarItem(
-            icon: const Icon(Icons.view_list_rounded),
-            label: AppL.mySchedule,
-          ),
-          BottomNavigationBarItem(
-            icon: const Icon(Icons.fitness_center_rounded),
-            label: AppL.train,
-          ),
+          BottomNavigationBarItem(icon: const Icon(Icons.fitness_center_rounded), label: AppL.train),
+          BottomNavigationBarItem(icon: const Icon(Icons.view_list_rounded), label: AppL.mySchedule),
+          BottomNavigationBarItem(icon: const Icon(Icons.bar_chart_rounded), label: AppL.progress),
+          BottomNavigationBarItem(icon: const Icon(Icons.menu_book_rounded), label: AppL.exercises),
         ],
       ),
     );
@@ -6992,7 +6997,7 @@ class _ClientMainPageState extends State<ClientMainPage>
                           child: OutlinedButton.icon(
                             onPressed: () {
                               Navigator.pop(c);
-                              _showOverallProgressPage();
+                              setState(() => _currentIndex = 2);
                             },
                             icon: const Icon(Icons.bar_chart_rounded, size: 16),
                             label: Text(AppL.progress),
@@ -7909,22 +7914,6 @@ class _ClientMainPageState extends State<ClientMainPage>
     });
   }
 
-  void _showOverallProgressPage() {
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => _OverallProgressPage(
-          history: history,
-          routine: myRoutine,
-          streak: _streak,
-          accent: appAccentNotifier.value,
-          usePounds: _stUsePounds,
-          buildAd: _buildOverallProgressNativeAd,
-        ),
-      ),
-    );
-  }
-
   void _shareLastSession(BuildContext ctx, WorkoutDay day) {
     final Map<String, List<Map<String, dynamic>>> bySid = {};
     final Map<String, DateTime> sidDate = {};
@@ -8175,6 +8164,18 @@ class _ClientMainPageState extends State<ClientMainPage>
               style: TextStyle(color: _isDarkCtx(context) ? Colors.white24 : Colors.black26, fontSize: 13),
             ),
             const SizedBox(height: 20),
+            // avvio rapido: un programma pronto (o una scheda ricevuta) e subito ad allenarsi
+            ElevatedButton.icon(
+              onPressed: () => _apriCostruttoreScheda(modelli: true),
+              icon: const Icon(Icons.bolt_rounded, size: 20),
+              label: Text(AppL.lang == 'en' ? 'READY-MADE PROGRAM OR IMPORT' : 'PROGRAMMA PRONTO O IMPORTA'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: accent,
+                foregroundColor: Colors.black,
+                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+              ),
+            ),
+            const SizedBox(height: 10),
             OutlinedButton.icon(
               onPressed: _apriCostruttoreScheda,
               icon: const Icon(Icons.add_circle_outline, size: 18),
@@ -8931,9 +8932,11 @@ class _ClientMainPageState extends State<ClientMainPage>
 
 // --- COSTRUTTORE SCHEDA AUTONOMO ---
 class ScheduleBuilderScreen extends StatefulWidget {
-  const ScheduleBuilderScreen({super.key, this.importText});
+  const ScheduleBuilderScreen({super.key, this.importText, this.modelli = false});
   /// Testo di una scheda .workout aperta da fuori (Apri con / condividi): propone subito l'import.
   final String? importText;
+  /// Apre subito i modelli pronti (avvio rapido dalla scheda vuota).
+  final bool modelli;
   @override
   State<ScheduleBuilderScreen> createState() => _ScheduleBuilderScreenState();
 }
@@ -8962,6 +8965,7 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
     }
     if (mounted) setState(() => _loading = false);
     if (mounted && widget.importText != null) _importaScheda(widget.importText!);
+    if (mounted && widget.modelli) _mostraTemplateDialog();
   }
 
   Future<void> _save() async {
@@ -18762,6 +18766,8 @@ class _OverallProgressPage extends StatefulWidget {
   final Color accent;
   final bool usePounds;
   final Widget Function() buildAd;
+  /// Dentro la tab Progressi della home: senza AppBar, condividi come pulsante flottante.
+  final bool embedded;
 
   const _OverallProgressPage({
     required this.history,
@@ -18770,6 +18776,7 @@ class _OverallProgressPage extends StatefulWidget {
     required this.accent,
     this.usePounds = false,
     required this.buildAd,
+    this.embedded = false,
   });
 
   @override
@@ -19140,7 +19147,15 @@ class _OverallProgressPageState extends State<_OverallProgressPage> {
 
     return Scaffold(
       backgroundColor: bg,
-      appBar: AppBar(
+      floatingActionButton: widget.embedded && !kIsWeb && n > 0
+          ? FloatingActionButton.small(
+              heroTag: 'share_progress',
+              tooltip: AppL.shareSimple,
+              onPressed: () => _shareProgress(context, allPoints, trends),
+              child: const Icon(Icons.share_rounded),
+            )
+          : null,
+      appBar: widget.embedded ? null : AppBar(
         backgroundColor: bg,
         title: Text(
           AppL.overallProgress,
@@ -19306,4 +19321,133 @@ class _SessionPoint {
     required this.score,
     required this.dayName,
   });
+}
+
+/// Tab «Esercizi» della home: catalogo per muscolo con GIF; il tocco apre il dettaglio (esecuzione, consigli,
+/// muscoli). Nativo in fondo, sotto la piega come in ogni schermata scorrevole (Regole).
+class _CatalogoEsercizi extends StatefulWidget {
+  const _CatalogoEsercizi();
+  @override
+  State<_CatalogoEsercizi> createState() => _CatalogoEserciziState();
+}
+
+class _CatalogoEserciziState extends State<_CatalogoEsercizi> {
+  String? _cat;
+  String _q = '';
+  late final List<String> _cats = <String>{for (final e in kAllExercises) e.category}.toList();
+
+  Widget _chip(String label, bool selected, VoidCallback onTap, Color accent, bool dark) => Padding(
+    padding: const EdgeInsets.only(right: 8),
+    child: ChoiceChip(
+      label: Text(label),
+      selected: selected,
+      onSelected: (_) => onTap(),
+      showCheckmark: false,
+      selectedColor: accent.withAlpha(40),
+      side: BorderSide(color: selected ? accent : (dark ? Colors.white24 : Colors.black26)),
+      labelStyle: TextStyle(
+        color: selected ? accent : (dark ? Colors.white70 : Colors.black87),
+        fontWeight: selected ? FontWeight.w800 : FontWeight.w500,
+      ),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = _isDarkCtx(context);
+    final accent = appAccentNotifier.value;
+    final Iterable<ExerciseInfo> pool =
+        _cat == null ? kAllExercises : kAllExercises.where((e) => exerciseAllCategories(e).contains(_cat));
+    final list = _q.trim().length >= 2 ? searchExercises(_q, pool: pool) : pool.toList();
+    return CustomScrollView(
+      slivers: [
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+            child: TextField(
+              onChanged: (v) => setState(() => _q = v),
+              decoration: InputDecoration(
+                hintText: AppL.searchExerciseHint,
+                prefixIcon: const Icon(Icons.search_rounded),
+                isDense: true,
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+              ),
+            ),
+          ),
+        ),
+        SliverToBoxAdapter(
+          child: SizedBox(
+            height: 44,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              children: [
+                _chip(AppL.all, _cat == null, () => setState(() => _cat = null), accent, dark),
+                for (final c in _cats) _chip(bodyPartName(c), _cat == c, () => setState(() => _cat = c), accent, dark),
+              ],
+            ),
+          ),
+        ),
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+          sliver: SliverGrid(
+            gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+              maxCrossAxisExtent: 190,
+              mainAxisSpacing: 10,
+              crossAxisSpacing: 10,
+              childAspectRatio: 0.8,
+            ),
+            delegate: SliverChildBuilderDelegate(
+              childCount: list.length,
+              (_, i) {
+                final e = list[i];
+                return GestureDetector(
+                  onTap: () => showExerciseDetail(context, name: e.name, gifFilename: e.gifSlug),
+                  child: Container(
+                    clipBehavior: Clip.antiAlias,
+                    decoration: BoxDecoration(
+                      color: dark ? const Color(0xFF1C1C1E) : Colors.grey.shade100,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: dark ? Colors.white10 : Colors.black12),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(
+                          child: Container(
+                            color: Colors.white,
+                            child: Image.asset(
+                              exerciseAnimationAssetPath(e.gifSlug),
+                              fit: BoxFit.contain,
+                              errorBuilder: (_, __, ___) =>
+                                  const Icon(Icons.fitness_center, size: 40, color: Colors.black26),
+                            ),
+                          ),
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(8, 6, 8, 8),
+                          child: Text(
+                            localizedExerciseName(e.name),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: dark ? Colors.white : Colors.black87,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              height: 1.2,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        ),
+        const SliverToBoxAdapter(child: _SelfNativeAd(kChooseExerciseNativeAdUnitId)),
+      ],
+    );
+  }
 }
