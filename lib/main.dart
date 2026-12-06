@@ -5023,6 +5023,17 @@ List<Map<String, dynamic>> parseProgressiGym(String text) {
   return out;
 }
 
+/// Streak salvato nel .gymlog (0 se assente o file vecchio).
+int streakDaGymlog(String text) {
+  try {
+    final t = text.replaceFirst('\uFEFF', '').trim();
+    final d = jsonDecode(t.substring(t.indexOf('\n') + 1));
+    return d is Map && d['streak'] is int ? d['streak'] as int : 0;
+  } catch (_) {
+    return 0;
+  }
+}
+
 /// Unisce incoming a history senza duplicati (chiave session_id|exercise|date) e riordina per date crescente stabile.
 int mergeProgressi(List<dynamic> history, List<Map<String, dynamic>> incoming) {
   String key(Map m) => '${m['session_id'] ?? ''}|${m['exercise'] ?? ''}|${m['date'] ?? ''}';
@@ -5903,8 +5914,9 @@ class _ClientMainPageState extends State<ClientMainPage>
       messenger.showSnackBar(SnackBar(content: Text(AppL.noWorkoutsToSend)));
       return;
     }
-    final name = ((await SharedPreferences.getInstance()).getString('athlete_name') ?? '').trim();
-    final text = 'TIPO:PROGRESSI_GYM\n${jsonEncode(name.isEmpty ? logs : {'clientName': name, 'logs': logs})}';
+    final prefs = await SharedPreferences.getInstance();
+    final name = (prefs.getString('athlete_name') ?? '').trim();
+    final text = 'TIPO:PROGRESSI_GYM\n${jsonEncode({if (name.isNotEmpty) 'clientName': name, 'streak': prefs.getInt('streak_count') ?? 0, 'logs': logs})}';
     await Clipboard.setData(ClipboardData(text: text));
     if (kIsWeb) {
       messenger.showSnackBar(SnackBar(
@@ -5986,6 +5998,12 @@ class _ClientMainPageState extends State<ClientMainPage>
               final n = mergeProgressi(history, voci);
               final prefs = await SharedPreferences.getInstance();
               await prefs.setString('client_history', jsonEncode(history));
+              // ponytail: tiene lo streak più alto, i giorni già fatti del microciclo non viaggiano nel file
+              final st = streakDaGymlog(text);
+              if (st > (prefs.getInt('streak_count') ?? 0)) {
+                await prefs.setInt('streak_count', st);
+                _streak = st;
+              }
               if (!mounted) return;
               setState(() {});
               _loadData();
@@ -6698,54 +6716,33 @@ class _ClientMainPageState extends State<ClientMainPage>
         );
 
     final dayImgs = [for (final d in myRoutine) if (d.muscleImage != null) muscleAssetPath(d.muscleImage)];
+    // una GIF per giorno prima di ripetere un giorno: il collage mostra tutta la scheda
+    final maxEx = myRoutine.fold(0, (m, d) => scala.max(m, d.exercises.length));
     final exGifs = <String>[
-      for (final d in myRoutine)
-        for (final e in d.exercises)
-          if (exerciseGifPath(e.name, e.gifFilename) case final g?) g,
+      for (int i = 0; i < maxEx; i++)
+        for (final d in myRoutine)
+          if (i < d.exercises.length)
+            if (exerciseGifPath(d.exercises[i].name, d.exercises[i].gifFilename) case final g?) g,
     ];
     final sessions = sessioniFatte(history);
-    // allenamenti per settimana, ultime 8 (la più recente a destra)
-    final weeks = List.filled(8, 0);
-    final seen = <String>{};
-    final now = DateTime.now();
-    for (final e in history) {
-      if (e is! Map) continue;
-      final d = DateTime.tryParse('${e['date']}');
-      if (d == null || !seen.add('${e['session_id'] ?? e['date']}')) continue;
-      final w = now.difference(d).inDays ~/ 7;
-      if (w >= 0 && w < 8) weeks[7 - w]++;
-    }
-    final top = weeks.reduce(scala.max).clamp(1, 1 << 20);
+    // lo stesso grafico della pagina Progressi (punteggio per sessione/microciclo)
+    final scores = progressPoints(history, myRoutine).map((p) => p.score).toList();
+    final gain = scores.length >= 2 && scores.first > 0 ? (scores.last - scores.first) / scores.first * 100 : null;
     final progressVisual = Container(
       color: dark ? const Color(0xFF111113) : const Color(0xFFF4F4F6),
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 60),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('$sessions', style: TextStyle(color: accent, fontSize: 40, fontWeight: FontWeight.w900, height: 1.1)),
+          Text(
+            gain == null ? '$sessions' : '${gain >= 0 ? '+' : ''}${gain.toStringAsFixed(0)}%',
+            style: TextStyle(color: accent, fontSize: 40, fontWeight: FontWeight.w900, height: 1.1),
+          ),
           const SizedBox(height: 8),
           Expanded(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (final w in weeks)
-                  Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 3),
-                      child: FractionallySizedBox(
-                        alignment: Alignment.bottomCenter,
-                        heightFactor: (w / top).clamp(0.06, 1.0),
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: w == 0 ? accent.withAlpha(40) : accent,
-                            borderRadius: BorderRadius.circular(4),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
+            child: scores.isEmpty
+                ? const SizedBox.shrink()
+                : CustomPaint(size: Size.infinite, painter: _SparkPainter(scores, accent, width: 3, fill: true)),
           ),
         ],
       ),
@@ -6777,9 +6774,9 @@ class _ClientMainPageState extends State<ClientMainPage>
                   children: [
                     Expanded(
                       child: Row(children: [
-                        Expanded(child: tile(1, Icons.play_circle_fill_rounded, AppL.train, AppL.chooseAndStartShort, collage(dayImgs))),
+                        Expanded(child: tile(1, Icons.play_circle_fill_rounded, AppL.train, AppL.chooseAndStartShort, collage(exGifs, white: true))),
                         const SizedBox(width: 12),
-                        Expanded(child: tile(2, Icons.view_list_rounded, AppL.mySchedule, AppL.editAndShare, collage(exGifs, white: true))),
+                        Expanded(child: tile(2, Icons.view_list_rounded, AppL.mySchedule, AppL.editAndShare, collage(dayImgs))),
                       ]),
                     ),
                     const SizedBox(height: 12),
@@ -6793,7 +6790,7 @@ class _ClientMainPageState extends State<ClientMainPage>
                             Icons.menu_book_rounded,
                             AppL.exercises,
                             AppL.byMuscleWithGifs,
-                            // esercizio del giorno: una GIF grande, diversa ogni giorno (Allenati mostra i muscoli dei tuoi giorni)
+                            // esercizio del giorno: una GIF grande, diversa ogni giorno (Allenati ha il collage delle GIF della scheda)
                             Container(
                               color: Colors.white,
                               padding: const EdgeInsets.fromLTRB(8, 8, 8, 52),
@@ -17497,7 +17494,9 @@ Widget _tapChart({
 class _SparkPainter extends CustomPainter {
   final List<double> v;
   final Color color;
-  _SparkPainter(this.v, this.color);
+  final double width;
+  final bool fill;
+  _SparkPainter(this.v, this.color, {this.width = 2, this.fill = false});
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -17513,11 +17512,20 @@ class _SparkPainter extends CustomPainter {
       final o = Offset(size.width * i / (v.length - 1), size.height * (0.95 - 0.9 * t));
       i == 0 ? p.moveTo(o.dx, o.dy) : p.lineTo(o.dx, o.dy);
     }
+    if (fill) {
+      canvas.drawPath(
+        Path.from(p)
+          ..lineTo(size.width, size.height)
+          ..lineTo(0, size.height)
+          ..close(),
+        Paint()..color = color.withAlpha(50),
+      );
+    }
     canvas.drawPath(
       p,
       Paint()
         ..color = color
-        ..strokeWidth = 2
+        ..strokeWidth = width
         ..style = PaintingStyle.stroke
         ..strokeJoin = StrokeJoin.round
         ..strokeCap = StrokeCap.round,
@@ -17525,7 +17533,7 @@ class _SparkPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_SparkPainter o) => o.v != v || o.color != color;
+  bool shouldRepaint(_SparkPainter o) => o.v != v || o.color != color || o.width != width || o.fill != fill;
 }
 
 class PTChartPainter extends CustomPainter {
@@ -18746,113 +18754,7 @@ class _OverallProgressPageState extends State<_OverallProgressPage> {
     WidgetsBinding.instance.addPostFrameCallback((_) => _scrollChartToEnd());
   }
 
-  List<_SessionPoint> _computePoints() {
-    // Group history by session, then by exercise
-    final Map<String, Map<String, double>> bySessionEx = {};
-    final Map<String, String> sessionDate = {};
-    final Map<String, String> sessionDayName = {};
-
-    for (final h in widget.history) {
-      final sid = (h['session_id'] as String?)?.isNotEmpty == true
-          ? h['session_id'] as String
-          : ((h['date'] as String?) ?? '').substring(0, 10);
-      if (_filterDay != null && h['dayName'] != _filterDay) continue;
-      final exName = (h['exercise'] as String?) ?? '';
-      if (exName.isEmpty) continue;
-      sessionDate.putIfAbsent(sid, () => (h['date'] as String?) ?? '');
-      sessionDayName.putIfAbsent(sid, () => (h['dayName'] as String?) ?? '');
-
-      // serie migliore di questo esercizio nella sessione (setScore: conta il peso, poi le reps)
-      final best = bestSet(h['series'] as List?)?.score ?? 0;
-      final exMap = bySessionEx.putIfAbsent(sid, () => {});
-      if ((exMap[exName] ?? 0) < best) exMap[exName] = best;
-    }
-
-    final idx = sessionIndex(bySessionEx, sessionDate, sessionDayName);
-    final List<_SessionPoint> points = [];
-    for (final sid in bySessionEx.keys) {
-      final date = sessionDate[sid] ?? '';
-      if (date.isEmpty) continue;
-      // andamento concatenato per giorno sugli esercizi in comune (sessionIndex)
-      final score = idx[sid]!;
-      points.add(_SessionPoint(
-        sessionId: sid,
-        date: DateTime.tryParse(date) ?? DateTime(2000),
-        score: score,
-        dayName: sessionDayName[sid] ?? '',
-      ));
-    }
-    points.sort((a, b) => a.date.compareTo(b.date));
-
-    // When showing all sessions, group by microcycle (one complete pass through all workout days)
-    if (_filterDay == null && widget.routine.length > 1) {
-      return _groupByMicrocycle(points);
-    }
-    return points;
-  }
-
-  List<_SessionPoint> _groupByMicrocycle(List<_SessionPoint> sessions) {
-    final dayNames = widget.routine.map((d) => d.dayName).toSet();
-    if (dayNames.length <= 1) return sessions;
-
-    final List<_SessionPoint> result = [];
-    List<_SessionPoint> currentCycle = [];
-    Set<String> seenDays = {};
-    int cycleIndex = 1;
-    Map<String, _SessionPoint> lastCompleteCycleSessions = {};
-
-    for (final s in sessions) {
-      final day = s.dayName;
-      if (!dayNames.contains(day)) continue;
-
-      if (seenDays.contains(day)) {
-        // This day was already done in current cycle → close it
-        if (currentCycle.isNotEmpty) {
-          lastCompleteCycleSessions = {for (final p in currentCycle) p.dayName: p};
-          result.add(_aggregateCycle(currentCycle, cycleIndex++));
-        }
-        currentCycle = [s];
-        seenDays = {day};
-      } else {
-        currentCycle.add(s);
-        seenDays.add(day);
-        if (seenDays.length == dayNames.length) {
-          // All days completed: microcycle done
-          lastCompleteCycleSessions = {for (final p in currentCycle) p.dayName: p};
-          result.add(_aggregateCycle(currentCycle, cycleIndex++));
-          currentCycle = [];
-          seenDays = {};
-        }
-      }
-    }
-
-    // Partial last cycle: supplement missing sessions with prev cycle values
-    if (currentCycle.isNotEmpty) {
-      if (lastCompleteCycleSessions.isNotEmpty) {
-        final supplemented = List<_SessionPoint>.from(currentCycle);
-        for (final day in dayNames) {
-          if (!seenDays.contains(day) && lastCompleteCycleSessions.containsKey(day)) {
-            supplemented.add(lastCompleteCycleSessions[day]!);
-          }
-        }
-        result.add(_aggregateCycle(supplemented, cycleIndex));
-      } else {
-        result.add(_aggregateCycle(currentCycle, cycleIndex));
-      }
-    }
-
-    return result;
-  }
-
-  _SessionPoint _aggregateCycle(List<_SessionPoint> sessions, int index) {
-    final avgScore = sessions.fold(0.0, (sum, s) => sum + s.score) / sessions.length;
-    return _SessionPoint(
-      sessionId: 'cycle_$index',
-      date: sessions.last.date,
-      score: avgScore,
-      dayName: 'Microciclo $index',
-    );
-  }
+  List<_SessionPoint> _computePoints() => progressPoints(widget.history, widget.routine, filterDay: _filterDay);
 
   List<_ExTrend> _exerciseTrends() {
     final byEx = <String, List<(DateTime, ({double w, int r, double score}))>>{};
@@ -19227,6 +19129,115 @@ class _OverallProgressPageState extends State<_OverallProgressPage> {
       ),
     ]);
   }
+}
+
+/// Andamento per sessione (microcicli se la scheda ha più giorni): grafico di Progressi e anteprima in home.
+List<_SessionPoint> progressPoints(List<dynamic> history, List<WorkoutDay> routine, {String? filterDay}) {
+  // Group history by session, then by exercise
+  final Map<String, Map<String, double>> bySessionEx = {};
+  final Map<String, String> sessionDate = {};
+  final Map<String, String> sessionDayName = {};
+
+  for (final h in history) {
+    final sid = (h['session_id'] as String?)?.isNotEmpty == true
+        ? h['session_id'] as String
+        : ((h['date'] as String?) ?? '').substring(0, 10);
+    if (filterDay != null && h['dayName'] != filterDay) continue;
+    final exName = (h['exercise'] as String?) ?? '';
+    if (exName.isEmpty) continue;
+    sessionDate.putIfAbsent(sid, () => (h['date'] as String?) ?? '');
+    sessionDayName.putIfAbsent(sid, () => (h['dayName'] as String?) ?? '');
+
+    // serie migliore di questo esercizio nella sessione (setScore: conta il peso, poi le reps)
+    final best = bestSet(h['series'] as List?)?.score ?? 0;
+    final exMap = bySessionEx.putIfAbsent(sid, () => {});
+    if ((exMap[exName] ?? 0) < best) exMap[exName] = best;
+  }
+
+  final idx = sessionIndex(bySessionEx, sessionDate, sessionDayName);
+  final List<_SessionPoint> points = [];
+  for (final sid in bySessionEx.keys) {
+    final date = sessionDate[sid] ?? '';
+    if (date.isEmpty) continue;
+    // andamento concatenato per giorno sugli esercizi in comune (sessionIndex)
+    final score = idx[sid]!;
+    points.add(_SessionPoint(
+      sessionId: sid,
+      date: DateTime.tryParse(date) ?? DateTime(2000),
+      score: score,
+      dayName: sessionDayName[sid] ?? '',
+    ));
+  }
+  points.sort((a, b) => a.date.compareTo(b.date));
+
+  // When showing all sessions, group by microcycle (one complete pass through all workout days)
+  if (filterDay == null && routine.length > 1) {
+    return _groupByMicrocycle(points, routine);
+  }
+  return points;
+}
+
+List<_SessionPoint> _groupByMicrocycle(List<_SessionPoint> sessions, List<WorkoutDay> routine) {
+  final dayNames = routine.map((d) => d.dayName).toSet();
+  if (dayNames.length <= 1) return sessions;
+
+  final List<_SessionPoint> result = [];
+  List<_SessionPoint> currentCycle = [];
+  Set<String> seenDays = {};
+  int cycleIndex = 1;
+  Map<String, _SessionPoint> lastCompleteCycleSessions = {};
+
+  for (final s in sessions) {
+    final day = s.dayName;
+    if (!dayNames.contains(day)) continue;
+
+    if (seenDays.contains(day)) {
+      // This day was already done in current cycle → close it
+      if (currentCycle.isNotEmpty) {
+        lastCompleteCycleSessions = {for (final p in currentCycle) p.dayName: p};
+        result.add(_aggregateCycle(currentCycle, cycleIndex++));
+      }
+      currentCycle = [s];
+      seenDays = {day};
+    } else {
+      currentCycle.add(s);
+      seenDays.add(day);
+      if (seenDays.length == dayNames.length) {
+        // All days completed: microcycle done
+        lastCompleteCycleSessions = {for (final p in currentCycle) p.dayName: p};
+        result.add(_aggregateCycle(currentCycle, cycleIndex++));
+        currentCycle = [];
+        seenDays = {};
+      }
+    }
+  }
+
+  // Partial last cycle: supplement missing sessions with prev cycle values
+  if (currentCycle.isNotEmpty) {
+    if (lastCompleteCycleSessions.isNotEmpty) {
+      final supplemented = List<_SessionPoint>.from(currentCycle);
+      for (final day in dayNames) {
+        if (!seenDays.contains(day) && lastCompleteCycleSessions.containsKey(day)) {
+          supplemented.add(lastCompleteCycleSessions[day]!);
+        }
+      }
+      result.add(_aggregateCycle(supplemented, cycleIndex));
+    } else {
+      result.add(_aggregateCycle(currentCycle, cycleIndex));
+    }
+  }
+
+  return result;
+}
+
+_SessionPoint _aggregateCycle(List<_SessionPoint> sessions, int index) {
+  final avgScore = sessions.fold(0.0, (sum, s) => sum + s.score) / sessions.length;
+  return _SessionPoint(
+    sessionId: 'cycle_$index',
+    date: sessions.last.date,
+    score: avgScore,
+    dayName: 'Microciclo $index',
+  );
 }
 
 class _SessionPoint {
