@@ -631,7 +631,6 @@ Future<void> maybeShowVoluntaryDonationReminder(BuildContext context, {bool reco
   if (!show) return;
   await prefs.setString(_webDonationVoluntaryLastShownKey, DateTime.now().toIso8601String());
   if (!context.mounted) return;
-  final en = AppL.lang == 'en';
   final isDark = Theme.of(context).brightness == Brightness.dark;
   Widget amount(BuildContext c, int eur) => OutlinedButton(
     onPressed: () {
@@ -647,17 +646,15 @@ Future<void> maybeShowVoluntaryDonationReminder(BuildContext context, {bool reco
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       title: Text(
         milestone
-            ? (en ? '$done workouts!' : '$done allenamenti!')
-            : (en ? 'New personal record!' : 'Nuovo record personale!'),
+            ? AppL.workoutsCount(done)
+            : AppL.newPersonalRecordTitle,
         textAlign: TextAlign.center,
       ),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(
-            en
-                ? 'GymApp is free and will stay free. If it helps you, buy me a coffee: pay what you want, even 1 € helps.'
-                : 'GymApp è gratis e lo resterà. Se ti è utile, offrimi un caffè: offerta libera, anche 1 € aiuta.',
+            AppL.supportCoffeeMsg,
             textAlign: TextAlign.center,
             style: TextStyle(color: isDark ? Colors.white70 : Colors.black87, height: 1.4),
           ),
@@ -674,14 +671,14 @@ Future<void> maybeShowVoluntaryDonationReminder(BuildContext context, {bool reco
               Navigator.pop(c);
               openPaypalDonationPage();
             },
-            child: Text(en ? 'Another amount' : 'Altro importo'),
+            child: Text(AppL.anotherAmount),
           ),
         ],
       ),
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(c),
-          child: Text(en ? 'Maybe later' : 'Magari più tardi'),
+          child: Text(AppL.maybeLater),
         ),
       ],
     ),
@@ -700,19 +697,16 @@ Future<void> chiediNotificheUnaVolta(BuildContext context) async {
   // chi aggiorna l'app le ha già concesse: niente spiegazione
   if (android == null || (await android.areNotificationsEnabled() ?? false)) return;
   if (!context.mounted) return;
-  final en = AppL.lang == 'en';
   await showDialog<void>(
     context: context,
     builder: (c) => AlertDialog(
       icon: const Icon(Icons.notifications_active_rounded, size: 36),
-      title: Text(en ? 'Rest timer alerts' : 'Avvisi di fine recupero', textAlign: TextAlign.center),
+      title: Text(AppL.restTimerAlerts, textAlign: TextAlign.center),
       content: Text(
-        en
-            ? 'GymApp tells you when the rest is over, even with the screen off. Allow notifications on the next screen.'
-            : 'GymApp ti avvisa quando il recupero è finito, anche a schermo spento. Consenti le notifiche nella schermata che segue.',
+        AppL.restTimerAlertsMsg,
         textAlign: TextAlign.center,
       ),
-      actions: [TextButton(onPressed: () => Navigator.pop(c), child: Text(en ? 'Continue' : 'Continua'))],
+      actions: [TextButton(onPressed: () => Navigator.pop(c), child: Text(AppL.continueBtn))],
     ),
   );
   await android.requestNotificationsPermission();
@@ -1203,16 +1197,14 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 textInputAction: TextInputAction.done,
                 onSubmitted: (_) => _completeOnboarding(),
                 decoration: InputDecoration(
-                  hintText: AppL.lang == 'en' ? 'Your name (optional)' : 'Il tuo nome (facoltativo)',
+                  hintText: AppL.yourNameOptional,
                   prefixIcon: Icon(Icons.person_rounded, color: accent),
                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
                 ),
               ),
               const SizedBox(height: 6),
               Text(
-                AppL.lang == 'en'
-                    ? 'Shown when you share your schedule with a friend'
-                    : 'Compare quando condividi la scheda con un amico',
+                AppL.shownWhenSharingSchedule,
                 textAlign: TextAlign.center,
                 style: TextStyle(color: dark ? Colors.white38 : Colors.black38, fontSize: 12),
               ),
@@ -4958,17 +4950,14 @@ String codiceScheda(String json) =>
     'GYM1:${base64Url.encode(arc.GZipEncoder().encode(utf8.encode(json))).replaceAll('=', '')}';
 
 /// Invito per un amico: solo il link che porta all'app giusta per il suo telefono.
-Future<void> invitaAmico() => Share.share(AppL.lang == 'en'
-    ? 'Train with me on GymApp! $kInviteUrl'
-    : 'Allenati con me su GymApp! $kInviteUrl');
+Future<void> invitaAmico() => Share.share(AppL.inviteFriendShareText(kInviteUrl));
 
 /// Scheda per un amico, senza storico e note personali: file .workout (si apre con GymApp) e, nel testo,
 /// il codice GYM1 che «Incolla codice» accetta anche dentro il messaggio intero (web app su iPhone).
 Future<void> condividiScheda(BuildContext context, List<WorkoutDay> days) async {
-  final en = AppL.lang == 'en';
   if (days.isEmpty) {
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(en ? 'Your schedule is empty.' : 'La scheda è vuota.')),
+      SnackBar(content: Text(AppL.scheduleEmpty)),
     );
     return;
   }
@@ -4983,11 +4972,9 @@ Future<void> condividiScheda(BuildContext context, List<WorkoutDay> days) async 
   ]);
   final code = codiceScheda(json);
   final name = ((await SharedPreferences.getInstance()).getString('athlete_name') ?? '').trim();
-  final text = en
-      ? '${name.isEmpty ? 'Try my workout schedule' : "Try $name's workout schedule"} on GymApp! Get the app: $kInviteUrl\n'
-          'Then open the attached file with GymApp, or in My schedule > Templates paste this whole message.\n\n$code'
-      : "${name.isEmpty ? 'Prova la mia scheda' : 'Prova la scheda di $name'} su GymApp! Scarica l'app: $kInviteUrl\n"
-          'Poi apri il file allegato con GymApp, oppure in La mia scheda > Modelli incolla tutto questo messaggio.\n\n$code';
+  final text = name.isEmpty
+      ? AppL.shareScheduleMsg(kInviteUrl, code)
+      : AppL.shareScheduleNamedMsg(name, kInviteUrl, code);
   if (kIsWeb) {
     // web: niente file temporanei; se il browser non condivide, il messaggio va negli appunti
     try {
@@ -4996,7 +4983,7 @@ Future<void> condividiScheda(BuildContext context, List<WorkoutDay> days) async 
       await Clipboard.setData(ClipboardData(text: text));
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(en ? 'Message copied: paste it in a chat.' : 'Messaggio copiato: incollalo in una chat.')),
+          SnackBar(content: Text(AppL.messageCopiedPasteChat)),
         );
       }
     }
@@ -5447,22 +5434,21 @@ class _ClientMainPageState extends State<ClientMainPage>
     final prefs = await SharedPreferences.getInstance();
     final c = TextEditingController(text: prefs.getString('athlete_name') ?? '');
     if (!mounted) return;
-    final en = AppL.lang == 'en';
     final v = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text(en ? 'Your name' : 'Il tuo nome'),
+        title: Text(AppL.yourName),
         content: TextField(
           controller: c,
           autofocus: true,
           textCapitalization: TextCapitalization.words,
           onSubmitted: (t) => Navigator.pop(ctx, t.trim()),
           decoration: InputDecoration(
-            hintText: en ? 'Shown when you share your schedule' : 'Compare quando condividi la scheda',
+            hintText: AppL.shownWhenSharingShort,
           ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(en ? 'Cancel' : 'Annulla')),
+          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(AppL.cancel)),
           TextButton(onPressed: () => Navigator.pop(ctx, c.text.trim()), child: const Text('OK')),
         ],
       ),
@@ -5570,8 +5556,8 @@ class _ClientMainPageState extends State<ClientMainPage>
                 Icons.tune_rounded,
                 AppL.progressionMode,
                 sub: _stProgPreset
-                    ? (AppL.lang == 'en' ? 'Wheel already on target' : 'Ruota già sulla proposta')
-                    : (AppL.lang == 'en' ? 'Wheel on last weight with bounce' : 'Ruota sul peso scorso con invito'),
+                    ? AppL.wheelOnTarget
+                    : AppL.wheelOnLastWeight,
                 selectedKey: _stProgPreset ? 'preset' : 'nudge',
                 options: {'preset': AppL.progPreset, 'nudge': AppL.progNudge},
                 onChanged: (value) {
@@ -5709,7 +5695,7 @@ class _ClientMainPageState extends State<ClientMainPage>
                 Icons.school_outlined,
                 AppL.watchTutorial,
                 _openTutorialFromSettings,
-                sub: AppL.lang == 'en' ? 'Interactive guided workout' : 'Prova guidata interattiva',
+                sub: AppL.interactiveGuidedWorkout,
               ),
             ]),
             _settingsGroup(AppL.sectionPro, [
@@ -5723,52 +5709,52 @@ class _ClientMainPageState extends State<ClientMainPage>
                 sub: AppL.proTrainer,
               ),
             ]),
-            _settingsGroup(AppL.lang == 'en' ? 'Friends' : 'Amici', [
+            _settingsGroup(AppL.friendsSection, [
               _navSettingRow(
                 Icons.ios_share_rounded,
-                AppL.lang == 'en' ? 'Share my schedule' : 'Condividi la mia scheda',
+                AppL.shareMySchedule,
                 () => condividiScheda(context, myRoutine),
-                sub: AppL.lang == 'en' ? 'A friend can try it in their app' : "Un amico la prova nella sua app",
+                sub: AppL.shareMyScheduleSub,
               ),
               _navSettingRow(
                 Icons.person_add_alt_1_rounded,
-                AppL.lang == 'en' ? 'Invite a friend' : 'Invita un amico',
+                AppL.inviteFriend,
                 invitaAmico,
-                sub: AppL.lang == 'en' ? 'Link to the app for Android and iPhone' : "Link all'app per Android e iPhone",
+                sub: AppL.inviteFriendSub,
               ),
               // web (iPhone): offerta libera sempre a portata, mai blocchi
               if (kIsWeb)
                 _navSettingRow(
                   Icons.favorite_rounded,
-                  AppL.lang == 'en' ? 'Support GymApp (pay what you want)' : 'Sostieni GymApp (offerta libera)',
+                  AppL.supportGymApp,
                   openPaypalDonationPage,
-                  sub: AppL.lang == 'en' ? 'Free for everyone: a coffee helps development' : 'Gratis per tutti: un caffè aiuta lo sviluppo',
+                  sub: AppL.supportGymAppSub,
                 ),
             ]),
             _settingsGroup(AppL.dataSection, [
               _navSettingRow(
                 Icons.send_rounded,
-                AppL.lang == 'en' ? 'Send progress to coach (.gymlog)' : 'Invia progressi al coach (.gymlog)',
+                AppL.sendProgressToCoach,
                 _esportaProgressi,
-                sub: AppL.lang == 'en' ? 'File for GymCoach, also copied to clipboard' : 'File per GymCoach, copiato anche negli appunti',
+                sub: AppL.sendProgressToCoachSub,
               ),
               _navSettingRow(
                 Icons.file_open_rounded,
-                AppL.lang == 'en' ? 'Import progress (.gymlog)' : 'Importa progressi (.gymlog)',
+                AppL.importProgressGymlog,
                 _importaProgressiDaFile,
-                sub: AppL.lang == 'en' ? 'Select a .gymlog file' : 'Seleziona un file .gymlog',
+                sub: AppL.importProgressGymlogSub,
               ),
               _navSettingRow(
                 Icons.content_paste_rounded,
-                AppL.lang == 'en' ? 'Paste copied progress' : 'Incolla progressi copiati',
+                AppL.pasteCopiedProgress,
                 _importaProgressiDaAppunti,
-                sub: AppL.lang == 'en' ? 'Import from clipboard' : 'Importa dagli appunti',
+                sub: AppL.importFromClipboard,
               ),
               _navSettingRow(
                 Icons.storage_rounded,
                 AppL.dataManagement,
                 _openDataManagement,
-                sub: AppL.lang == 'en' ? 'History, edit sets and reset' : 'Storico, modifica serie e reset',
+                sub: AppL.dataManagementSub,
                 color: Colors.redAccent,
               ),
             ]),
@@ -5879,11 +5865,10 @@ class _ClientMainPageState extends State<ClientMainPage>
   /// Stesso formato di "Invia progressi" di Gym Logbook: "TIPO:PROGRESSI_GYM\n" + {clientName, logs}.
   Future<void> _esportaProgressi() async {
     Navigator.pop(context);
-    final en = AppL.lang == 'en';
     final messenger = ScaffoldMessenger.of(context);
     final logs = history.whereType<Map>().toList();
     if (logs.isEmpty) {
-      messenger.showSnackBar(SnackBar(content: Text(en ? 'No workouts to send yet.' : 'Nessun allenamento da inviare.')));
+      messenger.showSnackBar(SnackBar(content: Text(AppL.noWorkoutsToSend)));
       return;
     }
     final name = ((await SharedPreferences.getInstance()).getString('athlete_name') ?? '').trim();
@@ -5891,7 +5876,7 @@ class _ClientMainPageState extends State<ClientMainPage>
     await Clipboard.setData(ClipboardData(text: text));
     if (kIsWeb) {
       messenger.showSnackBar(SnackBar(
-        content: Text(en ? 'Progress copied: paste it to your coach.' : 'Progressi copiati: incollali al tuo coach.'),
+        content: Text(AppL.progressCopiedPasteCoach),
         backgroundColor: Colors.green,
       ));
       return;
@@ -5901,7 +5886,7 @@ class _ClientMainPageState extends State<ClientMainPage>
       await file.writeAsString(text, flush: true);
       await Share.shareXFiles([XFile(file.path, mimeType: 'application/octet-stream')]);
     } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text('${en ? 'Export error' : 'Errore esportazione'}: $e')));
+      messenger.showSnackBar(SnackBar(content: Text('${AppL.exportError}: $e')));
     }
   }
 
@@ -5925,7 +5910,6 @@ class _ClientMainPageState extends State<ClientMainPage>
   }
 
   void _importaProgressi(String text) {
-    final en = AppL.lang == 'en';
     final List<Map<String, dynamic>> voci;
     try {
       voci = parseProgressiGym(text);
@@ -5933,9 +5917,7 @@ class _ClientMainPageState extends State<ClientMainPage>
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            en
-                ? 'Invalid file: use the .gymlog exported from Gym Logbook (Send progress).'
-                : 'File non valido: serve il file .gymlog esportato da Gym Logbook (Invia progressi).',
+            AppL.invalidGymlogFile,
           ),
           backgroundColor: Colors.red,
         ),
@@ -5951,13 +5933,11 @@ class _ClientMainPageState extends State<ClientMainPage>
         backgroundColor: dark ? const Color(0xFF1C1C1E) : Colors.white,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: Text(
-          en ? 'Import progress?' : 'Importare i progressi?',
+          AppL.importProgressTitle,
           style: TextStyle(color: dark ? Colors.white : Colors.black87, fontSize: 16),
         ),
         content: Text(
-          en
-              ? '$nSess workouts · ${voci.length} exercises.\n\nYour current history is kept: only missing sessions are added.'
-              : '$nSess allenamenti · ${voci.length} esercizi.\n\nLo storico attuale resta: si aggiungono solo le sessioni che mancano.',
+          AppL.importProgressBody(nSess, voci.length),
           style: TextStyle(color: dark ? Colors.white54 : Colors.black54, fontSize: 14),
         ),
         actions: [
@@ -5981,8 +5961,8 @@ class _ClientMainPageState extends State<ClientMainPage>
                 SnackBar(
                   content: Text(
                     n == 0
-                        ? (en ? 'Nothing new: already present' : 'Niente di nuovo: già presenti')
-                        : (en ? 'Imported $n exercises' : 'Importati $n esercizi'),
+                        ? AppL.nothingNewAlreadyPresent
+                        : AppL.importedExercisesCount(n),
                   ),
                   backgroundColor: Colors.green.shade700,
                 ),
@@ -5992,7 +5972,7 @@ class _ClientMainPageState extends State<ClientMainPage>
               backgroundColor: accent,
               foregroundColor: Colors.black,
             ),
-            child: Text(en ? 'Import' : 'Importa'),
+            child: Text(AppL.importBtn),
           ),
         ],
       ),
@@ -6822,7 +6802,7 @@ class _ClientMainPageState extends State<ClientMainPage>
                       ),
                       // menu ⋮: stesse azioni del tocco prolungato, per chi non lo scopre
                       IconButton(
-                        tooltip: AppL.lang == 'en' ? 'Options' : 'Opzioni',
+                        tooltip: AppL.optionsLabel,
                         onPressed: () => _showDayActions(index),
                         icon: Icon(
                           Icons.more_vert_rounded,
@@ -7390,18 +7370,14 @@ class _ClientMainPageState extends State<ClientMainPage>
         backgroundColor: _isDarkCtx(context) ? const Color(0xFF1C1C1E) : Colors.white,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         title: Text(
-          AppL.lang == 'en'
-              ? 'Enter the PayPal transaction ID'
-              : 'Inserisci l\'ID transazione PayPal',
+          AppL.enterPaypalTxIdTitle,
           textAlign: TextAlign.center,
         ),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(
-              AppL.lang == 'en'
-                  ? 'GymApp Web unlocks only after you enter the transaction code from your PayPal receipt for this month.'
-                  : 'GymApp Web si sblocca solo dopo aver inserito il codice transazione presente nella ricevuta PayPal di questo mese.',
+              AppL.enterPaypalTxIdDesc,
               textAlign: TextAlign.center,
               style: TextStyle(color: _isDarkCtx(context) ? Colors.white70 : Colors.black87, fontSize: 13),
             ),
@@ -7412,9 +7388,7 @@ class _ClientMainPageState extends State<ClientMainPage>
               textCapitalization: TextCapitalization.characters,
               style: TextStyle(color: _isDarkCtx(context) ? Colors.white : Colors.black87),
               decoration: InputDecoration(
-                hintText: AppL.lang == 'en'
-                    ? 'Example: 8AB12345CD6789012'
-                    : 'Esempio: 8AB12345CD6789012',
+                hintText: AppL.paypalTxIdExample,
                 hintStyle: TextStyle(color: _isDarkCtx(context) ? Colors.white38 : Colors.black38),
                 enabledBorder: OutlineInputBorder(
                   borderSide: BorderSide(color: _isDarkCtx(context) ? Colors.white24 : Colors.black26),
@@ -7448,9 +7422,7 @@ class _ClientMainPageState extends State<ClientMainPage>
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              AppL.lang == 'en'
-                  ? 'Enter a valid PayPal transaction ID.'
-                  : 'Inserisci un ID transazione PayPal valido.',
+              AppL.enterValidPaypalTxId,
             ),
           ),
         );
@@ -7473,25 +7445,19 @@ class _ClientMainPageState extends State<ClientMainPage>
         backgroundColor: _isDarkCtx(context) ? const Color(0xFF1C1C1E) : Colors.white,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         title: Text(
-          AppL.lang == 'en'
-              ? 'Monthly donation required'
-              : 'Donazione mensile richiesta',
+          AppL.monthlyDonationRequired,
           textAlign: TextAlign.center,
         ),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(
-              AppL.lang == 'en'
-                  ? 'To keep using GymApp Web, donate at least €1 every month. These funds are used to publish the app on the Apple App Store.'
-                  : 'Per continuare a usare GymApp Web devi donare almeno 1€ al mese. Questi fondi vengono usati per pubblicare l\'app su Apple App Store.',
+              AppL.monthlyDonationBody,
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 12),
             Text(
-              AppL.lang == 'en'
-                  ? 'After donating, enter the PayPal transaction ID from your receipt to unlock the workout.'
-                  : 'Dopo la donazione inserisci l\'ID transazione PayPal presente nella ricevuta per sbloccare l\'allenamento.',
+              AppL.monthlyDonationAfterHint,
               textAlign: TextAlign.center,
               style: TextStyle(color: _isDarkCtx(context) ? Colors.white60 : Colors.black54, fontSize: 12),
             ),
@@ -7511,9 +7477,7 @@ class _ClientMainPageState extends State<ClientMainPage>
           ElevatedButton(
             onPressed: () => Navigator.pop(c, true),
             child: Text(
-              AppL.lang == 'en'
-                  ? 'Enter transaction ID'
-                  : 'Inserisci ID transazione',
+              AppL.enterTxIdBtn,
             ),
           ),
         ],
@@ -7530,12 +7494,8 @@ class _ClientMainPageState extends State<ClientMainPage>
     if (_webDonationBannerHidden && !_webDonationLocked) return const SizedBox.shrink();
     final accent = Theme.of(context).colorScheme.primary;
     final dueLabel = _webDonationAcknowledged
-        ? (AppL.lang == 'en'
-              ? 'Next monthly donation due in $_webDonationDaysLeft day${_webDonationDaysLeft == 1 ? '' : 's'}.'
-              : 'Prossima donazione mensile tra $_webDonationDaysLeft giorn${_webDonationDaysLeft == 1 ? 'o' : 'i'}.')
-        : (AppL.lang == 'en'
-              ? 'Donate at least €1 within $_webDonationDaysLeft day${_webDonationDaysLeft == 1 ? '' : 's'} to keep using the web app.'
-              : 'Dona almeno 1€ entro $_webDonationDaysLeft giorn${_webDonationDaysLeft == 1 ? 'o' : 'i'} per continuare a usare la web app.');
+        ? AppL.nextDonationDue(_webDonationDaysLeft)
+        : AppL.donateWithin(_webDonationDaysLeft);
     return Container(
       margin: const EdgeInsets.fromLTRB(16, 12, 16, 0),
       padding: const EdgeInsets.all(14),
@@ -7553,9 +7513,7 @@ class _ClientMainPageState extends State<ClientMainPage>
             children: [
               Expanded(
                 child: Text(
-                  AppL.lang == 'en'
-                      ? 'GymApp Web requires a monthly donation'
-                      : 'GymApp Web richiede una donazione mensile',
+                  AppL.webRequiresMonthlyDonation,
                   style: TextStyle(
                     color: _webDonationLocked ? Colors.redAccent : accent,
                     fontWeight: FontWeight.w800,
@@ -7574,9 +7532,7 @@ class _ClientMainPageState extends State<ClientMainPage>
           ),
           const SizedBox(height: 6),
           Text(
-            AppL.lang == 'en'
-                ? 'If you do not donate at least €1 every month, GymApp Web will stop working. Donations fund the Apple App Store publication.'
-                : 'Se non doni almeno 1€ ogni mese, GymApp Web non potra piu essere usata. Le donazioni finanziano la pubblicazione su Apple App Store.',
+            AppL.webDonationWarningMsg,
             style: TextStyle(
               color: _isDarkCtx(context) ? Colors.white70 : Colors.black87,
               fontSize: 12,
@@ -7609,9 +7565,7 @@ class _ClientMainPageState extends State<ClientMainPage>
                 child: ElevatedButton(
                   onPressed: _acknowledgeWebDonation,
                   child: Text(
-                    AppL.lang == 'en'
-                        ? 'Enter transaction ID'
-                        : 'Inserisci ID transazione',
+                    AppL.enterTxIdBtn,
                     textAlign: TextAlign.center,
                   ),
                 ),
@@ -7650,9 +7604,7 @@ class _ClientMainPageState extends State<ClientMainPage>
                   ),
                   const SizedBox(height: 12),
                   Text(
-                    AppL.lang == 'en'
-                        ? 'GymApp Web is locked until you confirm this month\'s donation'
-                        : 'GymApp Web e bloccata finche non confermi la donazione di questo mese',
+                    AppL.webLockedUntilDonation,
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       color: _isDarkCtx(context) ? Colors.white : Colors.black87,
@@ -7662,9 +7614,7 @@ class _ClientMainPageState extends State<ClientMainPage>
                   ),
                   const SizedBox(height: 10),
                   Text(
-                    AppL.lang == 'en'
-                        ? 'Donate at least €1 to support development and fund the Apple App Store release, then enter the PayPal transaction ID from your receipt.'
-                        : 'Dona almeno 1€ per supportare lo sviluppo e finanziare l\'uscita su Apple App Store, poi inserisci l\'ID transazione PayPal presente nella ricevuta.',
+                    AppL.webLockedBody,
                     textAlign: TextAlign.center,
                     style: TextStyle(color: _isDarkCtx(context) ? Colors.white70 : Colors.black87, height: 1.35),
                   ),
@@ -7675,9 +7625,7 @@ class _ClientMainPageState extends State<ClientMainPage>
                       onPressed: openPaypalDonationPage,
                       icon: const Icon(Icons.open_in_new_rounded),
                       label: Text(
-                        AppL.lang == 'en'
-                            ? 'Open paypal.me/gianmarcosare'
-                            : 'Apri paypal.me/gianmarcosare',
+                        AppL.openPaypalMe,
                       ),
                       style: OutlinedButton.styleFrom(
                         foregroundColor: accent,
@@ -7691,9 +7639,7 @@ class _ClientMainPageState extends State<ClientMainPage>
                     child: ElevatedButton(
                       onPressed: _acknowledgeWebDonation,
                       child: Text(
-                        AppL.lang == 'en'
-                            ? 'Enter transaction ID'
-                            : 'Inserisci ID transazione',
+                        AppL.enterTxIdBtn,
                       ),
                     ),
                   ),
@@ -7723,7 +7669,7 @@ class _ClientMainPageState extends State<ClientMainPage>
   void _startWorkout(WorkoutDay d, {bool resume = false}) async {
     if (d.exercises.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(AppL.lang == 'en' ? 'Add at least one exercise to this day.' : 'Aggiungi almeno un esercizio a questo giorno.'),
+        content: Text(AppL.addAtLeastOneExercise),
       ));
       return;
     }
@@ -8047,7 +7993,7 @@ class _ClientMainPageState extends State<ClientMainPage>
             ElevatedButton.icon(
               onPressed: () => _apriCostruttoreScheda(modelli: true),
               icon: const Icon(Icons.bolt_rounded, size: 20),
-              label: Text(AppL.lang == 'en' ? 'READY-MADE PROGRAM OR IMPORT' : 'PROGRAMMA PRONTO O IMPORTA'),
+              label: Text(AppL.readyMadeOrImport),
               style: ElevatedButton.styleFrom(
                 backgroundColor: accent,
                 foregroundColor: Colors.black,
@@ -8602,7 +8548,7 @@ class _ClientMainPageState extends State<ClientMainPage>
                     contentPadding: EdgeInsets.zero,
                     activeThumbColor: accent,
                     title: Text(
-                      AppL.lang == 'en' ? 'Timed (cardio)' : 'A tempo (cardio)',
+                      AppL.timedCardio,
                       style: TextStyle(color: _isDarkCtx(context) ? Colors.white : Colors.black87),
                     ),
                     value: isCardioMode,
@@ -9399,7 +9345,6 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
   /// Scheda creata con GymCoach: chiede se sostituire la scheda attuale o aggiungerne i giorni.
   /// Lo storico resta intatto (è indicizzato per nome esercizio, non per scheda).
   void _importaScheda(String text) {
-    final en = AppL.lang == 'en';
     final List<dynamic> days;
     try {
       days = parseSchedaCoach(text);
@@ -9407,9 +9352,7 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            en
-                ? 'Not a valid schedule (.workout file or copied code/message).'
-                : 'Scheda non valida: serve il file .workout o il codice/messaggio copiato.',
+            AppL.invalidWorkoutSchedule,
           ),
           backgroundColor: Colors.red,
         ),
@@ -9428,7 +9371,7 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(en ? 'Schedule loaded!' : 'Scheda caricata!'),
+          content: Text(AppL.scheduleLoaded),
           backgroundColor: Colors.green.shade700,
         ),
       );
@@ -9440,19 +9383,15 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
         backgroundColor: dark ? const Color(0xFF1C1C1E) : Colors.white,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: Text(
-          en ? 'Load coach schedule?' : 'Caricare la scheda del coach?',
+          AppL.loadCoachScheduleTitle,
           style: TextStyle(color: dark ? Colors.white : Colors.black87, fontSize: 16),
         ),
         content: Text(
-          (en
-                  ? '${days.length} sessions: '
-                  : '${days.length} sessioni: ') +
+          AppL.sessionsCountPrefix(days.length) +
               days.map((d) => localizeMixedLabel('${d['dayName'] ?? ''}')).join(', ') +
               (_days.isEmpty
                   ? ''
-                  : (en
-                        ? '\n\nReplace your current schedule or add these sessions to it? Your history is kept either way.'
-                        : '\n\nSostituire la scheda attuale o aggiungere queste sessioni? Lo storico resta in ogni caso.')),
+                  : AppL.replaceOrAddSchedulePrompt),
           style: TextStyle(color: dark ? Colors.white54 : Colors.black54, fontSize: 14),
         ),
         actions: [
@@ -9466,7 +9405,7 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
           if (_days.isNotEmpty)
             TextButton(
               onPressed: () => applica(false),
-              child: Text(en ? 'Add' : 'Aggiungi', style: TextStyle(color: accent)),
+              child: Text(AppL.add, style: TextStyle(color: accent)),
             ),
           ElevatedButton(
             onPressed: () => applica(true),
@@ -9474,7 +9413,7 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
               backgroundColor: accent,
               foregroundColor: Colors.black,
             ),
-            child: Text(_days.isEmpty ? AppL.load : (en ? 'Replace' : 'Sostituisci')),
+            child: Text(_days.isEmpty ? AppL.load : AppL.replaceBtn),
           ),
         ],
       ),
@@ -9554,8 +9493,8 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
                   shrinkWrap: true,
                   children: [
                     for (final opt in [
-                      (Icons.file_open_rounded, AppL.lang == 'en' ? 'Open schedule file (.workout)' : 'Apri file scheda (.workout)', _importaSchedaDaFile),
-                      (Icons.content_paste_rounded, AppL.lang == 'en' ? 'Paste copied schedule or message' : 'Incolla scheda o messaggio copiato', _importaSchedaDaAppunti),
+                      (Icons.file_open_rounded, AppL.openWorkoutFile, _importaSchedaDaFile),
+                      (Icons.content_paste_rounded, AppL.pasteCopiedSchedule, _importaSchedaDaAppunti),
                     ])
                       ListTile(
                         contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
@@ -9699,9 +9638,7 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
               ],
               const SizedBox(height: 12),
               Text(
-                AppL.lang == 'en'
-                    ? 'This will add ${_templateDays(template).length} sessions to your schedule. Existing sessions will be kept.'
-                    : 'Verranno aggiunte ${_templateDays(template).length} sessioni alla scheda. Le sessioni esistenti verranno mantenute.',
+                AppL.templateAddSessionsInfo(_templateDays(template).length),
                 style: TextStyle(color: _isDarkCtx(context) ? Colors.white38 : Colors.black38, fontSize: 12),
               ),
             ],
@@ -9726,9 +9663,7 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
                     content: Text(
-                      AppL.lang == 'en'
-                          ? 'Template "${localizeMixedLabel(template['name'] as String)}" loaded! Edit exercises as needed.'
-                          : 'Template "${localizeMixedLabel(template['name'] as String)}" caricato! Modifica gli esercizi secondo le esigenze.',
+                      AppL.templateLoadedMsg(localizeMixedLabel(template['name'] as String)),
                     ),
                     backgroundColor: Colors.amber.shade800,
                     duration: const Duration(seconds: 3),
@@ -10048,7 +9983,7 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
                     contentPadding: EdgeInsets.zero,
                     activeThumbColor: accent,
                     title: Text(
-                      AppL.lang == 'en' ? 'Timed (cardio)' : 'A tempo (cardio)',
+                      AppL.timedCardio,
                       style: TextStyle(color: _isDarkCtx(context) ? Colors.white : Colors.black87),
                     ),
                     value: isCardioMode,
@@ -10819,7 +10754,7 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
         ),
         actions: [
           IconButton(
-            tooltip: AppL.lang == 'en' ? 'Share with a friend' : 'Condividi con un amico',
+            tooltip: AppL.shareWithFriend,
             icon: Icon(Icons.share_rounded, color: accent),
             onPressed: () => condividiScheda(context, _days),
           ),
@@ -12356,9 +12291,7 @@ class _WorkoutEngineState extends State<WorkoutEngine>
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          AppL.lang == 'en'
-                              ? 'Monthly donation required on GymApp Web'
-                              : 'Donazione mensile richiesta su GymApp Web',
+                          AppL.webMonthlyDonationRequired,
                           style: TextStyle(
                             color: Theme.of(c).colorScheme.primary,
                             fontWeight: FontWeight.w800,
@@ -12367,9 +12300,7 @@ class _WorkoutEngineState extends State<WorkoutEngine>
                         ),
                         const SizedBox(height: 6),
                         Text(
-                          AppL.lang == 'en'
-                              ? 'Donate at least €1 every month or the web app will stop working. These funds are used to publish GymApp on the Apple App Store.'
-                              : 'Dona almeno 1€ ogni mese oppure la web app smettera di funzionare. Questi fondi vengono usati per pubblicare GymApp su Apple App Store.',
+                          AppL.webMonthlyDonationDialogBody,
                           style: TextStyle(
                             color: _isDarkCtx(context) ? Colors.white70 : Colors.black87,
                             fontSize: 12,
@@ -12384,9 +12315,7 @@ class _WorkoutEngineState extends State<WorkoutEngine>
                                 onPressed: openPaypalDonationPage,
                                 icon: const Icon(Icons.open_in_new_rounded),
                                 label: Text(
-                                  AppL.lang == 'en'
-                                      ? 'Open PayPal'
-                                      : 'Apri PayPal',
+                                  AppL.openPaypal,
                                 ),
                                 style: OutlinedButton.styleFrom(
                                   foregroundColor: Theme.of(
@@ -12405,9 +12334,7 @@ class _WorkoutEngineState extends State<WorkoutEngine>
                                   await openPaypalDonationPage();
                                 },
                                 child: Text(
-                                  AppL.lang == 'en'
-                                      ? 'Donate on PayPal'
-                                      : 'Dona con PayPal',
+                                  AppL.donateOnPaypal,
                                   textAlign: TextAlign.center,
                                 ),
                               ),
@@ -12416,9 +12343,7 @@ class _WorkoutEngineState extends State<WorkoutEngine>
                         ),
                         const SizedBox(height: 8),
                         Text(
-                          AppL.lang == 'en'
-                              ? 'Automatic verification is not possible here without a server: confirmation is stored locally on this device.'
-                              : 'Senza server la verifica automatica non e possibile: la conferma viene salvata localmente su questo dispositivo.',
+                          AppL.noServerAutoVerifyNote,
                           style: TextStyle(
                             color: _isDarkCtx(context) ? Colors.white38 : Colors.black38,
                             fontSize: 11,
@@ -14144,7 +14069,7 @@ class _WorkoutEngineState extends State<WorkoutEngine>
                 onPressed: () => Navigator.pop(ctx, 'pick'),
                 icon: Icon(Icons.list_rounded, size: 18, color: accent),
                 label: Text(
-                  AppL.lang == 'en' ? 'Pick another set' : "Scegli un'altra serie",
+                  AppL.pickAnotherSet,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(color: accent, fontSize: 13, fontWeight: FontWeight.w700),
@@ -14252,7 +14177,7 @@ class _WorkoutEngineState extends State<WorkoutEngine>
         backgroundColor: dark ? const Color(0xFF1C1C1E) : Colors.white,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         title: Text(
-          AppL.lang == 'en' ? 'Sets done' : 'Serie fatte',
+          AppL.setsDoneTitle,
           style: TextStyle(
             color: dark ? Colors.white : Colors.black87,
             fontSize: 17,
@@ -14717,8 +14642,8 @@ class _WorkoutEngineState extends State<WorkoutEngine>
                                                     Expanded(
                                                       child: Text(
                                                         sameEx
-                                                            ? (AppL.lang == 'en' ? 'NEXT SET' : 'PROSSIMA SERIE')
-                                                            : (AppL.lang == 'en' ? 'NEXT EXERCISE' : 'PROSSIMO ESERCIZIO'),
+                                                            ? AppL.nextSetUpper
+                                                            : AppL.nextExerciseUpper,
                                                         maxLines: 1,
                                                         overflow: TextOverflow.ellipsis,
                                                         style: TextStyle(color: muted, fontSize: 12, letterSpacing: 3, fontWeight: FontWeight.w600),
@@ -14760,7 +14685,7 @@ class _WorkoutEngineState extends State<WorkoutEngine>
                                                       Text(
                                                         lastReps > 0
                                                             ? AppL.lastTime.toUpperCase()
-                                                            : (AppL.lang == 'en' ? 'TARGET' : 'OBIETTIVO'),
+                                                            : AppL.targetUpper,
                                                         style: TextStyle(color: muted, fontSize: 11, letterSpacing: 2),
                                                       ),
                                                     ],
@@ -17769,7 +17694,7 @@ class _CancellazioneScreenState extends State<CancellazioneScreen> {
             break;
           }
         }
-        if (resolvedDay.isEmpty) resolvedDay = AppL.lang == 'en' ? 'Other' : 'Altro';
+        if (resolvedDay.isEmpty) resolvedDay = AppL.otherLabel;
       }
 
       byDay.putIfAbsent(resolvedDay, () => {});
@@ -17838,7 +17763,6 @@ class _CancellazioneScreenState extends State<CancellazioneScreen> {
   Future<void> _eliminaSelezionati() async {
     if (_selected.isEmpty) return;
     final dark = _isDarkCtx(context);
-    final en = AppL.lang == 'en';
     final ok = await showDialog<bool>(
       context: context,
       builder: (_) => AlertDialog(
@@ -17848,9 +17772,7 @@ class _CancellazioneScreenState extends State<CancellazioneScreen> {
           style: TextStyle(color: dark ? Colors.white : Colors.black87),
         ),
         content: Text(
-          en
-              ? 'All recorded sessions for the selected exercises will be deleted.'
-              : 'Verranno eliminate tutte le sessioni registrate per gli esercizi selezionati.',
+          AppL.deleteSelectedExercisesMsg,
           style: TextStyle(color: dark ? Colors.white70 : Colors.black87),
         ),
         actions: [
