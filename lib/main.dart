@@ -275,6 +275,8 @@ bool _notificationsReady = false;
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // niente rotazione: in palestra il telefono si gira di continuo (utente 2026-12-06)
+  await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
   tz_data.initializeTimeZones();
 
   // Inizializza notifiche prima di runApp — stesso pattern di app_cliente (funziona!)
@@ -1454,7 +1456,9 @@ Future<void> scheduleStreakReminder(String lang, {bool force = false}) async {
       final nextFireMs = int.tryParse(nextFireStr ?? '0') ?? 0;
       if (nextFireMs > DateTime.now().millisecondsSinceEpoch) return;
     }
-    await flutterLocalNotificationsPlugin.cancel(9901);
+    try {
+      await flutterLocalNotificationsPlugin.cancel(9901);
+    } catch (_) {}
     try {
       await _gymFileChannel.invokeMethod('cancelStreakReminderNotification');
     } catch (_) {}
@@ -5278,7 +5282,7 @@ class _ClientMainPageState extends State<ClientMainPage>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    // noop - no clipboard/deep link logic needed
+    if (state == AppLifecycleState.resumed) _applyWakelock(_stWakelock);
   }
 
   @override
@@ -11640,6 +11644,8 @@ class _WorkoutEngineState extends State<WorkoutEngine>
     if (kIsWeb) return;
     try {
       await flutterLocalNotificationsPlugin.cancel(2);
+    } catch (_) {}
+    try {
       await _gymFileChannel.invokeMethod('cancelTimerFinishedNotification');
       await flutterLocalNotificationsPlugin.show(
         0,
@@ -16701,7 +16707,11 @@ class _DrumPickersState extends State<_DrumPickers>
     }
 
     return ClipRect(
-      child: Column(
+      child: LayoutBuilder(builder: (_, box) {
+      // ponytail: ruota alta 3 valori (prima, scelta, dopo) con l'etichetta subito sopra; spazio extra ai lati
+      final wheelH = (box.maxHeight - 30).clamp(0.0, 336.0);
+      return Column(
+        mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Text(
             label,
@@ -16713,7 +16723,8 @@ class _DrumPickersState extends State<_DrumPickers>
             ),
           ),
           const SizedBox(height: 4),
-          Expanded(
+          SizedBox(
+            height: wheelH,
             child: AnimatedBuilder(
               animation: _arrowAnim,
               builder: (_, child) => Transform.translate(
@@ -16762,7 +16773,8 @@ class _DrumPickersState extends State<_DrumPickers>
             ),
           ),
         ],
-      ),
+      );
+      }),
     );
   }
 
