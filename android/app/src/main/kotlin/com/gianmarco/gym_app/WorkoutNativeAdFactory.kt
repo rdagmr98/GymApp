@@ -19,7 +19,8 @@ class WorkoutNativeAdFactory(
         customOptions: MutableMap<String, Any>?
     ): NativeAdView {
         // "narrow": slot stretto accanto al pannello serie, layout verticale.
-        val layout = if (customOptions?.get("narrow") == true) R.layout.native_workout_ad_narrow else R.layout.native_workout_ad
+        val narrow = customOptions?.get("narrow") == true
+        val layout = if (narrow) R.layout.native_workout_ad_narrow else R.layout.native_workout_ad
         val adView = layoutInflater.inflate(layout, null) as NativeAdView
 
         val headlineView = adView.findViewById<TextView>(R.id.ad_headline)
@@ -69,6 +70,14 @@ class WorkoutNativeAdFactory(
             mediaView.visibility = View.VISIBLE
         } else {
             mediaView.visibility = View.GONE
+            // senza MediaView l'etichetta "Annuncio" starebbe sopra l'icona: il contenuto scende sotto
+            val content = adView.findViewById<View>(R.id.ad_content)
+            content.setPadding(0, (16 * adView.resources.displayMetrics.density).toInt(), 0, 0)
+        }
+        // slot stretto (128x200) con la MediaView: restano solo titolo e pulsante, il resto verrebbe tagliato
+        if (narrow && mediaContent != null) {
+            bodyView.visibility = View.GONE
+            advertiserView.visibility = View.GONE
         }
 
         adView.setNativeAd(nativeAd)
