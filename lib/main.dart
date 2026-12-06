@@ -6642,8 +6642,7 @@ class _ClientMainPageState extends State<ClientMainPage>
               Expanded(
                 child: switch (_currentIndex) {
                   0 => _buildHomePage(),
-                  1 => _buildTrainPage(),
-                  2 => _buildRoutinePage(),
+                  1 || 2 => _buildTrainPage(),
                   3 => _OverallProgressPage(
                     history: history,
                     routine: myRoutine,
@@ -6759,14 +6758,6 @@ class _ClientMainPageState extends State<ClientMainPage>
         );
 
     final dayImgs = [for (final d in myRoutine) if (d.muscleImage != null) muscleAssetPath(d.muscleImage)];
-    // una GIF per giorno prima di ripetere un giorno: il collage mostra tutta la scheda
-    final maxEx = myRoutine.fold(0, (m, d) => scala.max(m, d.exercises.length));
-    final exGifs = <String>[
-      for (int i = 0; i < maxEx; i++)
-        for (final d in myRoutine)
-          if (i < d.exercises.length)
-            if (exerciseGifPath(d.exercises[i].name, d.exercises[i].gifFilename) case final g?) g,
-    ];
     final sessions = sessioniFatte(history);
     // lo stesso grafico della pagina Progressi (punteggio per sessione/microciclo)
     final scores = progressPoints(history, myRoutine).map((p) => p.score).toList();
@@ -6815,13 +6806,7 @@ class _ClientMainPageState extends State<ClientMainPage>
                 height: tilesH,
                 child: Column(
                   children: [
-                    Expanded(
-                      child: Row(children: [
-                        Expanded(child: tile(1, Icons.play_circle_fill_rounded, AppL.train, AppL.chooseAndStartShort, collage(exGifs, white: true))),
-                        const SizedBox(width: 12),
-                        Expanded(child: tile(2, Icons.view_list_rounded, AppL.mySchedule, AppL.editAndShare, collage(dayImgs))),
-                      ]),
-                    ),
+                    Expanded(child: tile(2, Icons.view_list_rounded, AppL.mySchedule, AppL.chooseAndStartShort, collage(dayImgs))),
                     const SizedBox(height: 12),
                     Expanded(
                       child: Row(children: [
@@ -6900,203 +6885,6 @@ class _ClientMainPageState extends State<ClientMainPage>
               size: 15,
             ),
           ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildRoutinePage() {
-    final accent = Theme.of(context).colorScheme.primary;
-    if (myRoutine.isEmpty) {
-      return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              Icons.view_list_rounded,
-              color: accent.withAlpha(60),
-              size: 64,
-            ),
-            const SizedBox(height: 16),
-            Text(
-              AppL.noScheduleLoaded,
-              style: TextStyle(color: _isDarkCtx(context) ? Colors.white38 : Colors.black38, fontSize: 16),
-            ),
-            const SizedBox(height: 20),
-            OutlinedButton.icon(
-              onPressed: _apriCostruttoreScheda,
-              icon: const Icon(Icons.add_circle_outline, size: 18),
-              label: Text(AppL.createSchedule.toUpperCase()),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: accent,
-                side: BorderSide(color: accent.withAlpha(120)),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 24,
-                  vertical: 12,
-                ),
-              ),
-            ),
-          ],
-        ),
-      );
-    }
-    return LayoutBuilder(
-      builder: (ctx, constraints) {
-        final n = myRoutine.length;
-        const double topPad = 16, bottomSlot = 80;
-        final double gaps = 14.0 * (n > 1 ? n - 1 : 0);
-        final double cardH = n > 0
-            ? ((constraints.maxHeight - topPad - bottomSlot - gaps) / n)
-                .clamp(80.0, double.infinity)
-            : 100.0;
-        return SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (int i = 0; i < n; i++) ...[
-                SizedBox(
-                  height: cardH,
-                  child: _buildRoutineCard(myRoutine[i], accent, i),
-                ),
-                if (i < n - 1) const SizedBox(height: 14),
-              ],
-              const SizedBox(height: 20),
-              OutlinedButton.icon(
-                onPressed: _apriCostruttoreScheda,
-                icon: const Icon(Icons.edit_note_rounded, size: 18),
-                label: Text(AppL.editOrCreate.toUpperCase()),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: accent,
-                  side: BorderSide(color: accent.withAlpha(100)),
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 12),
-            ],
-          ),
-        );
-      },
-    );
-  }
-
-  Widget _buildRoutineCard(WorkoutDay day, Color accent, int index) {
-    final bool isDark = Theme.of(context).brightness == Brightness.dark;
-    final Color cardBg = isDark ? const Color(0xFF1C1C1E) : Colors.white;
-    return Material(
-      color: Colors.transparent,
-      borderRadius: BorderRadius.circular(20),
-      child: InkWell(
-        onTap: () => _showWorkoutProgress(day),
-        onLongPress: () {
-          HapticFeedback.mediumImpact();
-          _showDayActions(index);
-        },
-        borderRadius: BorderRadius.circular(20),
-        splashColor: accent.withAlpha(30),
-        highlightColor: accent.withAlpha(15),
-        child: Ink(
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(20),
-            gradient: LinearGradient(
-              begin: Alignment.centerLeft,
-              end: Alignment.centerRight,
-              colors: [accent.withAlpha(28), cardBg],
-            ),
-            border: Border.all(color: accent.withAlpha(55), width: 1.2),
-            boxShadow: [
-              BoxShadow(
-                color: accent.withAlpha(30),
-                blurRadius: 12,
-                offset: const Offset(0, 4),
-              ),
-            ],
-          ),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(20),
-            child: Stack(
-              alignment: Alignment.centerLeft,
-              children: [
-                // Immagine sfondo sfumata a destra
-                if (day.muscleImage != null)
-                  Positioned.fill(
-                    child: Opacity(
-                      opacity: 0.15,
-                      child: Image.asset(
-                        muscleAssetPath(day.muscleImage),
-                        fit: BoxFit.cover,
-                        alignment: Alignment.centerRight,
-                      ),
-                    ),
-                  ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 18,
-                  ),
-                  child: Row(
-                    children: [
-                      // Immagine / emoji a sinistra
-                      if (day.muscleImage != null)
-                        GestureDetector(
-                          onTap: () => _showImageFullscreen(
-                            context,
-                            day.muscleImage!,
-                            localizeMixedLabel(day.dayName),
-                          ),
-                          child: Hero(
-                            tag: 'muscle_${day.muscleImage}',
-                            child: ClipRRect(
-                              borderRadius: BorderRadius.circular(10),
-                              child: Image.asset(
-                                muscleAssetPath(day.muscleImage),
-                                width: 64,
-                                height: 64,
-                                fit: BoxFit.cover,
-                              ),
-                            ),
-                          ),
-                        )
-                      else if (day.bodyParts.isNotEmpty)
-                        SizedBox(
-                          width: 64,
-                          height: 64,
-                          child: Center(
-                            child: Icon(kBodyPartIcons[day.bodyParts.first] ?? Icons.fitness_center_rounded, size: 28, color: Theme.of(context).colorScheme.primary),
-                          ),
-                        ),
-                      const SizedBox(width: 16),
-                      // Nome centrato alla destra dell'immagine
-                      Expanded(
-                        child: Text(
-                          localizeMixedLabel(day.dayName),
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            color: _isDarkCtx(context) ? Colors.white : Colors.black87,
-                            fontSize: 17,
-                            fontWeight: FontWeight.w600,
-                            letterSpacing: 0.2,
-                          ),
-                        ),
-                      ),
-                      // menu ⋮: stesse azioni del tocco prolungato, per chi non lo scopre
-                      IconButton(
-                        tooltip: AppL.optionsLabel,
-                        onPressed: () => _showDayActions(index),
-                        icon: Icon(
-                          Icons.more_vert_rounded,
-                          color: _isDarkCtx(context) ? Colors.white54 : Colors.black45,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
         ),
       ),
     );
@@ -8314,62 +8102,41 @@ class _ClientMainPageState extends State<ClientMainPage>
     final suggestedName = _suggestedWorkoutName();
     return CustomScrollView(
       slivers: [
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 20, 20, 4),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Container(
-                      width: 4,
-                      height: 28,
-                      decoration: BoxDecoration(
-                        color: accent,
-                        borderRadius: BorderRadius.circular(2),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Text(
-                      AppL.train2,
-                      style: TextStyle(
-                        color: accent,
-                        fontSize: 22,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: 3,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  AppL.chooseAndStart,
-                  style: TextStyle(color: _isDarkCtx(context) ? Colors.white38 : Colors.black38, fontSize: 13),
-                ),
-              ],
-            ),
-          ),
-        ),
         // ponytail: le card si dividono l'altezza sotto l'intestazione e riempiono la pagina; sotto i 118 scorrono
         SliverLayoutBuilder(
           builder: (ctx, sc) {
             final n = myRoutine.length;
-            final free = sc.viewportMainAxisExtent - sc.precedingScrollExtent - 44 - (n - 1) * 10;
+            final free = sc.viewportMainAxisExtent - sc.precedingScrollExtent - 112 - (n - 1) * 10;
             final h = (free / n).clamp(118.0, 200.0);
             return SliverPadding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
               sliver: SliverList(
                 delegate: SliverChildBuilderDelegate(
                   (_, i) => Padding(
                     padding: EdgeInsets.only(bottom: i == n - 1 ? 0 : 10),
-                    child: _trainDayCard(myRoutine[i], h, suggestedName, accent),
+                    child: _trainDayCard(myRoutine[i], h, suggestedName, accent, menuIndex: i),
                   ),
                   childCount: n,
                 ),
               ),
             );
           },
+        ),
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+          sliver: SliverToBoxAdapter(
+            child: OutlinedButton.icon(
+              onPressed: _apriCostruttoreScheda,
+              icon: const Icon(Icons.edit_note_rounded, size: 18),
+              label: Text(AppL.editOrCreate.toUpperCase()),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: accent,
+                side: BorderSide(color: accent.withAlpha(100)),
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+              ),
+            ),
+          ),
         ),
         const SliverFillRemaining(hasScrollBody: false, child: SizedBox.shrink()),
         SliverToBoxAdapter(child: _buildTrainPageNativeAd()),
@@ -8378,7 +8145,9 @@ class _ClientMainPageState extends State<ClientMainPage>
   }
 
   // ponytail: card di Allenati ad altezza h (calcolata per riempire la pagina): muscoli + miniature esercizi
-  Widget _trainDayCard(WorkoutDay d, double h, String? suggestedName, Color accent) {
+  /// [menuIndex] (pagina Scheda): tocco = pagina del giorno, play = avvia, ⋮ = azioni del giorno.
+  /// Senza (card di oggi in home): tutta la card avvia.
+  Widget _trainDayCard(WorkoutDay d, double h, String? suggestedName, Color accent, {int? menuIndex}) {
     // Allenamento interrotto: la sua card riprende da dove eri rimasto (pressione lunga per scartarlo).
     final paused = _resumeDay?.dayName == d.dayName;
     final label = paused ? '${AppL.resumeWorkoutYes} · $_resumeDone/${d.exercises.length}' : _lastTrainedLabel(d);
@@ -8401,9 +8170,10 @@ class _ClientMainPageState extends State<ClientMainPage>
                     : Image.asset(gif, width: s, height: s, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox.shrink()),
           ),
         );
+    void avvia() => paused ? _startWorkout(d, resume: true) : _mostraAdEAvviaAllenamento(d);
     return GestureDetector(
-      onTap: () => paused ? _startWorkout(d, resume: true) : _mostraAdEAvviaAllenamento(d),
-      onLongPress: paused ? _discardResume : null,
+      onTap: menuIndex != null ? () => _showWorkoutProgress(d) : avvia,
+      onLongPress: paused ? _discardResume : (menuIndex != null ? () => _showDayActions(menuIndex) : null),
       child: Container(
         height: h,
         padding: const EdgeInsets.all(12),
@@ -8467,15 +8237,26 @@ class _ClientMainPageState extends State<ClientMainPage>
                     ],
                   ),
                 ),
-                const SizedBox(width: 8),
-                Container(
-                  width: 44,
-                  height: 44,
-                  decoration: BoxDecoration(
-                    color: isSuggested ? accent : accent.withAlpha(30),
-                    shape: BoxShape.circle,
+                if (menuIndex != null)
+                  IconButton(
+                    tooltip: AppL.optionsLabel,
+                    visualDensity: VisualDensity.compact,
+                    onPressed: () => _showDayActions(menuIndex),
+                    icon: Icon(Icons.more_vert_rounded, color: muted),
+                  )
+                else
+                  const SizedBox(width: 8),
+                GestureDetector(
+                  onTap: avvia,
+                  child: Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: isSuggested ? accent : accent.withAlpha(30),
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(Icons.play_arrow_rounded, size: 26, color: isSuggested ? Colors.black : accent),
                   ),
-                  child: Icon(Icons.play_arrow_rounded, size: 26, color: isSuggested ? Colors.black : accent),
                 ),
               ],
             ),
