@@ -11220,15 +11220,15 @@ class _WorkoutEngineState extends State<WorkoutEngine>
     if (ad != null) _onWorkoutAdGone('inline', ad);
   }
 
-  /// Nativo di allenamento alto 260, oppure niente finché non è caricato.
-  Widget _workoutAd(String placement, EdgeInsets padding, {double? width, double radius = 16}) {
+  /// Nativo di allenamento (alto 260 se non indicato), oppure niente finché non è caricato.
+  Widget _workoutAd(String placement, EdgeInsets padding, {double? width, double height = 260, double radius = 16}) {
     final ad = _workoutAds[placement];
     if (kIsWeb || ad == null) return const SizedBox.shrink();
     return Padding(
       padding: padding,
       child: SizedBox(
         width: width ?? double.infinity,
-        height: 260,
+        height: height,
         child: ClipRRect(
           borderRadius: BorderRadius.circular(radius),
           child: _AdSlot(ad, (a) => _onWorkoutAdGone(placement, a)),
@@ -13665,26 +13665,7 @@ class _WorkoutEngineState extends State<WorkoutEngine>
                   ),
                 )
               else ...[
-                IntrinsicHeight(
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Expanded(
-                        child: _buildInfoPanel(
-                          ex,
-                          lastW,
-                          lastR,
-                          suggerisciAumento,
-                          accent,
-                          timeToUse,
-                          targetR,
-                          suggerisciReps,
-                        ),
-                      ),
-                      _workoutAd('inline', const EdgeInsets.fromLTRB(0, 8, 16, 4), width: 140, radius: 12),
-                    ],
-                  ),
-                ),
+                _buildExerciseHeader(ex, timeToUse),
                 if (giaFatto)
                   Expanded(child: Center(child: _buildBoxEsercizioCompletato()))
                 else if (ex.isCardio)
@@ -14143,12 +14124,27 @@ class _WorkoutEngineState extends State<WorkoutEngine>
   }
 
   /// Volta scorsa della serie [cur]: kg e reps in due pill. Niente «oggi»: l'obiettivo è già sulle ruote.
-  Widget _lastSets(ExerciseConfig ex, int cur) {
+  /// [compact]: una riga sola (icona + pill), per la testata della schermata ruote.
+  Widget _lastSets(ExerciseConfig ex, int cur, {bool compact = false}) {
     final l = _getSuggest(ex.name, cur);
     final w = (l['w'] as num?)?.toDouble() ?? 0;
     final r = (l['r'] as num?)?.toInt() ?? 0;
     if (r <= 0) return const SizedBox.shrink();
     final muted = _isDarkCtx(context) ? Colors.white.withAlpha(70) : Colors.black45;
+    if (compact) {
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.history_rounded, size: 16, color: muted),
+          const SizedBox(width: 6),
+          if (w > 0) ...[
+            _pill(context, '${formatWeightValue(w, usePounds: _displayInPounds)} ${_displayInPounds ? 'lb' : 'kg'}', fontSize: 12),
+            const SizedBox(width: 6),
+          ],
+          _pill(context, '$r reps', fontSize: 12),
+        ],
+      );
+    }
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -14175,7 +14171,7 @@ class _WorkoutEngineState extends State<WorkoutEngine>
   }
 
   /// Volta scorsa della serie corrente. Toccando spiega il suggerimento.
-  Widget _lastVsGoal(ExerciseConfig ex) {
+  Widget _lastVsGoal(ExerciseConfig ex, {bool compact = false}) {
     final p = _plan(ex, setN);
     final tip = p.aumento || p.provaReps != null;
     return GestureDetector(
@@ -14183,92 +14179,165 @@ class _WorkoutEngineState extends State<WorkoutEngine>
       onTap: tip
           ? () => _showSuggestionOverlay(isWeight: p.aumento, targetReps: p.provaReps ?? p.target, force: true)
           : null,
-      child: _lastSets(ex, setN),
+      child: _lastSets(ex, setN, compact: compact),
     );
   }
 
-  Widget _buildInfoPanel(
-    ExerciseConfig ex,
-    double lastW,
-    int lastR,
-    bool suggerisciAumento,
-    Color accent,
-    int timeToUse,
-    int targetR,
-    bool suggerisciReps,
-  ) {
-    return Container(
-      margin: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-      padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
-      decoration: BoxDecoration(
-        color: _isDarkCtx(context) ? const Color(0xFF1C1C1E) : Colors.grey.shade50,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: _isDarkCtx(context) ? Colors.white10 : Colors.black12),
-      ),
+  /// Testata della schermata ruote: GIF grande (tocco = dettaglio) col nativo stretto accanto,
+  /// sotto una riga con la volta scorsa e il pulsante note, poi la nota del coach se c'è.
+  Widget _buildExerciseHeader(ExerciseConfig ex, int timeToUse) {
+    final dark = _isDarkCtx(context);
+    final accent = Theme.of(context).colorScheme.primary;
+    final muted = dark ? Colors.white38 : Colors.black38;
+    final gif = exerciseGifPath(ex.name, ex.gifFilename);
+    final note = ex.noteCliente.trim();
+    final noteFg = note.isEmpty ? muted : accent;
+    final placeholder = Icon(Icons.fitness_center, size: 64, color: muted);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        mainAxisSize: MainAxisSize.max,
+        mainAxisSize: MainAxisSize.min,
         children: [
-          if (lastR > 0) _lastVsGoal(ex),
-          if (ex.notePT.isNotEmpty) ...[
-            if (lastR > 0)
-              Divider(color: _isDarkCtx(context) ? Colors.white10 : Colors.black12, height: 10),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
+          SizedBox(
+            height: 200,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Container(
-                  width: 3,
-                  height: 14,
-                  margin: const EdgeInsets.only(top: 1),
-                  decoration: BoxDecoration(
-                    color: Colors.amber,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-                const SizedBox(width: 6),
                 Expanded(
-                  child: Text(
-                    'COACH: ${ex.notePT}',
-                    maxLines: 3,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: Colors.amber,
-                      fontSize: 12,
-                      height: 1.3,
+                  child: GestureDetector(
+                    onTap: () => showExerciseDetail(context, name: ex.name, gifFilename: ex.gifFilename, ex: ex),
+                    child: Container(
+                      clipBehavior: Clip.antiAlias,
+                      decoration: BoxDecoration(
+                        color: dark ? const Color(0xFF1C1C1E) : Colors.grey.shade50,
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: dark ? Colors.white10 : Colors.black12),
+                      ),
+                      child: Stack(
+                        children: [
+                          Positioned.fill(
+                            child: gif == null
+                                ? placeholder
+                                : Image.asset(gif, fit: BoxFit.contain, errorBuilder: (_, __, ___) => placeholder),
+                          ),
+                          Positioned(top: 8, right: 8, child: Icon(Icons.open_in_full_rounded, size: 16, color: muted)),
+                        ],
+                      ),
                     ),
                   ),
                 ),
+                _workoutAd('inline', const EdgeInsets.only(left: 10), width: 128, height: 200, radius: 12),
               ],
             ),
-          ],
-          const Spacer(),
-          Divider(color: _isDarkCtx(context) ? Colors.white10 : Colors.black12, height: 10),
-          TextField(
-            decoration: InputDecoration(
-              hintText: AppL.myNotes,
-              hintStyle: TextStyle(color: _isDarkCtx(context) ? Colors.white24 : Colors.black26, fontSize: 12),
-              prefixIcon: Icon(
-                Icons.edit_note,
-                size: 16,
-                color: _isDarkCtx(context) ? Colors.white24 : Colors.black26,
-              ),
-              border: InputBorder.none,
-              isDense: true,
-              contentPadding: EdgeInsets.zero,
-            ),
-            controller: _noteControllers.putIfAbsent(
-              ex.name,
-              () => TextEditingController(text: ex.noteCliente),
-            ),
-            onChanged: (v) {
-              ex.noteCliente = v;
-              _aggiornaJsonSuDisco();
-              _avviaTimerConTempo(timeToUse > 0 ? timeToUse : 90);
-            },
           ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: FittedBox(fit: BoxFit.scaleDown, child: _lastVsGoal(ex, compact: true)),
+                ),
+              ),
+              const SizedBox(width: 8),
+              GestureDetector(
+                onTap: () => _editaNote(ex, timeToUse),
+                child: Container(
+                  constraints: const BoxConstraints(maxWidth: 170),
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                  decoration: BoxDecoration(
+                    color: noteFg.withAlpha(dark ? 30 : 20),
+                    border: Border.all(color: noteFg.withAlpha(90)),
+                    borderRadius: BorderRadius.circular(100),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(note.isEmpty ? Icons.edit_note_rounded : Icons.sticky_note_2_rounded, size: 16, color: noteFg),
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          note.isEmpty ? AppL.myNotes : note,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(color: noteFg, fontSize: 12, fontWeight: FontWeight.w600),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+          if (ex.notePT.isNotEmpty)
+            GestureDetector(
+              onTap: () => _editaNote(ex, timeToUse),
+              child: Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      width: 3,
+                      height: 14,
+                      margin: const EdgeInsets.only(top: 1, right: 6),
+                      decoration: BoxDecoration(color: Colors.amber, borderRadius: BorderRadius.circular(2)),
+                    ),
+                    Expanded(
+                      child: Text(
+                        'COACH: ${ex.notePT}',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: Colors.amber, fontSize: 12, height: 1.3),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
         ],
       ),
     );
+  }
+
+  /// Le mie note in un foglio (con la nota del coach intera): si salvano mentre si scrive e avviano il recupero.
+  void _editaNote(ExerciseConfig ex, int timeToUse) {
+    final c = _noteControllers.putIfAbsent(ex.name, () => TextEditingController(text: ex.noteCliente));
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => Padding(
+        padding: EdgeInsets.fromLTRB(20, 20, 20, MediaQuery.of(ctx).viewInsets.bottom + 20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (ex.notePT.isNotEmpty) ...[
+              Text('COACH: ${ex.notePT}', style: const TextStyle(color: Colors.amber, fontSize: 14, height: 1.35)),
+              const SizedBox(height: 14),
+            ],
+            TextField(
+              controller: c,
+              autofocus: true,
+              minLines: 3,
+              maxLines: 6,
+              decoration: InputDecoration(
+                hintText: AppL.myNotes,
+                prefixIcon: const Icon(Icons.edit_note_rounded),
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+              ),
+              onChanged: (v) {
+                ex.noteCliente = v;
+                _aggiornaJsonSuDisco();
+                _avviaTimerConTempo(timeToUse > 0 ? timeToUse : 90);
+              },
+            ),
+          ],
+        ),
+      ),
+    ).then((_) {
+      if (mounted) setState(() {});
+    });
   }
 
   /// Doppia progressione, serie per serie, contro la stessa serie della volta scorsa (regole in progressionPlan):
@@ -14333,6 +14402,17 @@ class _WorkoutEngineState extends State<WorkoutEngine>
         ? (_bgCounter / _maxTime).clamp(0.0, 1.0)
         : 0.0;
     final bool hasDoneSeries = _ultimaSerieFatta() != null;
+    // superserie: al recupero exI è già sull'esercizio del round dopo, quindi stesso nome = serie setN
+    final bool sameEx = prossimoConfig != null && prossimoConfig.name == ex.name;
+    final int nextSet = sameEx ? setN : 1;
+    final int totSets = prossimoConfig?.targetSets ?? 0;
+    final ProgressionPlan? nextPlan =
+        prossimoConfig == null || prossimoConfig.isCardio ? null : _plan(prossimoConfig, nextSet);
+    final bool dark = _isDarkCtx(context);
+    final Color fg = dark ? Colors.white : Colors.black87;
+    final Color muted = dark ? Colors.white.withAlpha(90) : Colors.black54;
+    final TextStyle big = TextStyle(color: fg, fontSize: 34, fontWeight: FontWeight.w800, height: 1.1);
+    final TextStyle small = TextStyle(color: muted, fontSize: 15, fontWeight: FontWeight.w600);
 
     return Scaffold(
       backgroundColor: _isDarkCtx(context) ? Colors.black : Colors.white,
@@ -14352,8 +14432,9 @@ class _WorkoutEngineState extends State<WorkoutEngine>
             ),
             const SizedBox(height: 4),
 
-            // ── METÀ SUPERIORE: ring adattivo ──────────────────────────
+            // ── PARTE SUPERIORE: ring adattivo (2/5, il resto alla prossima serie) ──
             Expanded(
+              flex: 2,
               child: LayoutBuilder(
                 builder: (ctx, constraints) {
                   // Il ring occupa l'85% dell'altezza disponibile (max 320)
@@ -14393,6 +14474,7 @@ class _WorkoutEngineState extends State<WorkoutEngine>
             // ── METÀ INFERIORE: suggerimenti + skip ────────────────────
             // scrollabile: contenuto alto quanto l'area inferiore, pubblicità sotto visibile solo scorrendo
             Expanded(
+              flex: 3,
               child: LayoutBuilder(
                 builder: (ctx, box) => SingleChildScrollView(
                   padding: const EdgeInsets.fromLTRB(24, 4, 24, 12),
@@ -14458,7 +14540,7 @@ class _WorkoutEngineState extends State<WorkoutEngine>
                                     ),
                                   ],
                                 ),
-                              // Card prossimo esercizio
+                              // Card prossima serie: GIF, peso x reps proposti in grande, a che serie si è arrivati
                               GestureDetector(
                                 onTap: _prossimoNome.isNotEmpty
                                     ? () => showExerciseDetail(
@@ -14470,90 +14552,144 @@ class _WorkoutEngineState extends State<WorkoutEngine>
                                     : null,
                                 child: Container(
                                   width: double.infinity,
-                                  padding: const EdgeInsets.fromLTRB(18, 14, 18, 14),
+                                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
                                   decoration: BoxDecoration(
-                                    color: _isDarkCtx(context) ? Colors.white.withAlpha(8) : Colors.grey.shade100,
-                                    borderRadius: BorderRadius.circular(16),
+                                    color: dark ? Colors.white.withAlpha(8) : Colors.grey.shade100,
+                                    borderRadius: BorderRadius.circular(18),
                                     border: Border.all(
                                       color: _prossimoNome.isNotEmpty
                                           ? accent.withAlpha(60)
-                                          : (_isDarkCtx(context) ? Colors.white10 : Colors.black12),
+                                          : (dark ? Colors.white10 : Colors.black12),
                                     ),
                                   ),
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.center,
-                                    children: [
-                                      Row(
-                                        mainAxisAlignment: MainAxisAlignment.center,
-                                        children: [
-                                          Flexible(
-                                            child: Text(
-                                              AppL.nextInfo,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: TextStyle(
-                                                color: _isDarkCtx(context) ? Colors.white.withAlpha(70) : Colors.black54,
-                                                fontSize: 15,
-                                                letterSpacing: 4,
-                                              ),
-                                            ),
-                                          ),
-                                          if (_prossimoNome.isNotEmpty) ...[
-                                            const SizedBox(width: 6),
-                                            Icon(
-                                              Icons.play_circle_outline_rounded,
-                                              color: accent.withAlpha(150),
-                                              size: 16,
-                                            ),
-                                          ],
-                                        ],
-                                      ),
-                                      const SizedBox(height: 6),
-                                      // GIF + info side by side
-                                      Row(
-                                        crossAxisAlignment: CrossAxisAlignment.center,
-                                        children: [
-                                          if (prossimoGifPath != null) ...[
-                                            ClipRRect(
-                                              borderRadius: BorderRadius.circular(8),
-                                              child: Image.asset(
-                                                prossimoGifPath,
-                                                height: 72,
-                                                width: 72,
-                                                fit: BoxFit.cover,
-                                                errorBuilder: (_, __, ___) =>
-                                                    const SizedBox.shrink(),
-                                              ),
-                                            ),
-                                            const SizedBox(width: 10),
-                                          ],
-                                          Expanded(
-                                            child: Column(
-                                              crossAxisAlignment: CrossAxisAlignment.center,
+                                  child: prossimoConfig == null
+                                      ? Text(
+                                          _infoProssimo,
+                                          textAlign: TextAlign.center,
+                                          style: TextStyle(color: accent, fontSize: 20, fontWeight: FontWeight.w700),
+                                        )
+                                      : Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          children: [
+                                            Row(
                                               children: [
-                                                Text(
-                                                  _infoProssimo,
-                                                  overflow: TextOverflow.ellipsis,
-                                                  maxLines: 2,
-                                                  textAlign: TextAlign.center,
-                                                  style: TextStyle(
-                                                    color: accent.withAlpha(210),
-                                                    fontSize: 18,
-                                                    fontWeight: FontWeight.w600,
+                                                Expanded(
+                                                  child: Text(
+                                                    sameEx
+                                                        ? (AppL.lang == 'en' ? 'NEXT SET' : 'PROSSIMA SERIE')
+                                                        : (AppL.lang == 'en' ? 'NEXT EXERCISE' : 'PROSSIMO ESERCIZIO'),
+                                                    maxLines: 1,
+                                                    overflow: TextOverflow.ellipsis,
+                                                    style: TextStyle(color: muted, fontSize: 12, letterSpacing: 3, fontWeight: FontWeight.w600),
                                                   ),
                                                 ),
-                                                // Le serie della volta scorsa di ciò che viene dopo (stesso esercizio o il prossimo).
-                                                if (prossimoConfig != null &&
-                                                    (_previousResults[prossimoConfig.name]?.isNotEmpty ?? false)) ...[
-                                                  const SizedBox(height: 8),
-                                                  _lastSets(prossimoConfig, prossimoConfig.name == ex.name ? setN : 1),
-                                                ],
+                                                if (totSets > 0)
+                                                  Container(
+                                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                                    decoration: BoxDecoration(
+                                                      color: accent.withAlpha(30),
+                                                      borderRadius: BorderRadius.circular(100),
+                                                    ),
+                                                    child: Text(
+                                                      '${AppL.sets.toUpperCase()} $nextSet/$totSets',
+                                                      style: TextStyle(color: accent, fontSize: 13, fontWeight: FontWeight.w800),
+                                                    ),
+                                                  ),
                                               ],
                                             ),
-                                          ),
-                                        ],
-                                      ),
-                                    ],
-                                  ),
+                                            const SizedBox(height: 12),
+                                            Row(
+                                              children: [
+                                                if (prossimoGifPath != null) ...[
+                                                  ClipRRect(
+                                                    borderRadius: BorderRadius.circular(12),
+                                                    child: Image.asset(
+                                                      prossimoGifPath,
+                                                      height: 112,
+                                                      width: 112,
+                                                      fit: BoxFit.contain,
+                                                      errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                                                    ),
+                                                  ),
+                                                  const SizedBox(width: 14),
+                                                ],
+                                                Expanded(
+                                                  child: Column(
+                                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                                    children: [
+                                                      Text(
+                                                        localizedExerciseName(prossimoConfig.name),
+                                                        maxLines: 2,
+                                                        overflow: TextOverflow.ellipsis,
+                                                        style: TextStyle(color: fg, fontSize: 16, fontWeight: FontWeight.w700, height: 1.2),
+                                                      ),
+                                                      if (nextPlan != null) ...[
+                                                        const SizedBox(height: 6),
+                                                        FittedBox(
+                                                          fit: BoxFit.scaleDown,
+                                                          alignment: Alignment.centerLeft,
+                                                          child: Text.rich(
+                                                            TextSpan(
+                                                              children: [
+                                                                if (nextPlan.kg > 0) ...[
+                                                                  TextSpan(
+                                                                    text: formatWeightValue(nextPlan.kg, usePounds: _displayInPounds),
+                                                                    style: big,
+                                                                  ),
+                                                                  TextSpan(text: ' ${_displayInPounds ? 'lb' : 'kg'}  ×  ', style: small),
+                                                                ],
+                                                                TextSpan(text: '${nextPlan.reps}', style: big),
+                                                                TextSpan(text: ' reps', style: small),
+                                                                if (nextPlan.aumento)
+                                                                  const WidgetSpan(
+                                                                    alignment: PlaceholderAlignment.middle,
+                                                                    child: Padding(
+                                                                      padding: EdgeInsets.only(left: 6),
+                                                                      child: Icon(Icons.trending_up_rounded, color: Color(0xFF00FF88), size: 24),
+                                                                    ),
+                                                                  ),
+                                                              ],
+                                                            ),
+                                                          ),
+                                                        ),
+                                                      ],
+                                                      const SizedBox(height: 6),
+                                                      FittedBox(
+                                                        fit: BoxFit.scaleDown,
+                                                        alignment: Alignment.centerLeft,
+                                                        child: _lastSets(prossimoConfig, nextSet, compact: true),
+                                                      ),
+                                                    ],
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                            if (totSets > 1) ...[
+                                              const SizedBox(height: 12),
+                                              Center(
+                                                child: Wrap(
+                                                  spacing: 6,
+                                                  runSpacing: 6,
+                                                  children: [
+                                                    for (var i = 1; i <= totSets; i++)
+                                                      Container(
+                                                        width: i == nextSet ? 22 : 10,
+                                                        height: 10,
+                                                        decoration: BoxDecoration(
+                                                          color: i < nextSet
+                                                              ? accent
+                                                              : i == nextSet
+                                                              ? accent.withAlpha(120)
+                                                              : muted.withAlpha(50),
+                                                          borderRadius: BorderRadius.circular(5),
+                                                        ),
+                                                      ),
+                                                  ],
+                                                ),
+                                              ),
+                                            ],
+                                          ],
+                                        ),
                                 ),
                               ),
 
