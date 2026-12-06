@@ -5158,7 +5158,6 @@ class _ClientMainPageState extends State<ClientMainPage>
   BannerAd? _bannerAd;
   bool _bannerAdLoaded = false;
   static const Map<String, String> _libraryAdUnits = {
-    'exercise-list': kExerciseListNativeAdUnitId,
     'graph': kChartsNativeAdUnitId,
     'workout-progress': kWorkoutProgressNativeAdUnitId,
     'overall-progress': kOverallProgressNativeAdUnitId,
@@ -5290,24 +5289,6 @@ class _ClientMainPageState extends State<ClientMainPage>
     // dispose dopo il frame che lo toglie dall'albero
     WidgetsBinding.instance.addPostFrameCallback((_) => ad.dispose());
     _loadLibraryNativeAd(placement);
-  }
-
-  Widget _buildExerciseListNativeAd() {
-    final ad = _libraryAds['exercise-list'];
-    if (kIsWeb || ad == null) {
-      return const SizedBox.shrink();
-    }
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
-      child: SizedBox(
-        width: double.infinity,
-        height: 260,
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(16),
-          child: _AdSlot(ad, (a) => _onLibraryAdGone('exercise-list', a)),
-        ),
-      ),
-    );
   }
 
   Widget _buildGraphNativeAd() {
@@ -6748,7 +6729,10 @@ class _ClientMainPageState extends State<ClientMainPage>
       borderRadius: BorderRadius.circular(20),
       child: InkWell(
         onTap: () => _showWorkoutProgress(day),
-        onLongPress: () => _showDayActions(index),
+        onLongPress: () {
+          HapticFeedback.mediumImpact();
+          _showDayActions(index);
+        },
         borderRadius: BorderRadius.circular(20),
         splashColor: accent.withAlpha(30),
         highlightColor: accent.withAlpha(15),
@@ -6836,16 +6820,13 @@ class _ClientMainPageState extends State<ClientMainPage>
                           ),
                         ),
                       ),
-                      // Icona lista esercizi: tap → lista diretta
-                      GestureDetector(
-                        onTap: () => _showDayDetail(day),
-                        child: Padding(
-                          padding: EdgeInsets.all(4),
-                          child: Icon(
-                            Icons.format_list_bulleted_rounded,
-                            color: _isDarkCtx(context) ? Colors.white38 : Colors.black38,
-                            size: 22,
-                          ),
+                      // menu ⋮: stesse azioni del tocco prolungato, per chi non lo scopre
+                      IconButton(
+                        tooltip: AppL.lang == 'en' ? 'Options' : 'Opzioni',
+                        onPressed: () => _showDayActions(index),
+                        icon: Icon(
+                          Icons.more_vert_rounded,
+                          color: _isDarkCtx(context) ? Colors.white54 : Colors.black45,
                         ),
                       ),
                     ],
@@ -6870,7 +6851,7 @@ class _ClientMainPageState extends State<ClientMainPage>
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (c) => SizedBox(
-        height: MediaQuery.of(context).size.height * 0.78,
+        height: MediaQuery.of(context).size.height * 0.85,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -6930,16 +6911,9 @@ class _ClientMainPageState extends State<ClientMainPage>
                       ),
                     ),
                   ),
-                  TextButton.icon(
-                    onPressed: () {
-                      Navigator.pop(c);
-                      _showDayDetail(day);
-                    },
-                    icon: const Icon(Icons.list_alt_rounded, size: 16),
-                    label: Text(AppL.exercises),
-                    style: TextButton.styleFrom(
-                      foregroundColor: _isDarkCtx(context) ? Colors.white54 : Colors.black54,
-                    ),
+                  Text(
+                    '${day.exercises.length} ${AppL.exercises.toLowerCase()}',
+                    style: TextStyle(color: _isDarkCtx(context) ? Colors.white38 : Colors.black38, fontSize: 12),
                   ),
                 ],
               ),
@@ -6950,6 +6924,8 @@ class _ClientMainPageState extends State<ClientMainPage>
                 padding: EdgeInsets.fromLTRB(24, 16, 24, _bottomNavInset(c) + 24),
                 ad: _buildWorkoutProgressNativeAd(),
                 children: [
+                  for (int idx = 0; idx < day.exercises.length; idx++) _dayExRow(c, day, idx, 56, accent),
+                  const SizedBox(height: 20),
                   Row(
                     children: [
                       Icon(
@@ -7073,203 +7049,106 @@ class _ClientMainPageState extends State<ClientMainPage>
     );
   }
 
-  void _showDayDetail(WorkoutDay day) {
-    final accent = Theme.of(context).colorScheme.primary;
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: _isDarkCtx(context) ? const Color(0xFF0E0E10) : Colors.white,
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (c) => StatefulBuilder(
-        builder: (ctx2, setSheet) => Container(
-          height: MediaQuery.of(context).size.height * 0.75,
-          child: Column(
+  /// Riga esercizio nella pagina del giorno: GIF, nome, schema; modifica e grafico.
+  Widget _dayExRow(BuildContext c, WorkoutDay day, int idx, double t, Color accent) {
+      final ex = day.exercises[idx];
+      final dark = _isDarkCtx(context);
+      final gif = exerciseGifPath(ex.name, ex.gifFilename);
+      return InkWell(
+        onTap: () => showExerciseDetail(context, name: ex.name, gifFilename: ex.gifFilename, ex: ex),
+        child: IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // Handle bar
-              Padding(
-                padding: const EdgeInsets.only(top: 12, bottom: 4),
-                child: Container(
-                  width: 36,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: _isDarkCtx(context) ? Colors.white12 : Colors.black12,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                ),
+              Container(
+                width: 4,
+                margin: const EdgeInsets.only(left: 8),
+                color: ex.supersetGroup > 0 ? Colors.deepPurpleAccent : Colors.transparent,
               ),
-              // Header
-              Padding(
-                padding: const EdgeInsets.fromLTRB(24, 12, 24, 8),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 3,
-                      height: 24,
-                      decoration: BoxDecoration(
-                        color: accent,
-                        borderRadius: BorderRadius.circular(2),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        day.dayName.toUpperCase(),
-                        style: TextStyle(
-                          color: accent,
-                          fontSize: 17,
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: 2,
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(8, 8, 16, 8),
+                  child: Row(
+                    children: [
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(10),
+                        child: Container(
+                          width: t,
+                          height: t,
+                          color: dark ? const Color(0xFF1C1C1E) : const Color(0xFFF4F4F6),
+                          child: gif == null
+                              ? Icon(Icons.fitness_center_rounded, size: 22, color: dark ? Colors.white24 : Colors.black26)
+                              : Image.asset(
+                                  gif,
+                                  fit: BoxFit.cover,
+                                  errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                                ),
                         ),
                       ),
-                    ),
-                    Text(
-                      '${day.exercises.length} ${AppL.exercises.toLowerCase()}',
-                      style: TextStyle(
-                        color: _isDarkCtx(context) ? Colors.white24 : Colors.black26,
-                        fontSize: 12,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Divider(color: _isDarkCtx(context) ? Colors.white12 : Colors.black87.withAlpha(10), height: 1),
-              // Exercise list
-              Expanded(
-                child: LayoutBuilder(builder: (_, lc) {
-                // ponytail: le righe crescono finché la lista riempie il foglio
-                final t = ((lc.maxHeight - 16) / day.exercises.length - 17).clamp(52.0, 96.0);
-                Widget sep(int i) {
-                    final g = day.exercises[i].supersetGroup;
-                    // superset: niente divisore, la barra viola unisce le righe
-                    if (g > 0 && i + 1 < day.exercises.length && day.exercises[i + 1].supersetGroup == g) {
-                      return const SizedBox.shrink();
-                    }
-                    return Divider(
-                      color: _isDarkCtx(context) ? Colors.white12 : Colors.black87.withAlpha(8),
-                      height: 1,
-                      indent: 24,
-                      endIndent: 24,
-                    );
-                }
-                Widget row(BuildContext ctx, int idx) {
-                    final ex = day.exercises[idx];
-                    final dark = _isDarkCtx(context);
-                    final gif = exerciseGifPath(ex.name, ex.gifFilename);
-                    return InkWell(
-                      onTap: () => showExerciseDetail(context, name: ex.name, gifFilename: ex.gifFilename, ex: ex),
-                      child: IntrinsicHeight(
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Container(
-                              width: 4,
-                              margin: const EdgeInsets.only(left: 8),
-                              color: ex.supersetGroup > 0 ? Colors.deepPurpleAccent : Colors.transparent,
-                            ),
-                            Expanded(
-                              child: Padding(
-                                padding: const EdgeInsets.fromLTRB(8, 8, 16, 8),
-                                child: Row(
-                                  children: [
-                                    ClipRRect(
-                                      borderRadius: BorderRadius.circular(10),
-                                      child: Container(
-                                        width: t,
-                                        height: t,
-                                        color: dark ? const Color(0xFF1C1C1E) : const Color(0xFFF4F4F6),
-                                        child: gif == null
-                                            ? Icon(Icons.fitness_center_rounded, size: 22, color: dark ? Colors.white24 : Colors.black26)
-                                            : Image.asset(
-                                                gif,
-                                                fit: BoxFit.cover,
-                                                errorBuilder: (_, __, ___) => const SizedBox.shrink(),
-                                              ),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 12),
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment: CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            localizedExerciseName(ex.name),
-                                            maxLines: 2,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: TextStyle(
-                                              fontWeight: FontWeight.w600,
-                                              fontSize: t > 70 ? 16 : 14,
-                                              color: dark ? Colors.white : Colors.black87,
-                                            ),
-                                          ),
-                                          const SizedBox(height: 2),
-                                          Text(
-                                            _repsSchemeText(ex),
-                                            style: TextStyle(color: dark ? Colors.white60 : Colors.black54, fontSize: 12),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    InkWell(
-                                      borderRadius: BorderRadius.circular(22),
-                                      onTap: () async {
-                                        Navigator.pop(c);
-                                        final dayIdx = myRoutine.indexOf(day);
-                                        if (dayIdx >= 0) await _editExercise(dayIdx, idx);
-                                        if (mounted) _showDayDetail(day);
-                                      },
-                                      child: Container(
-                                        width: 36,
-                                        height: 36,
-                                        decoration: BoxDecoration(
-                                          color: dark ? Colors.white10 : Colors.black12,
-                                          shape: BoxShape.circle,
-                                        ),
-                                        child: Icon(Icons.edit_rounded, color: dark ? Colors.white38 : Colors.black45, size: 16),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 6),
-                                    InkWell(
-                                      borderRadius: BorderRadius.circular(22),
-                                      onTap: () => _showGraph(ex.name),
-                                      child: Container(
-                                        width: 38,
-                                        height: 38,
-                                        decoration: BoxDecoration(
-                                          color: accent.withAlpha(18),
-                                          shape: BoxShape.circle,
-                                          border: Border.all(color: accent.withAlpha(40)),
-                                        ),
-                                        child: Icon(Icons.insights_rounded, color: accent, size: 18),
-                                      ),
-                                    ),
-                                  ],
-                                ),
+                            Text(
+                              localizedExerciseName(ex.name),
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontWeight: FontWeight.w600,
+                                fontSize: t > 70 ? 16 : 14,
+                                color: dark ? Colors.white : Colors.black87,
                               ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              _repsSchemeText(ex),
+                              style: TextStyle(color: dark ? Colors.white60 : Colors.black54, fontSize: 12),
                             ),
                           ],
                         ),
                       ),
-                    );
-                }
-                return _belowFold(
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  ad: _buildExerciseListNativeAd(),
-                  children: [
-                    for (int idx = 0; idx < day.exercises.length; idx++) ...[
-                      row(context, idx),
-                      if (idx < day.exercises.length - 1) sep(idx),
+                      InkWell(
+                        borderRadius: BorderRadius.circular(22),
+                        onTap: () async {
+                          Navigator.pop(c);
+                          final dayIdx = myRoutine.indexOf(day);
+                          if (dayIdx >= 0) await _editExercise(dayIdx, idx);
+                          if (mounted) _showWorkoutProgress(day);
+                        },
+                        child: Container(
+                          width: 36,
+                          height: 36,
+                          decoration: BoxDecoration(
+                            color: dark ? Colors.white10 : Colors.black12,
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(Icons.edit_rounded, color: dark ? Colors.white38 : Colors.black45, size: 16),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      InkWell(
+                        borderRadius: BorderRadius.circular(22),
+                        onTap: () => _showGraph(ex.name),
+                        child: Container(
+                          width: 38,
+                          height: 38,
+                          decoration: BoxDecoration(
+                            color: accent.withAlpha(18),
+                            shape: BoxShape.circle,
+                            border: Border.all(color: accent.withAlpha(40)),
+                          ),
+                          child: Icon(Icons.insights_rounded, color: accent, size: 18),
+                        ),
+                      ),
                     ],
-                  ],
-                );
-                }),
+                  ),
+                ),
               ),
             ],
           ),
         ),
-      ),
-    );
+      );
   }
 
   void _showGraph(String name) {
@@ -8403,6 +8282,56 @@ class _ClientMainPageState extends State<ClientMainPage>
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
+              child: Row(children: [
+                if (myRoutine[i].muscleImage != null)
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(10),
+                    child: Image.asset(muscleAssetPath(myRoutine[i].muscleImage), width: 48, height: 48, fit: BoxFit.cover),
+                  ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(
+                      localizeMixedLabel(myRoutine[i].dayName),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+                    ),
+                    Text(
+                      '${myRoutine[i].exercises.length} ${AppL.exercises.toLowerCase()}',
+                      style: TextStyle(color: _isDarkCtx(context) ? Colors.white38 : Colors.black45, fontSize: 12),
+                    ),
+                  ]),
+                ),
+              ]),
+            ),
+            const Divider(height: 1),
+            ListTile(
+              leading: Icon(Icons.play_arrow_rounded, color: appAccentNotifier.value),
+              title: Text(AppL.startWorkout, style: const TextStyle(fontWeight: FontWeight.w700)),
+              onTap: () {
+                Navigator.pop(c);
+                _mostraAdEAvviaAllenamento(myRoutine[i]);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.insights_rounded),
+              title: Text('${AppL.exercises} · ${AppL.progress}'),
+              onTap: () {
+                Navigator.pop(c);
+                _showWorkoutProgress(myRoutine[i]);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.edit_note_rounded),
+              title: Text(AppL.editOrCreate),
+              onTap: () {
+                Navigator.pop(c);
+                _apriCostruttoreScheda();
+              },
+            ),
             ListTile(
               leading: const Icon(Icons.edit_rounded),
               title: Text(AppL.renameSession),
@@ -11014,12 +10943,15 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
                           ),
                           onPressed: () => _eliminaGiorno(dayIdx),
                         ),
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 2),
-                          child: Icon(
-                            Icons.drag_indicator_rounded,
-                            color: _isDarkCtx(context) ? Colors.white38 : Colors.black38,
-                            size: 20,
+                        ReorderableDragStartListener(
+                          index: dayIdx,
+                          child: Padding(
+                            padding: const EdgeInsets.all(6),
+                            child: Icon(
+                              Icons.drag_indicator_rounded,
+                              color: _isDarkCtx(context) ? Colors.white54 : Colors.black45,
+                              size: 22,
+                            ),
                           ),
                         ),
                         Icon(Icons.expand_more, color: _isDarkCtx(context) ? Colors.white38 : Colors.black38),
@@ -11122,16 +11054,15 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
                                   onPressed: () =>
                                       _eliminaEsercizio(dayIdx, exIdx),
                                 ),
-                                Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 2,
-                                  ),
-                                  child: Icon(
-                                    Icons.drag_indicator_rounded,
-                                    color: _isDarkCtx(context)
-                                        ? Colors.white38
-                                        : Colors.black38,
-                                    size: 20,
+                                ReorderableDragStartListener(
+                                  index: exIdx,
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(6),
+                                    child: Icon(
+                                      Icons.drag_indicator_rounded,
+                                      color: _isDarkCtx(context) ? Colors.white54 : Colors.black45,
+                                      size: 22,
+                                    ),
                                   ),
                                 ),
                               ],
