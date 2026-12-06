@@ -6753,7 +6753,8 @@ class _ClientMainPageState extends State<ClientMainPage>
 
     return LayoutBuilder(
       builder: (_, box) {
-        final heroH = (box.maxHeight * 0.3).clamp(150.0, 220.0);
+        // ponytail: alta quanto intestazione + una fila di GIF; il resto va ai riquadri
+        const heroH = 172.0;
         final tilesH = scala.max(320.0, box.maxHeight - heroH - 70);
         return SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
