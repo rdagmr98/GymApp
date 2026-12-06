@@ -8054,6 +8054,58 @@ class _ClientMainPageState extends State<ClientMainPage>
     );
   }
 
+  Widget _trainPageButton(IconData icon, String label, VoidCallback onTap, Color accent) => Expanded(
+        child: OutlinedButton.icon(
+          onPressed: onTap,
+          icon: Icon(icon, size: 18),
+          label: Text(label, maxLines: 2, textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+          style: OutlinedButton.styleFrom(
+            foregroundColor: accent,
+            side: BorderSide(color: accent.withAlpha(100)),
+            padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 10),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          ),
+        ),
+      );
+
+  // ponytail: senza server si condivide la scheda (l'amico la apre e fate lo stesso allenamento) e si invita;
+  // sfida e allenamento dal vivo aspettano il backend (vault: Allenarsi con un amico)
+  void _allenatiConAmico() {
+    final dark = _isDarkCtx(context);
+    final accent = appAccentNotifier.value;
+    Widget row(BuildContext c, IconData icon, String title, String sub, VoidCallback onTap) => ListTile(
+          contentPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+          leading: Icon(icon, color: accent),
+          title: Text(title, style: TextStyle(fontWeight: FontWeight.w600, color: dark ? Colors.white : Colors.black87)),
+          subtitle: Text(sub, style: TextStyle(fontSize: 12, color: dark ? Colors.white54 : Colors.black54)),
+          onTap: () {
+            Navigator.pop(c);
+            onTap();
+          },
+        );
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: dark ? const Color(0xFF1C1C1E) : Colors.white,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (c) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 20, 16, 8),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(AppL.trainWithFriend, style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: accent)),
+              const SizedBox(height: 8),
+              row(c, Icons.ios_share_rounded, AppL.shareMySchedule, AppL.shareMyScheduleSub,
+                  () => condividiScheda(context, myRoutine)),
+              row(c, Icons.person_add_alt_1_rounded, AppL.inviteFriend, AppL.inviteFriendSub, invitaAmico),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildTrainPage() {
     final Color accent = appAccentNotifier.value;
     if (myRoutine.isEmpty) {
@@ -8125,16 +8177,12 @@ class _ClientMainPageState extends State<ClientMainPage>
         SliverPadding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
           sliver: SliverToBoxAdapter(
-            child: OutlinedButton.icon(
-              onPressed: _apriCostruttoreScheda,
-              icon: const Icon(Icons.edit_note_rounded, size: 18),
-              label: Text(AppL.editOrCreate.toUpperCase()),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: accent,
-                side: BorderSide(color: accent.withAlpha(100)),
-                padding: const EdgeInsets.symmetric(vertical: 14),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-              ),
+            child: Row(
+              children: [
+                _trainPageButton(Icons.edit_note_rounded, AppL.editOrCreate, _apriCostruttoreScheda, accent),
+                const SizedBox(width: 10),
+                _trainPageButton(Icons.group_rounded, AppL.trainWithFriend, _allenatiConAmico, accent),
+              ],
             ),
           ),
         ),
@@ -8489,9 +8537,76 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
   }
 
   /// Esercizio dal catalogo con valori di partenza (3x10, 90 s): si cambiano toccandolo.
-  ExerciseConfig _esercizioBase(ExerciseInfo e) => e.category == 'cardio'
+  /// [p] = serie, reps, recupero, pausa (da _chiediParametri).
+  ExerciseConfig _esercizioBase(ExerciseInfo e, [(int, int, int, int) p = (3, 10, 90, 120)]) => e.category == 'cardio'
       ? ExerciseConfig(name: e.name, gifFilename: e.gifFilename, targetSets: 1, repsList: [1], recoveryTime: 60, cardioSeconds: 300)
-      : ExerciseConfig(name: e.name, gifFilename: e.gifFilename, targetSets: 3, repsList: [10, 10, 10], recoveryTime: 90);
+      : ExerciseConfig(
+          name: e.name,
+          gifFilename: e.gifFilename,
+          targetSets: p.$1,
+          repsList: List.filled(p.$1, p.$2),
+          recoveryTime: p.$3,
+          interExercisePause: p.$4,
+        );
+
+  /// Serie, reps, recupero e pausa per gli esercizi appena scelti (gli stessi per tutti; si cambiano uno per uno dopo).
+  /// Chiuso senza «Aggiungi» = i valori mostrati, la scelta fatta nel catalogo non si perde.
+  Future<(int, int, int, int)> _chiediParametri(List<ExerciseInfo> list) async {
+    final v = [3, 10, 90, 120];
+    const step = [1, 1, 15, 15], lo = [1, 1, 0, 0], hi = [10, 50, 600, 900];
+    final labels = [AppL.sets, AppL.reps, AppL.recovery, AppL.pause];
+    final dark = _isDarkCtx(context);
+    final accent = appAccentNotifier.value;
+    await showDialog<void>(
+      context: context,
+      builder: (c) => StatefulBuilder(
+        builder: (c, setS) => AlertDialog(
+          backgroundColor: dark ? const Color(0xFF1C1C1E) : Colors.white,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          title: Text(
+            list.map((e) => localizedExerciseName(e.name)).join(', '),
+            maxLines: 3,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 16, color: dark ? Colors.white : Colors.black87),
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (var i = 0; i < 4; i++)
+                Row(
+                  children: [
+                    Expanded(child: Text(labels[i], style: TextStyle(color: dark ? Colors.white70 : Colors.black87))),
+                    IconButton(
+                      icon: const Icon(Icons.remove_circle_outline_rounded),
+                      color: accent,
+                      onPressed: v[i] > lo[i] ? () => setS(() => v[i] -= step[i]) : null,
+                    ),
+                    SizedBox(
+                      width: 44,
+                      child: Text('${v[i]}',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: dark ? Colors.white : Colors.black87)),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.add_circle_outline_rounded),
+                      color: accent,
+                      onPressed: v[i] < hi[i] ? () => setS(() => v[i] += step[i]) : null,
+                    ),
+                  ],
+                ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(c),
+              child: Text(AppL.add, style: TextStyle(color: accent, fontWeight: FontWeight.bold)),
+            ),
+          ],
+        ),
+      ),
+    );
+    return (v[0], v[1], v[2], v[3]);
+  }
 
   /// «Aggiungi esercizi» del giorno: subito il catalogo a selezione multipla (il modulo completo con «Personalizzato»).
   void _aggiungiDalCatalogo(int dayIdx, {String? title, String? categoria, VoidCallback? poi}) {
@@ -8502,8 +8617,10 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
       title: title ?? AppL.chooseExercises,
       initialCategory: categoria ?? (_days[dayIdx].bodyParts.isNotEmpty ? _days[dayIdx].bodyParts.first : null),
       onCustom: () => _aggiungiEsercizio(dayIdx),
-      onSelectMany: (list) {
-        setState(() => _days[dayIdx].exercises.addAll(list.map(_esercizioBase)));
+      onSelectMany: (list) async {
+        final p = list.every((e) => e.category == 'cardio') ? null : await _chiediParametri(list);
+        if (!mounted) return;
+        setState(() => _days[dayIdx].exercises.addAll(list.map((e) => p == null ? _esercizioBase(e) : _esercizioBase(e, p))));
         _save();
         poi?.call();
       },
@@ -8657,400 +8774,46 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
     await saveRoutineKeepingHistory(prefs, jsonEncode(_days.map((d) => d.toJson()).toList()));
   }
 
-  void _aggiungiGiorno() {
+  /// Nuovo giorno: solo il nome (immagine e muscoli vengono dagli esercizi, autoMuscleImage), poi subito il catalogo.
+  Future<void> _aggiungiGiorno() async {
     final nameCtrl = TextEditingController();
-    final List<String> selectedParts = [];
-    String? selectedMuscleImage;
-    int wizardStep = 0; // 0=nome, 1=immagine+gruppi muscolari
-
-    Future<void> pickMuscleImage(StateSetter setS) async {
-      await showDialog<void>(
-        context: context,
-        builder: (c) => StatefulBuilder(
-          builder: (c, setSInner) => AlertDialog(
-            backgroundColor: _isDarkCtx(context) ? const Color(0xFF1C1C1E) : Colors.white,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
-            ),
-            title: Text(
-              AppL.chooseMuscleImage,
-              style: TextStyle(color: _isDarkCtx(context) ? Colors.white : Colors.black87, fontSize: 16),
-            ),
-            content: SizedBox(
-              width: double.maxFinite,
-              child: GridView.builder(
-                shrinkWrap: true,
-                itemCount: kMuscleImages.length + 1,
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 3,
-                  crossAxisSpacing: 8,
-                  mainAxisSpacing: 8,
-                  childAspectRatio: 0.75,
-                ),
-                itemBuilder: (_, i) {
-                  if (i == 0) {
-                    final bool sel = selectedMuscleImage == null;
-                    return GestureDetector(
-                      onTap: () {
-                        setSInner(() {});
-                        setS(() => selectedMuscleImage = null);
-                        Navigator.pop(c);
-                      },
-                      child: Container(
-                        decoration: BoxDecoration(
-                          color: sel
-                              ? appAccentNotifier.value.withAlpha(40)
-                              : Colors.white10,
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(
-                            color: sel
-                                ? appAccentNotifier.value
-                                : Colors.transparent,
-                            width: 2,
-                          ),
-                        ),
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(
-                              Icons.hide_image_outlined,
-                              color: sel
-                                  ? appAccentNotifier.value
-                                  : Colors.white38,
-                              size: 28,
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              AppL.noImage,
-                              style: TextStyle(
-                                color: sel
-                                    ? appAccentNotifier.value
-                                    : Colors.white38,
-                                fontSize: 11,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    );
-                  }
-                  final img = kMuscleImages[i - 1];
-                  final bool sel = selectedMuscleImage == img['file'];
-                  return GestureDetector(
-                    onTap: () {
-                      setSInner(() {});
-                      setS(() => selectedMuscleImage = img['file']);
-                      Navigator.pop(c);
-                    },
-                    child: Container(
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(
-                          color: sel
-                              ? appAccentNotifier.value
-                              : Colors.transparent,
-                          width: 2,
-                        ),
-                      ),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(9),
-                        child: Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            Image.asset(
-                              muscleAssetPath(img['file']!),
-                              fit: BoxFit.cover,
-                            ),
-                            Positioned(
-                              bottom: 0,
-                              left: 0,
-                              right: 0,
-                              child: Container(
-                                color: Colors.black54,
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: 4,
-                                ),
-                                child: Text(
-                                  muscleImageLabel(img),
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                    color: sel
-                                        ? appAccentNotifier.value
-                                        : Colors.white,
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  );
-                },
-              ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(c),
-                child: Text(AppL.cancel),
-              ),
-            ],
-          ),
-        ),
-      );
-    }
-
-    showDialog(
+    final dark = _isDarkCtx(context);
+    final accent = appAccentNotifier.value;
+    final name = await showDialog<String>(
       context: context,
-      builder: (c) => StatefulBuilder(
-        builder: (ctx, setS) {
-          // ── Step titles ─────────────────────────────────────────
-          final stepTitles = [AppL.workoutNameStep, AppL.muscleImageStep, AppL.muscleGroupsStep];
-
-          // ── Step indicator ──────────────────────────────────────
-          Widget stepIndicator() => Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: List.generate(3, (i) {
-              final active = i == wizardStep;
-              final done = i < wizardStep;
-              return Container(
-                margin: const EdgeInsets.symmetric(horizontal: 4),
-                width: active ? 24 : 8,
-                height: 8,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(4),
-                  color: done || active
-                      ? appAccentNotifier.value
-                      : Colors.white12,
-                ),
-              );
-            }),
-          );
-
-          // ── Step 0: Nome ────────────────────────────────────────
-          Widget step0() => Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                AppL.workoutNameQuestion,
-                style: TextStyle(color: _isDarkCtx(context) ? Colors.white70 : Colors.black87, fontSize: 13),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: nameCtrl,
-                autofocus: true,
-                style: TextStyle(color: _isDarkCtx(context) ? Colors.white : Colors.black87),
-                decoration: InputDecoration(
-                  labelText: 'Es. Push, Petto & Tricipiti…',
-                  labelStyle: TextStyle(color: _isDarkCtx(context) ? Colors.white38 : Colors.black38, fontSize: 13),
-                  enabledBorder: OutlineInputBorder(
-                    borderSide: BorderSide(color: _isDarkCtx(context) ? Colors.white24 : Colors.black26),
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderSide: BorderSide(color: appAccentNotifier.value),
-                  ),
-                ),
-                onSubmitted: (_) {
-                  if (nameCtrl.text.trim().isNotEmpty) {
-                    setS(() => wizardStep = 1);
-                  }
-                },
-              ),
-            ],
-          );
-
-          // ── Step 1: Immagine muscolo ───────────────────────────
-          Widget step1() => Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                AppL.muscleImageOpt,
-                style: TextStyle(color: _isDarkCtx(context) ? Colors.white70 : Colors.black87, fontSize: 13),
-              ),
-              const SizedBox(height: 8),
-              GestureDetector(
-                onTap: () => pickMuscleImage(setS),
-                child: Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: _isDarkCtx(context) ? Colors.white10 : Colors.black12,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: appAccentNotifier.value.withAlpha(80),
-                    ),
-                  ),
-                  child: Row(
-                    children: [
-                      if (selectedMuscleImage != null)
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(8),
-                          child: Image.asset(
-                            muscleAssetPath(selectedMuscleImage),
-                            width: 48,
-                            height: 48,
-                            fit: BoxFit.cover,
-                          ),
-                        )
-                      else
-                        Icon(
-                          Icons.image_outlined,
-                          color: _isDarkCtx(context) ? Colors.white38 : Colors.black38,
-                          size: 48,
-                        ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Text(
-                          selectedMuscleImage != null
-                              ? muscleImageLabel(
-                                  kMuscleImages.firstWhere(
-                                    (m) => m['file'] == selectedMuscleImage,
-                                    orElse: () => {'label': selectedMuscleImage!},
-                                  ),
-                                )
-                              : AppL.tapToChooseMuscle,
-                          style: TextStyle(
-                            color: selectedMuscleImage != null
-                                ? Colors.white
-                                : Colors.white38,
-                            fontSize: 13,
-                          ),
-                        ),
-                      ),
-                      Icon(Icons.chevron_right, color: appAccentNotifier.value),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          );
-
-          // ── Step 2: Gruppi muscolari ───────────────────────────
-          Widget step2() => Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                AppL.selectMusclesOpt,
-                style: TextStyle(color: _isDarkCtx(context) ? Colors.white70 : Colors.black87, fontSize: 13),
-              ),
-              const SizedBox(height: 10),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: kBodyPartNames.entries
-                    .where((e) => e.key != 'nessuno')
-                    .map((e) {
-                      final sel = selectedParts.contains(e.key);
-                      return FilterChip(
-                        label: Text(
-                          bodyPartName(e.key),
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: sel ? Colors.black : Colors.white70,
-                          ),
-                        ),
-                        selected: sel,
-                        onSelected: (v) => setS(() {
-                          if (v)
-                            selectedParts.add(e.key);
-                          else
-                            selectedParts.remove(e.key);
-                        }),
-                        backgroundColor: Colors.white10,
-                        selectedColor: appAccentNotifier.value,
-                        checkmarkColor: Colors.black,
-                      );
-                    })
-                    .toList(),
-              ),
-            ],
-          );
-
-          // ── Actions ─────────────────────────────────────────────
-          Widget cancelBtn() => TextButton(
+      builder: (c) => AlertDialog(
+        backgroundColor: dark ? const Color(0xFF1C1C1E) : Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: Text(AppL.workoutNameStep, style: TextStyle(color: dark ? Colors.white : Colors.black87)),
+        content: TextField(
+          controller: nameCtrl,
+          autofocus: true,
+          textCapitalization: TextCapitalization.sentences,
+          style: TextStyle(color: dark ? Colors.white : Colors.black87),
+          decoration: InputDecoration(
+            hintText: 'Es. Push, Petto & Tricipiti…',
+            hintStyle: TextStyle(color: dark ? Colors.white38 : Colors.black38, fontSize: 13),
+            enabledBorder: OutlineInputBorder(borderSide: BorderSide(color: dark ? Colors.white24 : Colors.black26)),
+            focusedBorder: OutlineInputBorder(borderSide: BorderSide(color: accent)),
+          ),
+          onSubmitted: (v) => Navigator.pop(c, v.trim()),
+        ),
+        actions: [
+          TextButton(
             onPressed: () => Navigator.pop(c),
-            child: Text(AppL.cancel, style: TextStyle(color: _isDarkCtx(context) ? Colors.white54 : Colors.black54)),
-          );
-
-          Widget backBtn() => TextButton(
-            onPressed: () => setS(() => wizardStep--),
-            child: Text(AppL.back, style: TextStyle(color: _isDarkCtx(context) ? Colors.white54 : Colors.black54)),
-          );
-
-          Widget nextBtn() => TextButton(
-            onPressed: () {
-              if (wizardStep == 0 && nameCtrl.text.trim().isEmpty) return;
-              setS(() => wizardStep++);
-            },
-            child: Text(
-              'Avanti ›',
-              style: TextStyle(
-                color: appAccentNotifier.value,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-          );
-
-          Widget createBtn() => TextButton(
-            onPressed: () {
-              final name = nameCtrl.text.trim();
-              if (name.isEmpty) return;
-              Navigator.pop(c);
-              setState(() {
-                _days.add(
-                  WorkoutDay(
-                    dayName: name,
-                    bodyParts: List.from(selectedParts),
-                    muscleImage: selectedMuscleImage,
-                    exercises: [],
-                  ),
-                );
-              });
-              _save();
-            },
-            child: Text(
-              AppL.add,
-              style: TextStyle(
-                color: appAccentNotifier.value,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-          );
-
-          return AlertDialog(
-            backgroundColor: _isDarkCtx(context) ? const Color(0xFF1C1C1E) : Colors.white,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-            title: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  stepTitles[wizardStep],
-                  style: TextStyle(color: _isDarkCtx(context) ? Colors.white : Colors.black87),
-                ),
-                const SizedBox(height: 8),
-                stepIndicator(),
-              ],
-            ),
-            content: SingleChildScrollView(
-              child: wizardStep == 0
-                  ? step0()
-                  : wizardStep == 1
-                      ? step1()
-                      : step2(),
-            ),
-            actions: [
-              if (wizardStep == 0) ...[cancelBtn(), nextBtn()],
-              if (wizardStep == 1) ...[backBtn(), nextBtn()],
-              if (wizardStep == 2) ...[backBtn(), createBtn()],
-            ],
-          );
-        },
+            child: Text(AppL.cancel, style: TextStyle(color: dark ? Colors.white54 : Colors.black54)),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(c, nameCtrl.text.trim()),
+            child: Text(AppL.add, style: TextStyle(color: accent, fontWeight: FontWeight.bold)),
+          ),
+        ],
       ),
     );
+    if (name == null || name.isEmpty || !mounted) return;
+    setState(() => _days.add(WorkoutDay(dayName: name, exercises: [])));
+    _save();
+    _aggiungiDalCatalogo(_days.length - 1);
   }
 
   void _eliminaGiorno(int idx) async {
@@ -9232,7 +8995,13 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
   void _mostraTemplateDialog() {
     final accent = appAccentNotifier.value;
     final it = AppL.lang == 'it';
-    final all = kAllWorkoutTemplates;
+    // giorni contati una volta: i modelli GYM1 vanno decompressi
+    final all = [for (final t in kAllWorkoutTemplates) {...t, 'nDays': _templateDays(t).length}];
+    bool fits(Map<String, dynamic> t, int? lv, int? days, bool? split, bool? mono) =>
+        (lv == null || t['level'] == lv) &&
+        (days == null || t['nDays'] == days) &&
+        (split == null || t['split'] == split) &&
+        (mono == null || t['mono'] == mono);
     int? fLv, fDays;
     bool? fSplit, fMono;
     showModalBottomSheet(
@@ -9243,13 +9012,10 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
       builder: (c) => StatefulBuilder(builder: (c, setS) {
-        final list = all.where((t) =>
-            (fLv == null || t['level'] == fLv) &&
-            (fDays == null || _templateDays(t).length == fDays) &&
-            (fSplit == null || t['split'] == fSplit) &&
-            (fMono == null || t['mono'] == fMono)).toList();
-        // ripremere il chip scelto toglie il filtro
-        Widget chips<T>(List<(T, String)> opts, T? sel, void Function(T?) set) => SingleChildScrollView(
+        final list = all.where((t) => fits(t, fLv, fDays, fSplit, fMono)).toList();
+        // ripremere il chip scelto toglie il filtro; un chip che non darebbe nessuna scheda (es. full body
+        // monofrequenza) è spento
+        Widget chips<T>(List<(T, String)> opts, T? sel, void Function(T?) set, bool Function(T) ok) => SingleChildScrollView(
               scrollDirection: Axis.horizontal,
               child: Row(children: [
                 for (final o in opts)
@@ -9261,7 +9027,7 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
                       showCheckmark: false,
                       visualDensity: VisualDensity.compact,
                       selectedColor: accent.withAlpha(50),
-                      onSelected: (_) => setS(() => set(sel == o.$1 ? null : o.$1)),
+                      onSelected: sel == o.$1 || ok(o.$1) ? (_) => setS(() => set(sel == o.$1 ? null : o.$1)) : null,
                     ),
                   ),
               ]),
@@ -9332,10 +9098,14 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
                         },
                       ),
                     const Divider(),
-                    chips([(0, it ? 'Principiante' : 'Beginner'), (1, it ? 'Intermedio' : 'Intermediate'), (2, it ? 'Avanzato' : 'Advanced')], fLv, (v) => fLv = v),
-                    chips([for (final d in [2, 3, 4, 5]) (d, it ? '$d giorni' : '$d days')], fDays, (v) => fDays = v),
-                    chips([(false, 'Full body'), (true, 'Split')], fSplit, (v) => fSplit = v),
-                    chips([(false, it ? 'Multifrequenza' : 'Multi-frequency'), (true, it ? 'Monofrequenza' : 'Once a week')], fMono, (v) => fMono = v),
+                    chips([(0, it ? 'Principiante' : 'Beginner'), (1, it ? 'Intermedio' : 'Intermediate'), (2, it ? 'Avanzato' : 'Advanced')], fLv, (v) => fLv = v,
+                        (v) => all.any((t) => fits(t, v, fDays, fSplit, fMono))),
+                    chips([for (final d in [2, 3, 4, 5]) (d, it ? '$d giorni' : '$d days')], fDays, (v) => fDays = v,
+                        (v) => all.any((t) => fits(t, fLv, v, fSplit, fMono))),
+                    chips([(false, 'Full body'), (true, 'Split')], fSplit, (v) => fSplit = v,
+                        (v) => all.any((t) => fits(t, fLv, fDays, v, fMono))),
+                    chips([(false, it ? 'Multifrequenza' : 'Multi-frequency'), (true, it ? 'Monofrequenza' : 'Once a week')], fMono, (v) => fMono = v,
+                        (v) => all.any((t) => fits(t, fLv, fDays, fSplit, v))),
                     if (list.isEmpty)
                       Padding(
                         padding: const EdgeInsets.symmetric(vertical: 24),
@@ -9361,12 +9131,14 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
                         ),
                         alignment: Alignment.center,
                         child: Icon(
-                          switch (t['level']) {
-                            0 => Icons.signal_cellular_alt_1_bar_rounded,
-                            1 => Icons.signal_cellular_alt_2_bar_rounded,
-                            2 => Icons.signal_cellular_alt_rounded,
-                            _ => Icons.fitness_center_rounded,
-                          },
+                          t['author'] == true
+                              ? Icons.star_rounded
+                              : switch (t['level']) {
+                                  0 => Icons.signal_cellular_alt_1_bar_rounded,
+                                  1 => Icons.signal_cellular_alt_2_bar_rounded,
+                                  2 => Icons.signal_cellular_alt_rounded,
+                                  _ => Icons.fitness_center_rounded,
+                                },
                           color: accent,
                         ),
                       ),
@@ -11916,48 +11688,92 @@ class _WorkoutEngineState extends State<WorkoutEngine>
                   // ponytail: contenuto alto almeno quanto lo schermo, la pubblicità sta sotto e si vede solo scorrendo
                   child: LayoutBuilder(
                     builder: (_, box) => SingleChildScrollView(
-                    padding: const EdgeInsets.fromLTRB(20, 28, 20, 12),
+                    padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
                     child: Column(
                       children: [
                         ConstrainedBox(
-                        constraints: BoxConstraints(minHeight: box.maxHeight - 40),
-                        child: Column(
+                        constraints: BoxConstraints(minHeight: box.maxHeight - 28),
+                        // IntrinsicHeight: la foto in cima (Expanded) prende lo spazio che resta, niente vuoto sotto.
+                        // Qui dentro niente LayoutBuilder: non dà misure intrinseche.
+                        child: IntrinsicHeight(child: Column(
                       children: [
-                        // ponytail: testata compatta in riga, poi durata e andamento affiancati
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            TweenAnimationBuilder<double>(
-                              tween: Tween(begin: 0, end: 1),
-                              duration: const Duration(milliseconds: 650),
-                              curve: Curves.easeOutBack,
-                              builder: (_, v, child) => Transform.scale(scale: v, child: child),
-                              child: Container(
-                                width: 56,
-                                height: 56,
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  gradient: LinearGradient(
-                                    begin: Alignment.topLeft,
-                                    end: Alignment.bottomRight,
-                                    colors: [primary, Color.lerp(primary, Colors.black, 0.35)!],
-                                  ),
-                                  boxShadow: [BoxShadow(color: primary.withAlpha(90), blurRadius: 20, spreadRadius: 2)],
+                        // in cima le GIF degli esercizi di oggi, piene come le card della home
+                        Expanded(
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(minHeight: 190),
+                            child: Container(
+                              width: double.infinity,
+                              foregroundDecoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(18),
+                                border: Border.all(color: dark ? Colors.white12 : Colors.black12),
+                              ),
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(18),
+                                // solo figli Positioned: lo Stack non ha altezza intrinseca, la decide l'Expanded
+                                child: Stack(
+                                  children: [
+                                    Positioned.fill(child: _recapCollage()),
+                                    const Positioned.fill(
+                                      child: DecoratedBox(
+                                        decoration: BoxDecoration(
+                                          gradient: LinearGradient(
+                                            begin: Alignment.topCenter,
+                                            end: Alignment.bottomCenter,
+                                            stops: [0.4, 1],
+                                            colors: [Colors.transparent, Color(0xE6000000)],
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    Positioned(
+                                      left: 14,
+                                      right: 14,
+                                      bottom: 14,
+                                      child: Row(
+                                        children: [
+                                          TweenAnimationBuilder<double>(
+                                            tween: Tween(begin: 0, end: 1),
+                                            duration: const Duration(milliseconds: 650),
+                                            curve: Curves.easeOutBack,
+                                            builder: (_, v, child) => Transform.scale(scale: v, child: child),
+                                            child: Container(
+                                              width: 48,
+                                              height: 48,
+                                              decoration: BoxDecoration(
+                                                shape: BoxShape.circle,
+                                                color: primary,
+                                                boxShadow: [BoxShadow(color: primary.withAlpha(90), blurRadius: 16, spreadRadius: 1)],
+                                              ),
+                                              child: Icon(records.isEmpty ? Icons.check_rounded : Icons.emoji_events_rounded,
+                                                  size: 28, color: Colors.black),
+                                            ),
+                                          ),
+                                          const SizedBox(width: 12),
+                                          Expanded(
+                                            child: Column(
+                                              crossAxisAlignment: CrossAxisAlignment.start,
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                Text(AppL.workoutComplete,
+                                                    maxLines: 2,
+                                                    style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w900)),
+                                                Text(localizeMixedLabel(widget.day.dayName),
+                                                    maxLines: 1,
+                                                    overflow: TextOverflow.ellipsis,
+                                                    style: const TextStyle(color: Colors.white70, fontSize: 13)),
+                                              ],
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                                child: Icon(records.isEmpty ? Icons.check_rounded : Icons.emoji_events_rounded,
-                                    size: 32, color: Colors.black),
                               ),
                             ),
-                            const SizedBox(width: 14),
-                            Flexible(
-                              child: Text(
-                                AppL.workoutComplete,
-                                style: TextStyle(color: dark ? Colors.white : Colors.black87, fontWeight: FontWeight.w800, fontSize: 22),
-                              ),
-                            ),
-                          ],
+                          ),
                         ),
-                        const SizedBox(height: 18),
+                        const SizedBox(height: 10),
                         IntrinsicHeight(
                           child: Row(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -11990,7 +11806,7 @@ class _WorkoutEngineState extends State<WorkoutEngine>
                               padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
                               decoration: BoxDecoration(
                                 color: green.withAlpha(dark ? 24 : 30),
-                                borderRadius: BorderRadius.circular(16),
+                                borderRadius: BorderRadius.circular(18),
                                 border: Border.all(color: green.withAlpha(110)),
                               ),
                               child: Column(
@@ -12045,8 +11861,8 @@ class _WorkoutEngineState extends State<WorkoutEngine>
                         Container(
                           padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
                           decoration: BoxDecoration(
-                            color: dark ? const Color(0xFF252527) : Colors.grey.shade100,
-                            borderRadius: BorderRadius.circular(12),
+                            color: dark ? const Color(0xFF1F1F22) : Colors.white,
+                            borderRadius: BorderRadius.circular(18),
                             border: Border.all(
                               color: _currentStreak > 0 ? primary.withAlpha(80) : (dark ? Colors.white12 : Colors.black12),
                             ),
@@ -12075,10 +11891,11 @@ class _WorkoutEngineState extends State<WorkoutEngine>
                               ),
                               if (widget.allSessionNames.isNotEmpty) ...[
                                 const SizedBox(height: 8),
-                                LayoutBuilder(
-                                  builder: (ctx, constraints) {
+                                Builder(
+                                  builder: (ctx) {
                                     final n = widget.allSessionNames.length;
-                                    final iconSize = (constraints.maxWidth / n - 8).clamp(14.0, 28.0);
+                                    // larghezza del riquadro = schermo - margini pagina (40) - padding (24)
+                                    final iconSize = ((MediaQuery.of(ctx).size.width - 64) / n - 8).clamp(14.0, 28.0);
                                     return Row(
                                       children: List.generate(n, (i) {
                                         final done = _streakDoneNames.contains(widget.allSessionNames[i]);
@@ -12210,7 +12027,7 @@ class _WorkoutEngineState extends State<WorkoutEngine>
                   ),
                 ],
                       ],
-                    ),
+                    )),
                         ),
                         _workoutAd('recap', const EdgeInsets.only(top: 10)),
                       ],
@@ -12523,14 +12340,40 @@ class _WorkoutEngineState extends State<WorkoutEngine>
     );
   }
 
+  /// GIF della sessione, prima gli esercizi fatti: stesso collage delle card home (1-2 affiancate, 3-4 in griglia).
+  Widget _recapCollage() {
+    final done = {for (final e in _allCompletedExercises) e['exercise']};
+    final ex = [
+      ...widget.day.exercises.where((e) => done.contains(e.name)),
+      ...widget.day.exercises.where((e) => !done.contains(e.name)),
+    ];
+    final paths = ex.map((e) => exerciseGifPath(e.name, e.gifFilename)).whereType<String>().toSet().take(4).toList();
+    if (paths.isEmpty) return Container(color: const Color(0xFF1C1C1E));
+    Widget pic(String p) => Container(
+          margin: const EdgeInsets.all(1),
+          color: Colors.white,
+          child: Image.asset(p, fit: BoxFit.contain, errorBuilder: (_, __, ___) => const SizedBox.shrink()),
+        );
+    Widget row(List<String> r) => Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [for (final p in r) Expanded(child: pic(p))],
+        );
+    return paths.length < 3
+        ? row(paths)
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [Expanded(child: row(paths.sublist(0, 2))), Expanded(child: row(paths.sublist(2)))],
+          );
+  }
+
   Widget _recapTile(IconData icon, String label, String value, {Color? color}) {
     final dark = _isDarkCtx(context);
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: dark ? const Color(0xFF1F1F22) : Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: dark ? Colors.white10 : Colors.black12),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: dark ? Colors.white12 : Colors.black12),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

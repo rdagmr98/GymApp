@@ -157,6 +157,7 @@ class AppL {
     'declining': {'it': 'In calo', 'en': 'Declining', 'es': 'En declive', 'pt': 'Em declínio', 'fr': 'En baisse', 'de': 'Rückgang', 'el': 'Πτώση', 'ar': 'انخفاض', 'pl': 'Spadek', 'ro': 'În scădere', 'hu': 'Csökkenés'},
     'plateau': {'it': 'Stallo', 'en': 'Plateau', 'es': 'Meseta', 'pt': 'Platô', 'fr': 'Plateau', 'de': 'Plateau', 'el': 'Στάσιμο', 'ar': 'توقف التقدم', 'pl': 'Plateau', 'ro': 'Platou', 'hu': 'Plateau'},
     'details': {'it': 'DETTAGLI', 'en': 'DETAILS', 'es': 'DETALLES', 'pt': 'DETALHES', 'fr': 'DÉTAILS', 'de': 'DETAILS', 'el': 'ΛΕΠΤΟΜΕΡΕΙΕΣ', 'ar': 'التفاصيل', 'pl': 'SZCZEGÓŁY', 'ro': 'DETALII', 'hu': 'RÉSZLETEK'},
+    'trainWithFriend': {'it': 'Allenati con un amico', 'en': 'Train with a friend', 'es': 'Entrena con un amigo', 'pt': 'Treine com um amigo', 'fr': 'Entraîne-toi avec un ami', 'de': 'Mit einem Freund trainieren', 'el': 'Προπόνηση με φίλο', 'ar': 'تمرّن مع صديق', 'pl': 'Trenuj ze znajomym', 'ro': 'Antrenează-te cu un prieten', 'hu': 'Edzés egy baráttal'},
     'greatWork': {'it': 'OTTIMO LAVORO!', 'en': 'GREAT JOB!', 'es': '¡BUEN TRABAJO!', 'pt': 'ÓTIMO TRABALHO!', 'fr': 'BON TRAVAIL!', 'de': 'SUPER JOB!', 'el': 'ΜΠΡΑΒΟ!', 'ar': 'عمل رائع!', 'pl': 'ŚWIETNA ROBOTA!', 'ro': 'TREABĂ BUNĂ!', 'hu': 'NAGYSZERŰ MUNKA!'},
     'workoutSummary': {'it': 'Riepilogo allenamento', 'en': 'Workout summary', 'es': 'Resumen entrenamiento', 'pt': 'Resumo do treino', 'fr': 'Résumé de l\'entraînement', 'de': 'Trainingsübersicht', 'el': 'Σύνοψη προπόνησης', 'ar': 'ملخص التمرين', 'pl': 'Podsumowanie treningu', 'ro': 'Rezumatul antrenamentului', 'hu': 'Edzés összefoglaló'},
     'close': {'it': 'CHIUDI', 'en': 'CLOSE', 'es': 'CERRAR', 'pt': 'FECHAR', 'fr': 'FERMER', 'de': 'SCHLIESSEN', 'el': 'ΚΛΕΙΣΙΜΟ', 'ar': 'إغلاق', 'pl': 'ZAMKNIJ', 'ro': 'ÎNCHIDE', 'hu': 'BEZÁRÁS'},
@@ -576,6 +577,7 @@ class AppL {
   static String get plateau => _t('plateau');
   static String get details => _t('details');
   static String get greatWork => _t('greatWork');
+  static String get trainWithFriend => _t('trainWithFriend');
   static String get workoutSummary => _t('workoutSummary');
   static String get close => _t('close');
   static String get totalSeries => _t('totalSeries');
