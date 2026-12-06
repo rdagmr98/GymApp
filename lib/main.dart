@@ -6793,7 +6793,18 @@ class _ClientMainPageState extends State<ClientMainPage>
                             Icons.menu_book_rounded,
                             AppL.exercises,
                             AppL.byMuscleWithGifs,
-                            collage([for (final f in const ['petto.png', 'dorso.png', 'gambe.png', 'spalle.png']) muscleAssetPath(f)]),
+                            // esercizio del giorno: una GIF grande, diversa ogni giorno (Allenati mostra i muscoli dei tuoi giorni)
+                            Container(
+                              color: Colors.white,
+                              padding: const EdgeInsets.fromLTRB(8, 8, 8, 52),
+                              child: Image.asset(
+                                exerciseAnimationAssetPath(
+                                  kGifCatalog[DateTime.now().difference(DateTime(2026)).inDays.abs() % kGifCatalog.length].gifSlug,
+                                ),
+                                fit: BoxFit.contain,
+                                errorBuilder: (_, __, ___) => const Icon(Icons.fitness_center_rounded, color: Colors.black26, size: 48),
+                              ),
+                            ),
                           ),
                         ),
                       ]),
