@@ -4858,6 +4858,9 @@ List<dynamic> _templateDays(Map<String, dynamic> template) {
 /// Lancia un'eccezione se il testo non è una scheda (es. file progressi .gymlog).
 List<dynamic> parseSchedaCoach(String text) {
   var t = text.replaceFirst('﻿', '').trim();
+  // messaggio intero di «Condividi scheda» incollato: il codice sta in fondo
+  final g = t.indexOf('GYM1:');
+  if (g > 0) t = t.substring(g);
   if (t.startsWith('TIPO:SCHEDA_GYM')) t = t.substring(15).trim();
   if (t.startsWith('TIPO:')) throw const FormatException('non è una scheda');
   final days = _templateDays({'payload': t});
@@ -4866,6 +4869,62 @@ List<dynamic> parseSchedaCoach(String text) {
     throw const FormatException('non è una scheda');
   }
   return days;
+}
+
+/// Link pubblico del QR: Android -> Play Store, iPhone -> web app (vedi QR download.html FIX nel vault).
+const String kInviteUrl = 'https://rdagmr98.github.io/gymapplogbook/download.html';
+
+/// Codice GYM1 (gzip + base64url) di una scheda in JSON: quello che decodifica _templateDays.
+String codiceScheda(String json) =>
+    'GYM1:${base64Url.encode(arc.GZipEncoder().encode(utf8.encode(json))).replaceAll('=', '')}';
+
+/// Invito per un amico: solo il link che porta all'app giusta per il suo telefono.
+Future<void> invitaAmico() => Share.share(AppL.lang == 'en'
+    ? 'Train with me on GymApp! $kInviteUrl'
+    : 'Allenati con me su GymApp! $kInviteUrl');
+
+/// Scheda per un amico, senza storico e note personali: file .workout (si apre con GymApp) e, nel testo,
+/// il codice GYM1 che «Incolla codice» accetta anche dentro il messaggio intero (web app su iPhone).
+Future<void> condividiScheda(BuildContext context, List<WorkoutDay> days) async {
+  final en = AppL.lang == 'en';
+  if (days.isEmpty) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(en ? 'Your schedule is empty.' : 'La scheda è vuota.')),
+    );
+    return;
+  }
+  final json = jsonEncode([
+    for (final d in days)
+      {
+        ...d.toJson(),
+        'exercises': [
+          for (final e in d.exercises) {...e.toJson(), 'results': const [], 'noteCliente': ''},
+        ],
+      },
+  ]);
+  final code = codiceScheda(json);
+  final text = en
+      ? 'Try my workout schedule on GymApp! Get the app: $kInviteUrl\n'
+          'Then open the attached file with GymApp, or in My schedule > Templates paste this whole message.\n\n$code'
+      : "Prova la mia scheda su GymApp! Scarica l'app: $kInviteUrl\n"
+          'Poi apri il file allegato con GymApp, oppure in La mia scheda > Modelli incolla tutto questo messaggio.\n\n$code';
+  if (kIsWeb) {
+    // web: niente file temporanei; se il browser non condivide, il messaggio va negli appunti
+    try {
+      await Share.share(text);
+    } catch (_) {
+      await Clipboard.setData(ClipboardData(text: text));
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(en ? 'Message copied: paste it in a chat.' : 'Messaggio copiato: incollalo in una chat.')),
+        );
+      }
+    }
+    return;
+  }
+  final file = File('${(await getTemporaryDirectory()).path}/scheda.workout');
+  await file.writeAsString('TIPO:SCHEDA_GYM\n$json');
+  await Share.shareXFiles([XFile(file.path, mimeType: 'application/octet-stream')], text: text);
 }
 
 /// Voci di storico da un file .gymlog ("TIPO:PROGRESSI_GYM\n" + JSON List o Map con 'logs').
@@ -5563,6 +5622,20 @@ class _ClientMainPageState extends State<ClientMainPage>
                   _mostraPromoScreen();
                 },
                 sub: AppL.proTrainer,
+              ),
+            ]),
+            _settingsGroup(AppL.lang == 'en' ? 'Friends' : 'Amici', [
+              _navSettingRow(
+                Icons.ios_share_rounded,
+                AppL.lang == 'en' ? 'Share my schedule' : 'Condividi la mia scheda',
+                () => condividiScheda(context, myRoutine),
+                sub: AppL.lang == 'en' ? 'A friend can try it in their app' : "Un amico la prova nella sua app",
+              ),
+              _navSettingRow(
+                Icons.person_add_alt_1_rounded,
+                AppL.lang == 'en' ? 'Invite a friend' : 'Invita un amico',
+                invitaAmico,
+                sub: AppL.lang == 'en' ? 'Link to the app for Android and iPhone' : "Link all'app per Android e iPhone",
               ),
             ]),
             _settingsGroup(AppL.dataSection, [
@@ -9267,8 +9340,8 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
         SnackBar(
           content: Text(
             en
-                ? 'Not a valid GymCoach schedule (.workout file or copied code).'
-                : 'Scheda non valida: serve il file .workout o il codice copiato da GymCoach.',
+                ? 'Not a valid schedule (.workout file or copied code/message).'
+                : 'Scheda non valida: serve il file .workout o il codice/messaggio copiato.',
           ),
           backgroundColor: Colors.red,
         ),
@@ -9413,8 +9486,8 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
                   shrinkWrap: true,
                   children: [
                     for (final opt in [
-                      (Icons.file_open_rounded, AppL.lang == 'en' ? 'Open GymCoach schedule (.workout)' : 'Apri scheda GymCoach (.workout)', _importaSchedaDaFile),
-                      (Icons.content_paste_rounded, AppL.lang == 'en' ? 'Paste copied schedule code' : 'Incolla codice scheda copiato', _importaSchedaDaAppunti),
+                      (Icons.file_open_rounded, AppL.lang == 'en' ? 'Open schedule file (.workout)' : 'Apri file scheda (.workout)', _importaSchedaDaFile),
+                      (Icons.content_paste_rounded, AppL.lang == 'en' ? 'Paste copied schedule or message' : 'Incolla scheda o messaggio copiato', _importaSchedaDaAppunti),
                     ])
                       ListTile(
                         contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
@@ -10639,6 +10712,11 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
           onPressed: () => Navigator.pop(context),
         ),
         actions: [
+          IconButton(
+            tooltip: AppL.lang == 'en' ? 'Share with a friend' : 'Condividi con un amico',
+            icon: Icon(Icons.share_rounded, color: accent),
+            onPressed: () => condividiScheda(context, _days),
+          ),
           TextButton(
             onPressed: () async {
               await _save();
