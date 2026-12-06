@@ -10552,9 +10552,10 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
                 const SizedBox(height: 10),
                 Expanded(
                   child: GridView.builder(
+                    // colonne secondo la larghezza: 2 sul telefono, 3-4 sul Fold aperto
                     gridDelegate:
-                        const SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: 2,
+                        const SliverGridDelegateWithMaxCrossAxisExtent(
+                          maxCrossAxisExtent: 200,
                           childAspectRatio: 0.85,
                           mainAxisSpacing: 8,
                           crossAxisSpacing: 8,
@@ -10563,7 +10564,10 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
                     itemBuilder: (_, i) {
                       final ex = filtered[i];
                       final isPicked = picked.contains(ex);
+                      final dark = _isDarkCtx(context);
+                      void info() => showExerciseDetail(context, name: ex.name, gifFilename: ex.gifSlug);
                       return GestureDetector(
+                        onLongPress: info,
                         onTap: () {
                           if (onSelectMany != null) {
                             setA(() => isPicked ? picked.remove(ex) : picked.add(ex));
@@ -10574,11 +10578,11 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
                         },
                         child: Container(
                           decoration: BoxDecoration(
-                            color: _isDarkCtx(context) ? Colors.white10 : Colors.grey.shade100,
+                            color: dark ? Colors.white10 : Colors.grey.shade100,
                             borderRadius: BorderRadius.circular(12),
                             border: isPicked
                                 ? Border.all(color: appAccentNotifier.value, width: 2.5)
-                                : null,
+                                : Border.all(color: dark ? Colors.white10 : Colors.black12),
                           ),
                           child: Column(
                             children: [
@@ -10587,35 +10591,65 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
                                   borderRadius: const BorderRadius.vertical(
                                     top: Radius.circular(12),
                                   ),
-                                  child: ex.gifFilename != null
-                                      ? Image.asset(
-                                          exerciseAnimationAssetPath(
-                                            ex.gifFilename!,
-                                          ),
-                                          fit: BoxFit.cover,
-                                          width: double.infinity,
-                                          errorBuilder: (_, __, ___) =>
-                                              const Center(
-                                                child: Icon(
-                                                  Icons.fitness_center,
-                                                  color: Colors.white30,
-                                                  size: 32,
-                                                ),
-                                              ),
-                                        )
-                                      : const Center(
-                                          child: Icon(
-                                            Icons.fitness_center,
-                                            color: Colors.white30,
-                                            size: 32,
+                                  child: Stack(
+                                    fit: StackFit.expand,
+                                    children: [
+                                      Container(
+                                        color: Colors.white,
+                                        child: Image.asset(
+                                          exerciseAnimationAssetPath(ex.gifSlug),
+                                          fit: BoxFit.contain,
+                                          errorBuilder: (_, __, ___) => const Center(
+                                            child: Icon(Icons.fitness_center, color: Colors.black26, size: 32),
                                           ),
                                         ),
+                                      ),
+                                      // esecuzione e consigli prima di scegliere (anche col tocco prolungato)
+                                      Positioned(
+                                        top: 2,
+                                        left: 2,
+                                        child: IconButton(
+                                          visualDensity: VisualDensity.compact,
+                                          onPressed: info,
+                                          icon: const Icon(Icons.info_outline_rounded, color: Colors.black45, size: 20),
+                                        ),
+                                      ),
+                                      if (ex.muscleImages.isNotEmpty)
+                                        Positioned(
+                                          right: 4,
+                                          bottom: 4,
+                                          child: ClipRRect(
+                                            borderRadius: BorderRadius.circular(6),
+                                            child: Image.asset(
+                                              muscleAssetPath(ex.muscleImages.first),
+                                              width: 30,
+                                              height: 30,
+                                              fit: BoxFit.cover,
+                                              errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                                            ),
+                                          ),
+                                        ),
+                                      if (isPicked)
+                                        Positioned(
+                                          top: 6,
+                                          right: 6,
+                                          child: CircleAvatar(
+                                            radius: 13,
+                                            backgroundColor: appAccentNotifier.value,
+                                            child: Text(
+                                              '${picked.indexOf(ex) + 1}',
+                                              style: const TextStyle(color: Colors.black, fontWeight: FontWeight.w900, fontSize: 13),
+                                            ),
+                                          ),
+                                        ),
+                                    ],
+                                  ),
                                 ),
                               ),
                               Padding(
                                 padding: const EdgeInsets.all(6),
                                 child: Text(
-                                  ex.name,
+                                  localizedExerciseName(ex.name),
                                   style: TextStyle(
                                     color: _isDarkCtx(context) ? Colors.white : Colors.black87,
                                     fontSize: 11,
@@ -10646,7 +10680,7 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
                             onSelectMany(List.of(picked));
                           },
                           child: Text(
-                            'Aggiungi ${picked.length}',
+                            '${AppL.add} ${picked.length}',
                             style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
                           ),
                         ),
@@ -10673,17 +10707,17 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
         margin: const EdgeInsets.only(right: 8),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
         decoration: BoxDecoration(
-          color: selected ? accent.withAlpha(40) : Colors.white10,
+          color: selected ? accent.withAlpha(40) : (_isDarkCtx(context) ? Colors.white10 : Colors.black.withAlpha(8)),
           borderRadius: BorderRadius.circular(20),
           border: Border.all(
-            color: selected ? accent : Colors.white24,
+            color: selected ? accent : (_isDarkCtx(context) ? Colors.white24 : Colors.black26),
             width: selected ? 1.5 : 1,
           ),
         ),
         child: Text(
           label,
           style: TextStyle(
-            color: selected ? accent : Colors.white60,
+            color: selected ? accent : (_isDarkCtx(context) ? Colors.white60 : Colors.black54),
             fontSize: 12,
             fontWeight: selected ? FontWeight.bold : FontWeight.normal,
           ),
