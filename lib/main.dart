@@ -4825,20 +4825,24 @@ class ExerciseConfig {
 class WorkoutDay {
   String dayName;
   List<String> bodyParts;
-  String? muscleImage;
+  /// Immagine scelta dall'utente; se manca la si ricava dagli esercizi (segue le modifiche alla scheda).
+  String? chosenMuscleImage;
+  String? get muscleImage => chosenMuscleImage ?? autoMuscleImage(exercises);
+  set muscleImage(String? v) => chosenMuscleImage = v;
   List<ExerciseConfig> exercises;
 
   WorkoutDay({
     required this.dayName,
     List<String>? bodyParts,
-    this.muscleImage,
+    String? muscleImage,
     required this.exercises,
-  }) : bodyParts = bodyParts ?? [];
+  }) : bodyParts = bodyParts ?? [],
+       chosenMuscleImage = muscleImage;
 
   Map<String, dynamic> toJson() => {
     'dayName': dayName,
     'bodyParts': bodyParts,
-    'muscleImage': muscleImage,
+    'muscleImage': chosenMuscleImage,
     'exercises': exercises.map((e) => e.toJson()).toList(),
   };
 
@@ -5068,6 +5072,34 @@ bool updateHistoryEntrySeries(
     }
   }
   return false;
+}
+
+final Map<String, String?> _autoImgCache = {};
+
+/// Immagine muscoli del giorno dagli esercizi (categoria del catalogo): petto+spalle+tricipiti = push,
+/// dorso+bicipiti = pull, gambe+glutei = gambe, altrimenti il muscolo più presente.
+String? autoMuscleImage(List<ExerciseConfig> ex) {
+  if (ex.isEmpty) return null;
+  final key = ex.map((e) => '${e.name}#${e.gifFilename}').join('|');
+  return _autoImgCache.putIfAbsent(key, () {
+    const known = {'petto', 'dorso', 'spalle', 'braccia', 'bicipiti', 'tricipiti', 'gambe', 'glutei'};
+    final n = <String, int>{};
+    for (final e in ex) {
+      final info = (e.gifFilename != null ? findByGifSlug(e.gifFilename!) : null) ?? findAnyExercise(e.name);
+      if (info == null) continue;
+      var c = info.category;
+      if (c == 'braccia' && info.muscleImages.isNotEmpty) c = info.muscleImages.first.replaceAll('.png', '');
+      if (known.contains(c)) n[c] = (n[c] ?? 0) + 1;
+    }
+    if (n.isEmpty) return _inferMuscleImage('', ex.map((e) => e.toJson()).toList());
+    final k = n.keys.toSet();
+    bool only(Set<String> s) => k.length > 1 && k.difference(s).isEmpty;
+    if (k.contains('petto') && only({'petto', 'spalle', 'tricipiti'})) return 'push.png';
+    if (k.contains('dorso') && only({'dorso', 'bicipiti'})) return 'pull.png';
+    if (only({'bicipiti', 'tricipiti', 'braccia'})) return 'braccia.png';
+    if (only({'gambe', 'glutei'})) return 'gambe.png';
+    return '${n.entries.reduce((a, b) => a.value >= b.value ? a : b).key}.png';
+  });
 }
 
 /// Infers a muscle image filename from the day name and exercise list.
@@ -5337,10 +5369,10 @@ class _ClientMainPageState extends State<ClientMainPage>
     );
   }
 
-  void _apriCostruttoreScheda({bool modelli = false}) {
+  void _apriCostruttoreScheda({bool modelli = false, bool guidata = false}) {
     Navigator.push(
       context,
-      MaterialPageRoute(builder: (_) => ScheduleBuilderScreen(modelli: modelli)),
+      MaterialPageRoute(builder: (_) => ScheduleBuilderScreen(modelli: modelli, guidata: guidata)),
     ).then((_) => _loadData());
   }
 
@@ -6502,11 +6534,25 @@ class _ClientMainPageState extends State<ClientMainPage>
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    // indietro da una sezione torna alla home
+    return PopScope(
+      canPop: _currentIndex == 0,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) setState(() => _currentIndex = 0);
+      },
+      child: Scaffold(
       endDrawer: _buildMainSettingsDrawer(),
       appBar: AppBar(
+        leading: _currentIndex == 0
+            ? null
+            : IconButton(
+                icon: const Icon(Icons.arrow_back_rounded),
+                onPressed: () => setState(() => _currentIndex = 0),
+              ),
         title: Text(
-          "GymApp",
+          _currentIndex == 0
+              ? "GymApp"
+              : [AppL.train, AppL.mySchedule, AppL.progress, AppL.exercises][_currentIndex - 1],
           style: TextStyle(
             color: _isDarkCtx(context) ? Colors.white : Colors.black87,
             fontWeight: FontWeight.bold,
@@ -6530,13 +6576,14 @@ class _ClientMainPageState extends State<ClientMainPage>
             children: [
               if (kIsWeb && _currentIndex == 0) _buildWebDonationBanner(),
               // streak in vista sulle sezioni di allenamento; Progressi ha la sua
-              if (myRoutine.isNotEmpty && _currentIndex < 2)
+              if (myRoutine.isNotEmpty && _currentIndex <= 2)
                 Padding(padding: const EdgeInsets.fromLTRB(16, 10, 16, 0), child: _buildStreakBanner()),
               Expanded(
                 child: switch (_currentIndex) {
-                  0 => _buildTrainPage(),
-                  1 => _buildRoutinePage(),
-                  2 => _OverallProgressPage(
+                  0 => _buildHomePage(),
+                  1 => _buildTrainPage(),
+                  2 => _buildRoutinePage(),
+                  3 => _OverallProgressPage(
                     history: history,
                     routine: myRoutine,
                     streak: _streak,
@@ -6559,23 +6606,170 @@ class _ClientMainPageState extends State<ClientMainPage>
           _buildWebDonationOverlay(),
         ],
       ),
-      bottomNavigationBar: BottomNavigationBar(
-        currentIndex: _currentIndex,
-        backgroundColor: Theme.of(context).colorScheme.surface,
-        selectedItemColor: Theme.of(context).colorScheme.primary,
-        unselectedItemColor: Theme.of(context).colorScheme.onSurface.withAlpha(80),
-        type: BottomNavigationBarType.fixed,
-        onTap: (i) => setState(() => _currentIndex = i),
-        // home a 4 sezioni (utente 2026-12-06): si apre su Allenati, il prossimo allenamento è in evidenza
-        items: [
-          BottomNavigationBarItem(icon: const Icon(Icons.fitness_center_rounded), label: AppL.train),
-          BottomNavigationBarItem(icon: const Icon(Icons.view_list_rounded), label: AppL.mySchedule),
-          BottomNavigationBarItem(icon: const Icon(Icons.bar_chart_rounded), label: AppL.progress),
-          BottomNavigationBarItem(icon: const Icon(Icons.menu_book_rounded), label: AppL.exercises),
-        ],
-      ),
+    ));
+  }
+
+  /// Home (utente 2026-12-06, giro 2): streak, avvio rapido dell'allenamento del giorno e le 4 sezioni.
+  /// Le sezioni si aprono da qui e con indietro tornano qui.
+  Widget _buildHomePage() {
+    final accent = appAccentNotifier.value;
+    final dark = _isDarkCtx(context);
+    final muted = dark ? Colors.white54 : Colors.black54;
+    final suggested = _suggestedWorkoutName();
+    final want = _resumeDay?.dayName ?? suggested;
+    final WorkoutDay? day = myRoutine.isEmpty
+        ? null
+        : myRoutine.firstWhere((d) => d.dayName == want, orElse: () => myRoutine.first);
+
+    Widget imgs(List<String> paths, {bool white = false}) => Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            for (final p in paths.take(4))
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.only(right: 6),
+                  child: Align(
+                    alignment: Alignment.bottomCenter,
+                    child: AspectRatio(
+                      aspectRatio: 1,
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(10),
+                        child: Container(
+                          color: white ? Colors.white : (dark ? const Color(0xFF111113) : const Color(0xFFF4F4F6)),
+                          child: Image.asset(p, fit: white ? BoxFit.contain : BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox.shrink()),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        );
+
+    Widget tile(int idx, IconData icon, String label, String sub, Widget visual) => Material(
+          color: dark ? const Color(0xFF1C1C1E) : Colors.white,
+          borderRadius: BorderRadius.circular(18),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(18),
+            onTap: () => setState(() => _currentIndex = idx),
+            child: Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: dark ? Colors.white10 : Colors.black12),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(children: [
+                    Icon(icon, color: accent, size: 22),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: dark ? Colors.white : Colors.black87, fontSize: 16, fontWeight: FontWeight.w800),
+                      ),
+                    ),
+                    Icon(Icons.chevron_right_rounded, color: muted),
+                  ]),
+                  const SizedBox(height: 2),
+                  Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: muted, fontSize: 12)),
+                  const SizedBox(height: 10),
+                  Expanded(child: visual),
+                ],
+              ),
+            ),
+          ),
+        );
+
+    final dayImgs = [for (final d in myRoutine) if (d.muscleImage != null) muscleAssetPath(d.muscleImage)];
+    final exGifs = <String>[
+      for (final d in myRoutine)
+        for (final e in d.exercises)
+          if (exerciseGifPath(e.name, e.gifFilename) case final g?) g,
+    ];
+    final sessions = sessioniFatte(history);
+
+    return LayoutBuilder(
+      builder: (_, box) {
+        final heroH = (box.maxHeight * 0.3).clamp(150.0, 220.0);
+        final tilesH = scala.max(300.0, box.maxHeight - heroH - 70);
+        return SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (day != null) ...[
+                Text(
+                  (_resumeDay != null ? AppL.resumeWorkoutYes : (AppL.lang == 'en' ? "Today's workout" : 'Allenamento di oggi')).toUpperCase(),
+                  style: TextStyle(color: muted, fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 1.2),
+                ),
+                const SizedBox(height: 8),
+                _trainDayCard(day, heroH, suggested, accent),
+              ] else
+                _buildTrainPage(),
+              const SizedBox(height: 16),
+              SizedBox(
+                height: tilesH,
+                child: Column(
+                  children: [
+                    Expanded(
+                      child: Row(children: [
+                        Expanded(
+                          child: tile(1, Icons.play_circle_fill_rounded, AppL.train,
+                              AppL.lang == 'en' ? 'Choose and start' : 'Scegli e inizia', imgs(dayImgs)),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: tile(2, Icons.view_list_rounded, AppL.mySchedule,
+                              AppL.lang == 'en' ? 'Edit and share' : 'Modifica e condividi', imgs(exGifs, white: true)),
+                        ),
+                      ]),
+                    ),
+                    const SizedBox(height: 12),
+                    Expanded(
+                      child: Row(children: [
+                        Expanded(
+                          child: tile(
+                            3,
+                            Icons.bar_chart_rounded,
+                            AppL.progress,
+                            AppL.lang == 'en' ? 'Charts and records' : 'Grafici e record',
+                            Align(
+                              alignment: Alignment.bottomLeft,
+                              child: FittedBox(
+                                child: Text(
+                                  '$sessions',
+                                  style: TextStyle(color: accent, fontSize: 44, fontWeight: FontWeight.w900, height: 1),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: tile(
+                            4,
+                            Icons.menu_book_rounded,
+                            AppL.exercises,
+                            AppL.lang == 'en' ? 'By muscle, with GIFs' : 'Per muscolo, con GIF',
+                            imgs([for (final f in const ['petto.png', 'dorso.png', 'gambe.png', 'spalle.png']) muscleAssetPath(f)]),
+                          ),
+                        ),
+                      ]),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
+
 
   /// Streak fissa sopra entrambe le schede: badge dei giorni fatti nel microciclo.
   Widget _buildStreakBanner() {
@@ -6904,7 +7098,9 @@ class _ClientMainPageState extends State<ClientMainPage>
                 padding: EdgeInsets.fromLTRB(24, 16, 24, _bottomNavInset(c) + 24),
                 ad: _buildWorkoutProgressNativeAd(),
                 children: [
-                  for (int idx = 0; idx < day.exercises.length; idx++) _dayExRow(c, day, idx, 56, accent),
+                  // ponytail: righe che crescono finché gli esercizi riempiono la pagina, come la vecchia lista (52-96)
+                  for (int idx = 0; idx < day.exercises.length; idx++)
+                    _dayExRow(c, day, idx, ((MediaQuery.of(c).size.height * 0.85 - 110) / day.exercises.length - 17).clamp(52.0, 96.0), accent),
                   const SizedBox(height: 20),
                   Row(
                     children: [
@@ -6953,7 +7149,7 @@ class _ClientMainPageState extends State<ClientMainPage>
                           child: OutlinedButton.icon(
                             onPressed: () {
                               Navigator.pop(c);
-                              setState(() => _currentIndex = 2);
+                              setState(() => _currentIndex = 3);
                             },
                             icon: const Icon(Icons.bar_chart_rounded, size: 16),
                             label: Text(AppL.progress),
@@ -8002,7 +8198,7 @@ class _ClientMainPageState extends State<ClientMainPage>
             ),
             const SizedBox(height: 10),
             OutlinedButton.icon(
-              onPressed: _apriCostruttoreScheda,
+              onPressed: () => _apriCostruttoreScheda(guidata: true),
               icon: const Icon(Icons.add_circle_outline, size: 18),
               label: Text(AppL.createSchedule.toUpperCase()),
               style: OutlinedButton.styleFrom(
@@ -8807,7 +9003,9 @@ class _ClientMainPageState extends State<ClientMainPage>
 
 // --- COSTRUTTORE SCHEDA AUTONOMO ---
 class ScheduleBuilderScreen extends StatefulWidget {
-  const ScheduleBuilderScreen({super.key, this.importText, this.modelli = false});
+  const ScheduleBuilderScreen({super.key, this.importText, this.modelli = false, this.guidata = false});
+  /// Parte subito la creazione guidata (scheda vuota: «Crea scheda»).
+  final bool guidata;
   /// Testo di una scheda .workout aperta da fuori (Apri con / condividi): propone subito l'import.
   final String? importText;
   /// Apre subito i modelli pronti (avvio rapido dalla scheda vuota).
@@ -8841,7 +9039,183 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
     if (mounted) setState(() => _loading = false);
     if (mounted && widget.importText != null) _importaScheda(widget.importText!);
     if (mounted && widget.modelli) _mostraTemplateDialog();
+    if (mounted && widget.guidata && _days.isEmpty) _creaSchedaGuidata();
   }
+
+  /// Esercizio dal catalogo con valori di partenza (3x10, 90 s): si cambiano toccandolo.
+  ExerciseConfig _esercizioBase(ExerciseInfo e) => e.category == 'cardio'
+      ? ExerciseConfig(name: e.name, gifFilename: e.gifFilename, targetSets: 1, repsList: [1], recoveryTime: 60, cardioSeconds: 300)
+      : ExerciseConfig(name: e.name, gifFilename: e.gifFilename, targetSets: 3, repsList: [10, 10, 10], recoveryTime: 90);
+
+  /// «Aggiungi esercizi» del giorno: subito il catalogo a selezione multipla (il modulo completo con «Personalizzato»).
+  void _aggiungiDalCatalogo(int dayIdx, {String? title, String? categoria, VoidCallback? poi}) {
+    _apriArchivioEsercizi(
+      context,
+      setState,
+      (_) {},
+      title: title ?? (AppL.lang == 'en' ? 'Choose the exercises' : 'Scegli gli esercizi'),
+      initialCategory: categoria ?? (_days[dayIdx].bodyParts.isNotEmpty ? _days[dayIdx].bodyParts.first : null),
+      onCustom: () => _aggiungiEsercizio(dayIdx),
+      onSelectMany: (list) {
+        setState(() => _days[dayIdx].exercises.addAll(list.map(_esercizioBase)));
+        _save();
+        poi?.call();
+      },
+    );
+  }
+
+  /// Creazione guidata: quanti giorni → giorni con nome pronto → per ogni giorno il catalogo già sul muscolo giusto.
+  Future<void> _creaSchedaGuidata() async {
+    final en = AppL.lang == 'en';
+    final p = bodyPartName;
+    final splits = <int, List<(String, String?)>>{
+      1: [('Full body', null)],
+      2: [(en ? 'Upper body' : 'Parte alta', 'petto'), (p('gambe'), 'gambe')],
+      3: [('Push', 'petto'), ('Pull', 'dorso'), (p('gambe'), 'gambe')],
+      4: [('Push', 'petto'), ('Pull', 'dorso'), (p('gambe'), 'gambe'), (p('spalle'), 'spalle')],
+      5: [(p('petto'), 'petto'), (p('dorso'), 'dorso'), (p('gambe'), 'gambe'), (p('spalle'), 'spalle'), (p('braccia'), 'braccia')],
+      6: [('Push A', 'petto'), ('Pull A', 'dorso'), ('${p('gambe')} A', 'gambe'), ('Push B', 'petto'), ('Pull B', 'dorso'), ('${p('gambe')} B', 'gambe')],
+    };
+    final accent = appAccentNotifier.value;
+    final n = await showDialog<int>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text(en ? 'How many days a week do you train?' : 'Quanti giorni a settimana ti alleni?'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final e in splits.entries)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: CircleAvatar(
+                  backgroundColor: accent,
+                  child: Text('${e.key}', style: const TextStyle(color: Colors.black, fontWeight: FontWeight.w900)),
+                ),
+                title: Text(e.value.map((d) => d.$1).join(' · '), maxLines: 2, overflow: TextOverflow.ellipsis),
+                onTap: () => Navigator.pop(c, e.key),
+              ),
+          ],
+        ),
+        actions: [TextButton(onPressed: () => Navigator.pop(c), child: Text(AppL.cancel))],
+      ),
+    );
+    if (n == null || !mounted) return;
+    final plan = splits[n]!;
+    final first = _days.length;
+    setState(() => _days.addAll([for (final d in plan) WorkoutDay(dayName: d.$1, exercises: [])]));
+    await _save();
+    void passo(int i) {
+      if (!mounted) return;
+      if (i >= plan.length) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          duration: const Duration(seconds: 6),
+          content: Text(en
+              ? 'Schedule ready! Tap an exercise to change sets, reps and rest.'
+              : 'Scheda pronta! Tocca un esercizio per cambiare serie, ripetizioni e recupero.'),
+        ));
+        return;
+      }
+      _aggiungiDalCatalogo(
+        first + i,
+        title: '${AppL.day} ${i + 1}/${plan.length} · ${plan[i].$1}',
+        categoria: plan[i].$2,
+        poi: () => passo(i + 1),
+      );
+    }
+    passo(0);
+  }
+
+  int _nuovoGruppo(List<ExerciseConfig> ex) => ex.fold(0, (m, e) => scala.max(m, e.supersetGroup)) + 1;
+
+  /// Collega l'esercizio i al successivo (stesso gruppo: 2 = superserie, 3+ = circuito) o, se già collegati, li separa.
+  void _collega(int dayIdx, int i) {
+    final ex = _days[dayIdx].exercises;
+    final a = ex[i], b = ex[i + 1];
+    setState(() {
+      if (a.supersetGroup > 0 && a.supersetGroup == b.supersetGroup) {
+        final g = a.supersetGroup, g2 = _nuovoGruppo(ex);
+        for (int k = i + 1; k < ex.length && ex[k].supersetGroup == g; k++) {
+          ex[k].supersetGroup = g2;
+        }
+        for (final x in [g, g2]) {
+          final m = ex.where((e) => e.supersetGroup == x).toList();
+          if (m.length < 2) {
+            for (final e in m) {
+              e.supersetGroup = 0;
+            }
+          }
+        }
+      } else {
+        final g = a.supersetGroup > 0 ? a.supersetGroup : (b.supersetGroup > 0 ? b.supersetGroup : _nuovoGruppo(ex));
+        final old = b.supersetGroup;
+        if (old > 0 && old != g) {
+          for (final e in ex) {
+            if (e.supersetGroup == old) e.supersetGroup = g;
+          }
+        }
+        a.supersetGroup = g;
+        b.supersetGroup = g;
+      }
+    });
+    _save();
+  }
+
+  /// Tra due esercizi del costruttore: «Collega» li mette in superserie; collegati mostra il gruppo e «Scollega».
+  Widget _collegaRow(int dayIdx, int i) {
+    final ex = _days[dayIdx].exercises;
+    final g = ex[i].supersetGroup;
+    final linked = g > 0 && g == ex[i + 1].supersetGroup;
+    final size = linked ? ex.where((e) => e.supersetGroup == g).length : 0;
+    final en = AppL.lang == 'en';
+    final muted = _isDarkCtx(context) ? Colors.white38 : Colors.black38;
+    return Padding(
+      padding: const EdgeInsets.only(left: 16),
+      child: Row(
+        children: [
+          TextButton.icon(
+            onPressed: () => _collega(dayIdx, i),
+            style: TextButton.styleFrom(
+              foregroundColor: linked ? Colors.deepPurpleAccent : muted,
+              visualDensity: VisualDensity.compact,
+            ),
+            icon: Icon(linked ? Icons.link_rounded : Icons.add_link_rounded, size: 18),
+            label: Text(
+              linked
+                  ? '${size > 2 ? (en ? 'CIRCUIT' : 'CIRCUITO') : (en ? 'SUPERSET' : 'SUPERSERIE')} · ${en ? 'unlink' : 'scollega'}'
+                  : (en ? 'Link as superset' : 'Collega in superserie'),
+              style: TextStyle(fontSize: 12, fontWeight: linked ? FontWeight.w800 : FontWeight.w500),
+            ),
+          ),
+          IconButton(
+            visualDensity: VisualDensity.compact,
+            iconSize: 18,
+            color: muted,
+            icon: const Icon(Icons.help_outline_rounded),
+            onPressed: _spiegaSuperserie,
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _spiegaSuperserie() {
+    final en = AppL.lang == 'en';
+    showDialog(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text(en ? 'Supersets and circuits' : 'Superserie e circuiti'),
+        content: Text(en
+            ? 'Linked exercises are done one after the other, without rest in between: you rest only after the last one, then start again from the first.\n\n'
+                '2 linked exercises = superset (e.g. curl + pushdown).\n3 or more = circuit.\n\n'
+                'Tap "Link" between two exercises to join them, tap again to separate them.'
+            : 'Gli esercizi collegati si fanno uno dopo l\'altro, senza recupero in mezzo: recuperi solo dopo l\'ultimo, poi ricominci dal primo.\n\n'
+                '2 esercizi collegati = superserie (es. curl + pushdown).\n3 o più = circuito.\n\n'
+                'Tocca «Collega» tra due esercizi per unirli, toccalo di nuovo per separarli.'),
+        actions: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('OK'))],
+      ),
+    );
+  }
+
 
   Future<void> _save() async {
     final prefs = await SharedPreferences.getInstance();
@@ -10234,54 +10608,19 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
 
                   const SizedBox(height: 16),
 
-                  // — Superserie / Circuito
-                  Text(
-                    AppL.circuit,
-                    style: TextStyle(
-                      color: _isDarkCtx(context) ? Colors.white : Colors.black87,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 14,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    AppL.circuitHint,
-                    style: TextStyle(color: _isDarkCtx(context) ? Colors.white38 : Colors.black38, fontSize: 11),
-                  ),
-                  const SizedBox(height: 8),
-                  Row(
-                    children: List.generate(
-                      6,
-                      (i) => Padding(
-                        padding: const EdgeInsets.only(right: 8),
-                        child: GestureDetector(
-                          onTap: () => setS(() => supersetGroup = i),
-                          child: Container(
-                            width: 40,
-                            height: 40,
-                            decoration: BoxDecoration(
-                              color: supersetGroup == i
-                                  ? accent
-                                  : Colors.white10,
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: Center(
-                              child: Text(
-                                '$i',
-                                style: TextStyle(
-                                  color: supersetGroup == i
-                                      ? Colors.black
-                                      : Colors.white,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
+                  // superserie e circuiti: pulsante «collega» tra un esercizio e l'altro nella scheda
+                  Row(children: [
+                    const Icon(Icons.link_rounded, size: 18, color: Colors.deepPurpleAccent),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        AppL.lang == 'en'
+                            ? 'Superset or circuit: in the schedule tap "Link" between two exercises.'
+                            : 'Superserie o circuito: nella scheda tocca «Collega» tra due esercizi.',
+                        style: TextStyle(color: _isDarkCtx(context) ? Colors.white54 : Colors.black54, fontSize: 12),
                       ),
                     ),
-                  ),
-
+                  ]),
                 ],
               )),
               // Salva fisso in basso, sempre visibile
@@ -10327,9 +10666,12 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
     StateSetter setS,
     Function(ExerciseInfo) onSelect, {
     void Function(List<ExerciseInfo>)? onSelectMany,
+    String? title,
+    String? initialCategory,
+    VoidCallback? onCustom,
   }) {
     final picked = <ExerciseInfo>[];
-    String? selectedCategory;
+    String? selectedCategory = initialCategory;
     String? selectedEquipment;
     String searchQuery = '';
 
@@ -10387,6 +10729,25 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
                     ),
                   ),
                 ),
+                if (title != null || onCustom != null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Row(children: [
+                      Expanded(
+                        child: Text(title ?? '', style: TextStyle(color: appAccentNotifier.value, fontSize: 16, fontWeight: FontWeight.w900)),
+                      ),
+                      // esercizio che non è nel catalogo: il modulo completo
+                      if (onCustom != null)
+                        TextButton.icon(
+                          onPressed: () {
+                            Navigator.pop(c);
+                            onCustom();
+                          },
+                          icon: const Icon(Icons.edit_rounded, size: 16),
+                          label: Text(AppL.lang == 'en' ? 'Custom' : 'Personalizzato'),
+                        ),
+                    ]),
+                  ),
                 TextField(
                   style: TextStyle(color: _isDarkCtx(context) ? Colors.white : Colors.black87),
                   decoration: InputDecoration(
@@ -10800,6 +11161,17 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
                     style: TextStyle(color: _isDarkCtx(context) ? Colors.white38 : Colors.black38, fontSize: 16),
                   ),
                   const SizedBox(height: 24),
+                  ElevatedButton.icon(
+                    onPressed: _creaSchedaGuidata,
+                    icon: const Icon(Icons.auto_fix_high_rounded),
+                    label: Text(AppL.lang == 'en' ? 'GUIDED SETUP' : 'CREAZIONE GUIDATA'),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: accent,
+                      foregroundColor: Colors.black,
+                      padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 14),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
                   // Speech bubble hint
                   GestureDetector(
                     onTap: _mostraTemplateDialog,
@@ -11040,7 +11412,23 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
                           return ReorderableDelayedDragStartListener(
                             key: ObjectKey(ex),
                             index: exIdx,
-                            child: exerciseTile,
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Container(
+                                  decoration: BoxDecoration(
+                                    border: Border(
+                                      left: BorderSide(
+                                        color: ex.supersetGroup > 0 ? Colors.deepPurpleAccent : Colors.transparent,
+                                        width: 4,
+                                      ),
+                                    ),
+                                  ),
+                                  child: exerciseTile,
+                                ),
+                                if (exIdx < day.exercises.length - 1) _collegaRow(dayIdx, exIdx),
+                              ],
+                            ),
                           );
                         },
                       ),
@@ -11049,7 +11437,7 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
                         child: SizedBox(
                           width: double.infinity,
                           child: OutlinedButton.icon(
-                            onPressed: () => _aggiungiEsercizio(dayIdx),
+                            onPressed: () => _aggiungiDalCatalogo(dayIdx),
                             icon: Icon(Icons.add, color: accent, size: 18),
                             label: Text(
                               '${AppL.add} ${AppL.exercises.toLowerCase()}',
