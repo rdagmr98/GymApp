@@ -76,7 +76,8 @@ Widget _app(Widget child, {Brightness b = Brightness.dark}) => RepaintBoundary(
       key: _shotKey,
       child: MaterialApp(
         debugShowCheckedModeBanner: false,
-        theme: ThemeData(brightness: b, colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF00F2FF), brightness: b, primary: const Color(0xFF00F2FF))),
+        // temi veri dell'app: pulsanti e intestazioni come sul telefono
+        theme: b == Brightness.dark ? gymDarkTheme(const Color(0xFF00F2FF)) : gymLightTheme(const Color(0xFF00F2FF)),
         home: child,
       ),
     );
@@ -135,6 +136,37 @@ void main() {
     expect(tester.takeException(), isNull);
     await _shot(tester, 'fold_esterno_fine');
   });
+
+  testWidgets('Dettagli: pagina con card e chip', (tester) async {
+    await pumpAt(tester, const Size(344, 882), _app(_recap()));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text(AppL.workoutSummary));
+    await tester.tap(find.text(AppL.workoutSummary));
+    await tester.pumpAndSettle();
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 400)));
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    await _shot(tester, 'dettagli_fold_esterno');
+  });
+
+  for (final (size, name, b) in [
+    (const Size(344, 882), 'pronto_fold_esterno', Brightness.dark),
+    (const Size(690, 829), 'pronto_fold_interno_chiaro', Brightness.light),
+  ]) {
+    testWidgets('Pronto? primo esercizio: $name', (tester) async {
+      await pumpAt(
+        tester,
+        size,
+        _app(
+          WorkoutEngine(day: _day(), history: _history, onDone: (_) {}, allSessionNames: const ['Push', 'Pull']),
+          b: b,
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(tester.takeException(), isNull);
+      await _shot(tester, name);
+    });
+  }
 
   testWidgets('Fold interno e chiaro', (tester) async {
     await pumpAt(tester, const Size(690, 829), _app(_recap(), b: Brightness.light));

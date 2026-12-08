@@ -385,8 +385,80 @@ class _ClientGymAppState extends State<ClientGymApp> {
     appThemeModeNotifier.value = dark ? ThemeMode.dark : ThemeMode.light;
   }
 
-  ThemeData _buildLightTheme(Color accent) {
-    return ThemeData.light().copyWith(
+  ThemeData _buildLightTheme(Color accent) => gymLightTheme(accent);
+  ThemeData _buildTheme(Color accent) => gymDarkTheme(accent);
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<ThemeMode>(
+      valueListenable: appThemeModeNotifier,
+      builder: (_, themeMode, __) => ValueListenableBuilder<Color>(
+        valueListenable: appAccentNotifier,
+        builder: (_, accent, __) => MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: _buildLightTheme(accent),
+          darkTheme: _buildTheme(accent),
+          themeMode: themeMode,
+          home: const GymAppHome(),
+        ),
+      ),
+    );
+  }
+}
+
+/// Pulsanti uguali in tutta l'app (utente 2026-12-08: «sembrano fatti da persone diverse»):
+/// raggio 14, testo w800, pieno = accento con testo nero (gli accenti sono tutti chiari), contorno = accento.
+/// Negli styleFrom locali solo colori e dimensioni, mai shape o textStyle.
+ThemeData _withGymButtons(ThemeData t, Color accent) {
+  final shape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(14));
+  // dal textTheme: stessa famiglia di font del resto dell'app (uno stile senza famiglia usa quello di sistema)
+  final text = t.textTheme.labelLarge!.merge(const TextStyle(fontWeight: FontWeight.w800, fontSize: 15, letterSpacing: 0.2));
+  const pad = EdgeInsets.symmetric(horizontal: 18, vertical: 12);
+  const minSize = Size(64, 48);
+  return t.copyWith(
+    appBarTheme: t.appBarTheme.copyWith(titleTextStyle: t.textTheme.titleLarge!.merge(t.appBarTheme.titleTextStyle)),
+    elevatedButtonTheme: ElevatedButtonThemeData(
+      style: ElevatedButton.styleFrom(
+        backgroundColor: accent,
+        foregroundColor: Colors.black,
+        elevation: 0,
+        shape: shape,
+        textStyle: text,
+        padding: pad,
+        minimumSize: minSize,
+      ),
+    ),
+    filledButtonTheme: FilledButtonThemeData(
+      style: FilledButton.styleFrom(
+        backgroundColor: accent,
+        foregroundColor: Colors.black,
+        shape: shape,
+        textStyle: text,
+        padding: pad,
+        minimumSize: minSize,
+      ),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(
+        foregroundColor: accent,
+        side: BorderSide(color: accent.withAlpha(150)),
+        shape: shape,
+        textStyle: text,
+        padding: pad,
+        minimumSize: minSize,
+      ),
+    ),
+    textButtonTheme: TextButtonThemeData(
+      style: TextButton.styleFrom(foregroundColor: accent, shape: shape, textStyle: text),
+    ),
+  );
+}
+
+// Titoli delle intestazioni: uno stile solo, nessun override locale.
+const _gymAppBarTitle = TextStyle(fontSize: 18, fontWeight: FontWeight.w800, letterSpacing: -0.2);
+
+ThemeData gymLightTheme(Color accent) => _withGymButtons(
+      ThemeData.light().copyWith(
       scaffoldBackgroundColor: const Color(0xFFF2F2F7),
       primaryColor: accent,
       colorScheme: ColorScheme.light(
@@ -394,26 +466,14 @@ class _ClientGymAppState extends State<ClientGymApp> {
         surface: Colors.white,
         onSurface: Colors.black87,
       ),
-      elevatedButtonTheme: ElevatedButtonThemeData(
-        style: ElevatedButton.styleFrom(
-          backgroundColor: accent,
-          foregroundColor: Colors.white,
-          elevation: 0,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-          textStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16),
-        ),
-      ),
       appBarTheme: AppBarTheme(
-        backgroundColor: Colors.white,
+        backgroundColor: Colors.transparent,
+        surfaceTintColor: Colors.transparent,
+        scrolledUnderElevation: 0,
         elevation: 0,
         centerTitle: true,
         iconTheme: const IconThemeData(color: Colors.black87),
-        titleTextStyle: const TextStyle(
-          color: Colors.black87,
-          fontSize: 17,
-          fontWeight: FontWeight.w600,
-          letterSpacing: -0.5,
-        ),
+        titleTextStyle: _gymAppBarTitle.copyWith(color: Colors.black87),
         systemOverlayStyle: const SystemUiOverlayStyle(
           statusBarIconBrightness: Brightness.dark,
           statusBarBrightness: Brightness.light,
@@ -434,65 +494,36 @@ class _ClientGymAppState extends State<ClientGymApp> {
         textColor: Colors.black87,
         iconColor: Colors.black54,
       ),
-    );
-  }
-
-  ThemeData _buildTheme(Color accent) {
-    return ThemeData.dark().copyWith(
-      scaffoldBackgroundColor: Colors.black,
-      primaryColor: accent,
-      colorScheme: ColorScheme.dark(
-        primary: accent,
-        surface: const Color(0xFF1C1C1E),
       ),
-      elevatedButtonTheme: ElevatedButtonThemeData(
-        style: ElevatedButton.styleFrom(
-          backgroundColor: accent,
-          foregroundColor: Colors.black,
+      accent,
+    );
+
+ThemeData gymDarkTheme(Color accent) => _withGymButtons(
+      ThemeData.dark().copyWith(
+        scaffoldBackgroundColor: Colors.black,
+        primaryColor: accent,
+        colorScheme: ColorScheme.dark(
+          primary: accent,
+          surface: const Color(0xFF1C1C1E),
+        ),
+        appBarTheme: AppBarTheme(
+          // trasparente: l'intestazione prende lo sfondo della pagina, qualunque sia
+          backgroundColor: Colors.transparent,
+          surfaceTintColor: Colors.transparent,
+          scrolledUnderElevation: 0,
           elevation: 0,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
+          centerTitle: true,
+          iconTheme: const IconThemeData(color: Colors.white),
+          titleTextStyle: _gymAppBarTitle.copyWith(color: Colors.white),
+          systemOverlayStyle: const SystemUiOverlayStyle(
+            statusBarIconBrightness: Brightness.light,
+            statusBarBrightness: Brightness.dark,
+            systemNavigationBarIconBrightness: Brightness.light,
           ),
-          textStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16),
         ),
       ),
-      appBarTheme: AppBarTheme(
-        backgroundColor: Colors.black,
-        elevation: 0,
-        centerTitle: true,
-        iconTheme: const IconThemeData(color: Colors.white),
-        titleTextStyle: const TextStyle(
-          color: Colors.white,
-          fontSize: 17,
-          fontWeight: FontWeight.w600,
-          letterSpacing: -0.5,
-        ),
-        systemOverlayStyle: const SystemUiOverlayStyle(
-          statusBarIconBrightness: Brightness.light,
-          statusBarBrightness: Brightness.dark,
-          systemNavigationBarIconBrightness: Brightness.light,
-        ),
-      ),
+      accent,
     );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return ValueListenableBuilder<ThemeMode>(
-      valueListenable: appThemeModeNotifier,
-      builder: (_, themeMode, __) => ValueListenableBuilder<Color>(
-        valueListenable: appAccentNotifier,
-        builder: (_, accent, __) => MaterialApp(
-          debugShowCheckedModeBanner: false,
-          theme: _buildLightTheme(accent),
-          darkTheme: _buildTheme(accent),
-          themeMode: themeMode,
-          home: const GymAppHome(),
-        ),
-      ),
-    );
-  }
-}
 
 
 double kgToLb(double kg) => kg * 2.2046226218;
@@ -981,12 +1012,6 @@ class LanguagePickerScreen extends StatelessWidget {
                           backgroundColor: isPrimary ? const Color(0xFF00F2FF) : Colors.transparent,
                           foregroundColor: isPrimary ? Colors.black : (dark ? Colors.white : Colors.black87),
                           elevation: 0,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14),
-                            side: isPrimary
-                                ? BorderSide.none
-                                : BorderSide(color: dark ? Colors.white24 : Colors.black26),
-                          ),
                         ),
                         child: Text(
                           '$flag  $name',
@@ -1119,9 +1144,6 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                         style: ElevatedButton.styleFrom(
                           backgroundColor: accent,
                           foregroundColor: Colors.black,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(16),
-                          ),
                         ),
                         child: Text(
                           AppL.startBtn,
@@ -1144,9 +1166,6 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                         style: ElevatedButton.styleFrom(
                           backgroundColor: accent,
                           foregroundColor: Colors.black,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(16),
-                          ),
                         ),
                         child: Text(
                           AppL.nextBtn,
@@ -4665,7 +4684,6 @@ void showExerciseDetail(BuildContext context, {required String name, String? gif
             style: OutlinedButton.styleFrom(
               side: BorderSide(color: Colors.red.withAlpha(80)),
               padding: const EdgeInsets.symmetric(vertical: 14),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
             ),
           ),
             ])),
@@ -5506,9 +5524,6 @@ class _ClientMainPageState extends State<ClientMainPage>
                   backgroundColor: accent,
                   foregroundColor: Colors.black,
                   padding: const EdgeInsets.symmetric(vertical: 14),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
                 ),
               ),
             ),
@@ -5834,12 +5849,6 @@ class _ClientMainPageState extends State<ClientMainPage>
                 sub: AppL.importProgressGymlogSub,
               ),
               _navSettingRow(
-                Icons.content_paste_rounded,
-                AppL.pasteCopiedProgress,
-                _importaProgressiDaAppunti,
-                sub: AppL.importFromClipboard,
-              ),
-              _navSettingRow(
                 Icons.storage_rounded,
                 AppL.dataManagement,
                 _openDataManagement,
@@ -5989,13 +5998,6 @@ class _ClientMainPageState extends State<ClientMainPage>
     } catch (_) {
       if (mounted) _importaProgressi('');
     }
-  }
-
-  Future<void> _importaProgressiDaAppunti() async {
-    Navigator.pop(context);
-    final data = await Clipboard.getData(Clipboard.kTextPlain);
-    if (!mounted) return;
-    _importaProgressi(data?.text ?? '');
   }
 
   void _importaProgressi(String text) {
@@ -6614,13 +6616,7 @@ class _ClientMainPageState extends State<ClientMainPage>
           _currentIndex == 0
               ? "GymApp"
               : [AppL.train, AppL.mySchedule, AppL.progress, AppL.exercises][_currentIndex - 1],
-          style: TextStyle(
-            color: _isDarkCtx(context) ? Colors.white : Colors.black87,
-            fontWeight: FontWeight.bold,
-            fontSize: 18,
-          ),
         ),
-        iconTheme: IconThemeData(color: _isDarkCtx(context) ? Colors.white : Colors.black87),
         automaticallyImplyLeading: false,
         actions: [
           Builder(
@@ -7021,7 +7017,6 @@ class _ClientMainPageState extends State<ClientMainPage>
                             style: OutlinedButton.styleFrom(
                               foregroundColor: accent,
                               side: BorderSide(color: accent.withAlpha(80)),
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                               padding: const EdgeInsets.symmetric(vertical: 10),
                             ),
                           ),
@@ -7038,7 +7033,6 @@ class _ClientMainPageState extends State<ClientMainPage>
                             style: OutlinedButton.styleFrom(
                               foregroundColor: accent,
                               side: BorderSide(color: accent.withAlpha(80)),
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                               padding: const EdgeInsets.symmetric(vertical: 10),
                             ),
                           ),
@@ -8063,7 +8057,6 @@ class _ClientMainPageState extends State<ClientMainPage>
             foregroundColor: accent,
             side: BorderSide(color: accent.withAlpha(100)),
             padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 10),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
           ),
         ),
       );
@@ -9287,9 +9280,6 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
             style: ElevatedButton.styleFrom(
               backgroundColor: accent,
               foregroundColor: Colors.black,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(10),
-              ),
             ),
             child: Text(AppL.load),
           ),
@@ -9552,9 +9542,6 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
                           style: OutlinedButton.styleFrom(
                             foregroundColor: accent,
                             side: BorderSide(color: accent.withAlpha(80)),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
                           ),
                         ),
                       ),
@@ -9580,9 +9567,6 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
                           style: OutlinedButton.styleFrom(
                             foregroundColor: accent,
                             side: BorderSide(color: accent.withAlpha(80)),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
                           ),
                         ),
                       ),
@@ -10343,7 +10327,7 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
       appBar: AppBar(
         title: Text(AppL.mySchedule),
         leading: IconButton(
-          icon: Icon(Icons.arrow_back_ios_new, color: _isDarkCtx(context) ? Colors.white : Colors.black87),
+          icon: const Icon(Icons.arrow_back_rounded),
           // ogni modifica si salva da sola: niente pulsante Salva, l'indietro salva per sicurezza
           onPressed: () async {
             await _save();
@@ -10682,9 +10666,6 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
                             ),
                             style: OutlinedButton.styleFrom(
                               side: BorderSide(color: accent.withAlpha(80)),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(10),
-                              ),
                             ),
                           ),
                         ),
@@ -11215,7 +11196,7 @@ class _WorkoutEngineState extends State<WorkoutEngine>
       await flutterLocalNotificationsPlugin.show(
         0,
         AppL.getBackToWorkout,
-        AppL.restTimerCompleted,
+        null, // solo il titolo (utente 2026-12-08)
         NotificationDetails(
           android: AndroidNotificationDetails(
             'timer_gym_alert',
@@ -11349,12 +11330,8 @@ class _WorkoutEngineState extends State<WorkoutEngine>
 
   void _showWebTimerNotification() {
     if (!kIsWeb) return;
-    final title = jsonEncode(
-      AppL.timerFinished,
-    );
-    final body = jsonEncode(
-      AppL.getBackToTraining,
-    );
+    final title = jsonEncode(AppL.getBackToWorkout);
+    final body = jsonEncode('');
     try {
       js.context.callMethod('eval', [
         """
@@ -11440,121 +11417,124 @@ class _WorkoutEngineState extends State<WorkoutEngine>
   }
 
   // Ritorna lista dettagli miglioramenti per esercizio
+  /// Dettaglio serie per serie: pagina vera (era un dialog di sole righe di testo), una card per esercizio
+  /// con foto, kg e reps in _pill e la differenza con la stessa serie della volta scorsa.
   void _showDettagliMiglioramenti(BuildContext ctx) {
-    showDialog(
-      context: ctx,
-      builder: (c) => AlertDialog(
-        backgroundColor: _isDarkCtx(context) ? const Color(0xFF1C1C1E) : Colors.white,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: Text(
-          AppL.workoutSummary,
-          style: TextStyle(
-            color: Theme.of(c).colorScheme.primary,
-            fontSize: 16,
-            fontWeight: FontWeight.bold,
+    final byName = {for (final e in widget.day.exercises) e.name: e};
+    Navigator.of(ctx).push(MaterialPageRoute(builder: (c) {
+      final dark = _isDarkCtx(c);
+      final fg = dark ? Colors.white : Colors.black87;
+      final muted = dark ? Colors.white54 : Colors.black54;
+      final up = dark ? const Color(0xFF4CD97B) : const Color(0xFF1E8E4E);
+      final down = dark ? const Color(0xFFFF6B6B) : const Color(0xFFC62828);
+
+      Widget card(Map ex) {
+        final name = ex['exercise'] as String;
+        final cfg = byName[name];
+        final gif = exerciseGifPath(name, cfg?.gifFilename);
+        final series = ex['series'] as List;
+        final prev = _previousResults[name];
+        final ph = Icon(Icons.fitness_center, color: Colors.black26, size: 24);
+        return Container(
+          margin: const EdgeInsets.only(bottom: 10),
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: dark ? const Color(0xFF111113) : Colors.white,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: dark ? Colors.white12 : Colors.black12),
           ),
-        ),
-        content: SizedBox(
-          width: double.maxFinite,
-          child: ListView.builder(
-            shrinkWrap: true,
-            itemCount: _allCompletedExercises.length,
-            itemBuilder: (_, i) {
-              final ex = _allCompletedExercises[i];
-              final name = ex['exercise'] as String;
-              final currSeries = (ex['series'] as List)
-                  .map((s) => Map<String, dynamic>.from(s as Map))
-                  .toList();
-              final prevSeries = _previousResults[name];
-              return Padding(
-                padding: const EdgeInsets.only(bottom: 16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      localizedExerciseName(name).toUpperCase(),
-                      style: TextStyle(
-                        color: _isDarkCtx(context) ? Colors.white54 : Colors.black54,
-                        fontSize: 11,
-                        fontWeight: FontWeight.bold,
-                        letterSpacing: 1.2,
-                      ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 56,
+                    height: 56,
+                    decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12)),
+                    clipBehavior: Clip.antiAlias,
+                    child: gif == null
+                        ? ph
+                        : Image.asset(gif, fit: BoxFit.contain, errorBuilder: (_, __, ___) => ph),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      localizedExerciseName(name),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: fg, height: 1.15),
                     ),
-                    const SizedBox(height: 6),
-                    ...List.generate(currSeries.length, (si) {
-                      final s = currSeries[si];
-                      final double w = (s['w'] as num).toDouble();
-                      final int r = (s['r'] as num).toInt();
-                      final dark = _isDarkCtx(context);
-                      // Confronto con la stessa serie del giro precedente (colori leggibili anche col tema chiaro)
-                      Color serieColor = dark ? Colors.white70 : Colors.black87;
-                      String compareStr = '';
-                      if (prevSeries != null && si < prevSeries.length) {
-                        final ps = prevSeries[si];
-                        final double pw = (ps['w'] as num).toDouble();
-                        final int pr = (ps['r'] as num).toInt();
-                        final dW = w - pw;
-                        final dR = r - pr;
-                        final dS = setScore(w, r) - setScore(pw, pr); // il peso conta più delle reps
-                        final parts = [
-                          if (dW.abs() > 0.05) '${dW > 0 ? '+' : '-'}${_formatWeightLabel(dW.abs())}',
-                          if (dR != 0) '${dR > 0 ? '+' : ''}$dR reps',
-                        ];
-                        serieColor = dS > 0.01
-                            ? (dark ? Colors.greenAccent : const Color(0xFF1E8E4E))
-                            : (dS < -0.01
-                                ? (dark ? Colors.redAccent : const Color(0xFFC62828))
-                                : (dark ? Colors.white60 : Colors.black54));
-                        compareStr = parts.isEmpty ? ' (=)' : ' (${parts.join(', ')})';
-                      } else if (prevSeries == null) {
-                        serieColor = dark ? Colors.white54 : Colors.black54;
-                      }
-                      return Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 2),
-                        child: Row(
-                          children: [
-                            SizedBox(
-                              width: 28,
-                              child: Text(
-                                'S${si + 1}',
-                                style: TextStyle(
-                                  color: _isDarkCtx(context) ? Colors.white38 : Colors.black38,
-                                  fontSize: 12,
-                                ),
-                              ),
-                            ),
-                            Expanded(
-                              child: Text(
-                                '${_formatWeightLabel(w)} × $r reps$compareStr',
-                                style: TextStyle(
-                                  color: serieColor,
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w500,
-                                ),
-                              ),
-                            ),
-                          ],
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              for (int si = 0; si < series.length; si++)
+                Builder(builder: (_) {
+                  final w = ((series[si] as Map)['w'] as num).toDouble();
+                  final r = ((series[si] as Map)['r'] as num).toInt();
+                  String? delta;
+                  Color deltaColor = muted;
+                  if (prev != null && si < prev.length) {
+                    final pw = (prev[si]['w'] as num).toDouble();
+                    final pr = (prev[si]['r'] as num).toInt();
+                    final dW = w - pw, dR = r - pr;
+                    final dS = setScore(w, r) - setScore(pw, pr); // il peso conta più delle reps
+                    delta = [
+                      if (dW.abs() > 0.05) '${dW > 0 ? '+' : '-'}${_formatWeightLabel(dW.abs())}',
+                      if (dR != 0) '${dR > 0 ? '+' : ''}$dR reps',
+                    ].join('  ');
+                    if (delta.isEmpty) delta = '=';
+                    deltaColor = dS > 0.01 ? up : (dS < -0.01 ? down : muted);
+                  }
+                  return Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Row(
+                      children: [
+                        SizedBox(
+                          width: 34,
+                          child: Text('S${si + 1}',
+                              style: TextStyle(color: muted, fontSize: 13, fontWeight: FontWeight.w800)),
                         ),
-                      );
-                    }),
-                    Divider(color: _isDarkCtx(context) ? Colors.white12 : Colors.black12, height: 20),
-                  ],
-                ),
-              );
-            },
+                        Expanded(
+                          child: Wrap(
+                            spacing: 6,
+                            runSpacing: 6,
+                            children: [
+                              if (w > 0) _pill(c, _formatWeightLabel(w), fontSize: 14),
+                              _pill(c, '$r reps', fontSize: 14),
+                            ],
+                          ),
+                        ),
+                        if (delta != null)
+                          Text(delta, style: TextStyle(color: deltaColor, fontSize: 14, fontWeight: FontWeight.w800)),
+                      ],
+                    ),
+                  );
+                }),
+            ],
+          ),
+        );
+      }
+
+      return Scaffold(
+        appBar: AppBar(
+          leading: IconButton(
+            icon: const Icon(Icons.arrow_back_rounded),
+            onPressed: () => Navigator.pop(c),
+          ),
+          title: Text(AppL.workoutSummary),
+        ),
+        body: SafeArea(
+          top: false,
+          child: _belowFold(
+            ad: const _SelfNativeAd(kWorkoutRecapNativeAdUnitId),
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+            children: [for (final ex in _allCompletedExercises) card(ex)],
           ),
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(c),
-            child: Text(
-              AppL.close,
-              style: TextStyle(color: Theme.of(c).colorScheme.primary),
-            ),
-          ),
-        ],
-      ),
-    );
+      );
+    }));
   }
 
   void _showDemoRecapDialog() {
@@ -11590,9 +11570,6 @@ class _WorkoutEngineState extends State<WorkoutEngine>
             style: ElevatedButton.styleFrom(
               backgroundColor: Colors.amber,
               foregroundColor: Colors.black,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
             ),
             onPressed: () {
               Navigator.pop(c);
@@ -11828,9 +11805,10 @@ class _WorkoutEngineState extends State<WorkoutEngine>
               child: LayoutBuilder(
                 builder: (_, box) {
                   final isWide = box.maxWidth >= 540;
+                  // la foto è la parte più grande; badge e testi alla loro misura naturale (utente 2026-12-08)
                   final heroH = isWide
-                      ? (box.maxHeight * 0.28).clamp(165.0, 210.0)
-                      : (box.maxHeight * 0.25).clamp(150.0, 220.0);
+                      ? (box.maxHeight * 0.33).clamp(190.0, 320.0)
+                      : (box.maxHeight * 0.34).clamp(170.0, 310.0);
                   final minPageH = scala.max(0.0, box.maxHeight - 24.0);
                   final badgeAreaW = scala.max(120.0, box.maxWidth - 66.0);
                   final pillsMaxW = scala.max(180.0, (box.maxWidth - 60.0) * 0.52);
@@ -11842,10 +11820,9 @@ class _WorkoutEngineState extends State<WorkoutEngine>
                       children: [
                         ConstrainedBox(
                           constraints: BoxConstraints(minHeight: minPageH),
-                          // IntrinsicHeight: il riquadro microciclo (Expanded) prende lo spazio che resta,
-                          // dando respiro ai badge senza vuoti. Niente LayoutBuilder qui dentro.
-                          child: IntrinsicHeight(
-                            child: Column(
+                          // tutto alla misura naturale, lo spazio che resta va in fondo (prima lo prendeva il
+                          // riquadro microciclo e i badge diventavano enormi)
+                          child: Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
                                 if (isWide)
@@ -11894,9 +11871,8 @@ class _WorkoutEngineState extends State<WorkoutEngine>
                                   ),
                                 ],
                                 const SizedBox(height: 10),
-                                // microciclo: streak in stile home e badge grandi; prende lo spazio residuo dello schermo
-                                Expanded(
-                                  child: Container(
+                                // microciclo: streak in stile home e badge, alla sua altezza naturale
+                                Container(
                                     width: double.infinity,
                                     padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
                                     decoration: BoxDecoration(
@@ -11956,41 +11932,29 @@ class _WorkoutEngineState extends State<WorkoutEngine>
                                             ),
                                           ],
                                         ),
-                                        Expanded(
-                                          child: Center(
-                                            child: Padding(
-                                              padding: const EdgeInsets.symmetric(vertical: 14),
-                                              child: Column(
-                                                mainAxisSize: MainAxisSize.min,
-                                                children: [
-                                                  if (widget.allSessionNames.isNotEmpty) ...[
-                                                    _recapBadges(badgeAreaW),
-                                                    const SizedBox(height: 14),
-                                                  ],
-                                                  Text(
-                                                    cycleComplete
-                                                        ? AppL.microcycleCompleteStreak
-                                                        : AppL.completeMoreSessions
-                                                            .replaceAll('{n}', '${_streakTotalCount - _streakDoneCount}'),
-                                                    textAlign: TextAlign.center,
-                                                    style: TextStyle(
-                                                      color: cycleComplete
-                                                          ? (dark ? Colors.orange : const Color(0xFFD95B00))
-                                                          : (dark ? Colors.white70 : Colors.black54),
-                                                      fontSize: 14,
-                                                      fontWeight: FontWeight.w600,
-                                                      height: 1.3,
-                                                    ),
-                                                  ),
-                                                ],
-                                              ),
-                                            ),
+                                        if (widget.allSessionNames.isNotEmpty) ...[
+                                          const SizedBox(height: 12),
+                                          Center(child: _recapBadges(badgeAreaW)),
+                                        ],
+                                        const SizedBox(height: 10),
+                                        Text(
+                                          cycleComplete
+                                              ? AppL.microcycleCompleteStreak
+                                              : AppL.completeMoreSessions
+                                                  .replaceAll('{n}', '${_streakTotalCount - _streakDoneCount}'),
+                                          textAlign: TextAlign.center,
+                                          style: TextStyle(
+                                            color: cycleComplete
+                                                ? (dark ? Colors.orange : const Color(0xFFD95B00))
+                                                : (dark ? Colors.white70 : Colors.black54),
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.w600,
+                                            height: 1.3,
                                           ),
                                         ),
                                       ],
                                     ),
                                   ),
-                                ),
                                 // migliorati e record in un solo riquadro: una riga per esercizio, coppa sui record,
                                 // pesi e reps sempre in due _pill separati; il dettaglio serie per serie è in «Dettagli»
                                 if (improvedNames.isNotEmpty) ...[
@@ -12114,30 +12078,38 @@ class _WorkoutEngineState extends State<WorkoutEngine>
                                     ),
                                   ),
                                 ],
-                                if (_previousResults.isNotEmpty)
-                                  Padding(
-                                    padding: const EdgeInsets.only(top: 4),
-                                    child: Center(
-                                      child: TextButton(
-                                        style: TextButton.styleFrom(
-                                          foregroundColor: primary,
-                                          minimumSize: const Size(0, 40),
-                                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                                        ),
-                                        onPressed: () => _showDettagliMiglioramenti(c),
-                                        child: Text(
-                                          AppL.details,
-                                          style: TextStyle(
-                                            color: primary,
-                                            fontSize: 13,
-                                            fontWeight: FontWeight.w800,
-                                            letterSpacing: 1.0,
-                                          ),
+                                if (_allCompletedExercises.isNotEmpty) ...[
+                                  const SizedBox(height: 10),
+                                  Material(
+                                    color: cardBg,
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(18),
+                                      side: BorderSide(color: cardBorder),
+                                    ),
+                                    clipBehavior: Clip.antiAlias,
+                                    child: InkWell(
+                                      onTap: () => _showDettagliMiglioramenti(c),
+                                      child: Padding(
+                                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                                        child: Row(
+                                          children: [
+                                            Icon(Icons.format_list_bulleted_rounded, color: primary, size: 22),
+                                            const SizedBox(width: 12),
+                                            Expanded(
+                                              child: Text(
+                                                AppL.workoutSummary,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: fg),
+                                              ),
+                                            ),
+                                            Icon(Icons.chevron_right_rounded, color: muted),
+                                          ],
                                         ),
                                       ),
                                     ),
                                   ),
+                                ],
                                 if (kIsWeb && kWebDonationLockEnabled) ...[
                                   const SizedBox(height: 10),
                                   Container(
@@ -12211,7 +12183,6 @@ class _WorkoutEngineState extends State<WorkoutEngine>
                                 ],
                               ],
                             ),
-                          ),
                         ),
                         _workoutAd('recap', const EdgeInsets.only(top: 10)),
                       ],
@@ -12232,7 +12203,6 @@ class _WorkoutEngineState extends State<WorkoutEngine>
                           side: BorderSide(color: primary),
                           minimumSize: const Size(0, 52),
                           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                         ),
                         icon: const Icon(Icons.share_rounded, size: 20),
                         onPressed: () => _shareWorkoutResult(c),
@@ -12252,7 +12222,6 @@ class _WorkoutEngineState extends State<WorkoutEngine>
                         foregroundColor: Colors.black,
                         minimumSize: const Size(0, 52),
                         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                       ),
                       onPressed: () => Navigator.pop(context),
                       child: Text(
@@ -12312,85 +12281,101 @@ class _WorkoutEngineState extends State<WorkoutEngine>
     final blocks = _blocks;
     Widget thumb(ExerciseConfig e) {
       final g = exerciseGifPath(e.name, e.gifFilename);
-      final icon = Icon(Icons.fitness_center, size: 20, color: muted);
-      return g == null ? icon : Image.asset(g, fit: BoxFit.cover, errorBuilder: (_, __, ___) => icon);
+      const icon = Icon(Icons.fitness_center, size: 22, color: Colors.black26);
+      return g == null ? icon : Image.asset(g, fit: BoxFit.contain, errorBuilder: (_, __, ___) => icon);
     }
+
+    final rows = <Widget>[
+      for (var bi = 0; bi < blocks.length; bi++)
+        for (final e in blocks[bi])
+          if (!identical(e, widget.day.exercises.first))
+            InkWell(
+              onTap: bi == 0 ? null : () => _moveBlock(bi, 0),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 56,
+                      height: 56,
+                      clipBehavior: Clip.antiAlias,
+                      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12)),
+                      child: thumb(e),
+                    ),
+                    const SizedBox(width: 12),
+                    if (blocks[bi].length > 1)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 6),
+                        child: Icon(Icons.link_rounded, size: 16, color: accent),
+                      ),
+                    Expanded(
+                      child: Text(
+                        localizedExerciseName(e.name),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: dark ? Colors.white : Colors.black87,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                          height: 1.15,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      e.cardioSeconds > 0
+                          ? '${(e.cardioSeconds / 60).round()} min'
+                          : '${e.targetSets}×${e.repsList.toSet().join('-')}',
+                      style: TextStyle(color: muted, fontSize: 13, fontWeight: FontWeight.w700),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+    ];
 
     return [
       if (blocks.length > 1) ...[
-        const SizedBox(height: 8),
-        SizedBox(
-          width: double.infinity,
-          height: 46,
-          child: OutlinedButton.icon(
-            onPressed: () => _moveBlock(0, 1),
-            icon: const Icon(Icons.schedule_rounded),
-            label: Text(AppL.busyDoSecond),
-          ),
+        const SizedBox(height: 10),
+        OutlinedButton.icon(
+          onPressed: () => _moveBlock(0, 1),
+          icon: const Icon(Icons.schedule_rounded),
+          label: Text(AppL.busyDoSecond),
         ),
       ],
-      if (widget.day.exercises.length > 1) ...[
-        const SizedBox(height: 18),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: Text(
-            AppL.thenInOrder,
-            style: TextStyle(color: muted, fontSize: 12, fontWeight: FontWeight.w700),
+      if (rows.isNotEmpty) ...[
+        const SizedBox(height: 22),
+        Text(
+          AppL.thenInOrder.toUpperCase(),
+          style: TextStyle(color: muted, fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 1.2),
+        ),
+        const SizedBox(height: 8),
+        // stile delle card home: un riquadro, righe separate da un filo
+        Container(
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+            color: dark ? const Color(0xFF111113) : Colors.white,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: dark ? Colors.white12 : Colors.black12),
+          ),
+          child: Material(
+            type: MaterialType.transparency,
+            child: Column(
+              children: [
+                for (var i = 0; i < rows.length; i++) ...[
+                  if (i > 0) Divider(height: 1, indent: 80, color: dark ? Colors.white10 : Colors.black12),
+                  rows[i],
+                ],
+              ],
+            ),
           ),
         ),
-        const SizedBox(height: 6),
-        for (var bi = 0; bi < blocks.length; bi++)
-          for (final e in blocks[bi])
-            if (!identical(e, widget.day.exercises.first))
-              InkWell(
-                borderRadius: BorderRadius.circular(12),
-                onTap: bi == 0 ? null : () => _moveBlock(bi, 0),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 4),
-                  child: Row(
-                    children: [
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(10),
-                        child: Container(
-                          width: 48,
-                          height: 48,
-                          color: dark ? Colors.white10 : const Color(0xFFF0F0F2),
-                          child: thumb(e),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      if (blocks[bi].length > 1)
-                        Padding(
-                          padding: const EdgeInsets.only(right: 6),
-                          child: Icon(Icons.link_rounded, size: 16, color: accent),
-                        ),
-                      Expanded(
-                        child: Text(
-                          localizedExerciseName(e.name),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: dark ? Colors.white : Colors.black87,
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Text(
-                        e.cardioSeconds > 0
-                            ? '${(e.cardioSeconds / 60).round()} min'
-                            : '${e.targetSets}×${e.repsList.toSet().join('-')}',
-                        style: TextStyle(color: muted, fontSize: 12),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
       ],
     ];
   }
 
+  /// Schermata «Pronto?» prima del primo esercizio: GIF grande in stile home, poi la volta scorsa,
+  /// la nota del coach, il via e gli altri esercizi in ordine. Il nativo sta sotto, si vede scorrendo.
   Widget _buildWorkoutReadyScreen(
     ExerciseConfig ex,
     double lastW,
@@ -12400,135 +12385,123 @@ class _WorkoutEngineState extends State<WorkoutEngine>
     int targetR,
     Color accent,
   ) {
-    final info =
-        (ex.gifFilename != null ? findByGifSlug(ex.gifFilename!) : null) ??
-        findAnyExercise(ex.name);
-    final gifPath = ex.gifFilename != null
-        ? exerciseAnimationAssetPath(ex.gifFilename!)
-        : info != null
-        ? exerciseAnimationAssetPath(info.gifSlug)
-        : null;
-    return Column(
-      children: [
-        Expanded(
-          child: LayoutBuilder(
-            builder: (ctx, constraints) {
-              return SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-                child: Column(children: [
-                  ConstrainedBox(
-                    constraints: BoxConstraints(minHeight: scala.max(0.0, constraints.maxHeight - 16)),
-                    child: Center(
-                    child: Container(
-            padding: const EdgeInsets.all(18),
-            decoration: BoxDecoration(
-              color: _isDarkCtx(context) ? const Color(0xFF1C1C1E) : Colors.white,
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: _isDarkCtx(context) ? Colors.white10 : Colors.black12),
-            ),
-            child: Column(
-              children: [
-                Text(
-                  exI == 0
-                      ? AppL.getReadyFirstEx
-                      : AppL.getReadyThisEx,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: accent,
-                    fontSize: 18,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  localizedExerciseName(ex.name),
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: _isDarkCtx(context) ? Colors.white : Colors.black87,
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const SizedBox(height: 14),
-                gifPath != null
-                    ? ClipRRect(
-                        borderRadius: BorderRadius.circular(18),
-                        child: Image.asset(
-                          gifPath,
-                          height: 160,
-                          fit: BoxFit.contain,
-                          errorBuilder: (_, __, ___) => Icon(
-                            Icons.fitness_center,
-                            size: 72,
-                            color: _isDarkCtx(context) ? Colors.white24 : Colors.black26,
-                          ),
-                        ),
-                      )
-                    : SizedBox(
-                        height: 160,
-                        child: Center(
-                          child: Icon(
-                            Icons.fitness_center,
-                            size: 72,
-                            color: _isDarkCtx(context) ? Colors.white24 : Colors.black26,
-                          ),
-                        ),
-                      ),
-                if (lastR > 0) ...[
-                  const SizedBox(height: 14),
-                  _lastVsGoal(ex),
-                ],
-                if (ex.notePT.isNotEmpty) ...[
-                  const SizedBox(height: 14),
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: Colors.amber.withAlpha(12),
-                      borderRadius: BorderRadius.circular(14),
+    final dark = _isDarkCtx(context);
+    final gifPath = exerciseGifPath(ex.name, ex.gifFilename);
+    const placeholder = Icon(Icons.fitness_center, size: 72, color: Colors.black26);
+    return LayoutBuilder(
+      builder: (ctx, box) {
+        // la GIF prende lo spazio: sul Fold esterno quasi metà schermo, sul tablet non oltre 460
+        final gifH = (box.maxHeight * 0.42).clamp(200.0, 460.0);
+        return SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              ConstrainedBox(
+                constraints: BoxConstraints(minHeight: scala.max(0.0, box.maxHeight - 20)),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      (exI == 0 ? AppL.getReadyFirstEx : AppL.getReadyThisEx).toUpperCase(),
+                      style: TextStyle(color: accent, fontSize: 12, fontWeight: FontWeight.w800, letterSpacing: 1.2),
                     ),
-                    child: Text(
-                      'COACH: ${ex.notePT}',
-                      style: const TextStyle(
-                        color: Colors.amber,
-                        fontSize: 13,
-                        height: 1.35,
+                    const SizedBox(height: 4),
+                    Text(
+                      localizedExerciseName(ex.name),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: dark ? Colors.white : Colors.black87,
+                        fontSize: 24,
+                        fontWeight: FontWeight.w900,
+                        height: 1.1,
                       ),
                     ),
-                  ),
-                ],
-                const SizedBox(height: 18),
-                _TapHere(
-                  on: widget.demoMode,
-                  hint: AppL.demoGuideReady,
-                  child: SizedBox(
-                    width: double.infinity,
-                    height: 54,
-                    child: ElevatedButton.icon(
-                      onPressed: () {
-                        if (suggerisciAumento && _showWeightSuggestion) _showSuggestionOverlay(isWeight: true, targetReps: targetR);
-                        setState(() {
-                          _awaitingFirstExerciseStart = false;
-                        });
-                      },
-                      icon: const Icon(Icons.play_arrow_rounded),
-                      label: Text(AppL.startFirstEx),
+                    const SizedBox(height: 12),
+                    // le animazioni hanno il fondo bianco: riquadro bianco anche col tema scuro
+                    GestureDetector(
+                      onTap: () => showExerciseDetail(context, name: ex.name, gifFilename: ex.gifFilename, ex: ex),
+                      child: Container(
+                        height: gifH,
+                        clipBehavior: Clip.antiAlias,
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(18),
+                          border: Border.all(color: dark ? Colors.white12 : Colors.black12),
+                        ),
+                        child: Stack(
+                          children: [
+                            Positioned.fill(
+                              child: gifPath == null
+                                  ? placeholder
+                                  : Image.asset(gifPath, fit: BoxFit.contain, errorBuilder: (_, __, ___) => placeholder),
+                            ),
+                            const Positioned(
+                              top: 10,
+                              right: 10,
+                              child: Icon(Icons.open_in_full_rounded, size: 18, color: Colors.black38),
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
-                  ),
+                    if (lastR > 0) ...[
+                      const SizedBox(height: 12),
+                      _lastVsGoal(ex),
+                    ],
+                    if (ex.notePT.isNotEmpty) ...[
+                      const SizedBox(height: 12),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Container(
+                            width: 3,
+                            height: 16,
+                            margin: const EdgeInsets.only(top: 1, right: 8),
+                            decoration: BoxDecoration(color: Colors.amber, borderRadius: BorderRadius.circular(2)),
+                          ),
+                          Expanded(
+                            child: Text(
+                              'COACH: ${ex.notePT}',
+                              style: TextStyle(
+                                color: dark ? Colors.amber : const Color(0xFF9A6700),
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600,
+                                height: 1.35,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                    const SizedBox(height: 16),
+                    _TapHere(
+                      on: widget.demoMode,
+                      hint: AppL.demoGuideReady,
+                      child: SizedBox(
+                        height: 56,
+                        child: ElevatedButton.icon(
+                          onPressed: () {
+                            if (suggerisciAumento && _showWeightSuggestion) _showSuggestionOverlay(isWeight: true, targetReps: targetR);
+                            setState(() {
+                              _awaitingFirstExerciseStart = false;
+                            });
+                          },
+                          icon: const Icon(Icons.play_arrow_rounded, size: 26),
+                          label: Text(AppL.startFirstEx),
+                        ),
+                      ),
+                    ),
+                    ..._upNext(accent),
+                  ],
                 ),
-                ..._upNext(accent),
-              ],
-            ),
+              ),
+              _workoutAd('choose', const EdgeInsets.only(top: 12)),
+            ],
           ),
-                  ),
-                  ),
-                  _workoutAd('choose', const EdgeInsets.fromLTRB(16, 4, 16, 12)),
-                ]),
-              );
-            },
-          ),
-        ),
-      ],
+        );
+      },
     );
   }
 
@@ -12641,8 +12614,8 @@ class _WorkoutEngineState extends State<WorkoutEngine>
     final lines = (n > 4 && singleSize < 46.0) ? 2 : 1;
     final perRow = (n / lines).ceil();
     final gap = lines == 1 ? 10.0 : 8.0;
-    // Fold interno: il riquadro è largo e alto, badge più grandi invece di spazio vuoto
-    final maxSize = lines == 1 ? (areaW >= 480 ? 96.0 : 72.0) : 56.0;
+    // badge misurati: prima dominavano lo schermo (utente 2026-12-08)
+    final maxSize = lines == 1 ? (areaW >= 480 ? 72.0 : 56.0) : 48.0;
     final size = scala.min(maxSize, scala.max(16.0, (areaW - gap * (perRow - 1)) / perRow));
     final today = widget.day.dayName;
 
@@ -13078,9 +13051,6 @@ class _WorkoutEngineState extends State<WorkoutEngine>
                       foregroundColor: _isDarkCtx(context) ? Colors.white54 : Colors.black54,
                       side: BorderSide(color: _isDarkCtx(context) ? Colors.white24 : Colors.black26),
                       padding: const EdgeInsets.symmetric(vertical: 16),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
                     ),
                     child: Text(AppL.cancel.toUpperCase()),
                   ),
@@ -13101,9 +13071,6 @@ class _WorkoutEngineState extends State<WorkoutEngine>
                       backgroundColor: const Color(0xFF00C853),
                       foregroundColor: Colors.black,
                       padding: const EdgeInsets.symmetric(vertical: 16),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
                     ),
                     child: Text(
                       AppL.saveSeries,
@@ -13622,7 +13589,7 @@ class _WorkoutEngineState extends State<WorkoutEngine>
             children: [
               // FRECCIA SINISTRA
               IconButton(
-                icon: Icon(Icons.chevron_left, color: _isDarkCtx(context) ? Colors.white : Colors.black87),
+                icon: const Icon(Icons.chevron_left_rounded, size: 28),
                 onPressed: exI <= 0 ? null : () => _cambiaEsercizio(exI - 1),
               ),
 
@@ -13631,39 +13598,28 @@ class _WorkoutEngineState extends State<WorkoutEngine>
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
-                      localizedExerciseName(ex.name).toUpperCase(),
+                      localizedExerciseName(ex.name),
                       textAlign: TextAlign.center,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: _isDarkCtx(context) ? Colors.white : Colors.black87,
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                        height: 1.1,
-                      ),
+                      style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800, height: 1.1),
                     ),
-                    // --- AGGIUNGIAMO IL PROGRESSO QUI SOTTO ---
-                    const SizedBox(
-                      height: 4,
-                    ), // Un po' di spazio tra nome e progresso
+                    const SizedBox(height: 3),
                     Text(
                       "${AppL.setsDone}: ${currentExSeries.length} ${AppL.of} ${ex.targetSets}",
                       style: TextStyle(
                         color: currentExSeries.length >= ex.targetSets
-                            ? const Color(0xFF00FF88) // Verde se hai finito
-                            : Theme.of(context).colorScheme.primary.withAlpha(
-                                180,
-                              ), // Azzurrino mentre procedi
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                        letterSpacing: 1.2,
+                            ? const Color(0xFF00C46A)
+                            : Theme.of(context).colorScheme.primary,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
                   ],
                 ),
               ),
               IconButton(
-                icon: Icon(Icons.chevron_right, color: _isDarkCtx(context) ? Colors.white : Colors.black87),
+                icon: const Icon(Icons.chevron_right_rounded, size: 28),
                 onPressed: exI >= widget.day.exercises.length - 1
                     ? null
                     : () => _cambiaEsercizio(exI + 1),
@@ -13671,7 +13627,7 @@ class _WorkoutEngineState extends State<WorkoutEngine>
             ],
           ),
           leading: IconButton(
-            icon: Icon(Icons.close, color: _isDarkCtx(context) ? Colors.white : Colors.black87),
+            icon: const Icon(Icons.close_rounded),
             onPressed: () async {
               bool conferma = await _mostraDialogConfermaUscita();
               if (conferma) {
@@ -14092,7 +14048,6 @@ class _WorkoutEngineState extends State<WorkoutEngine>
             style: ElevatedButton.styleFrom(
               backgroundColor: accent,
               foregroundColor: Colors.black,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
             ),
             child: Text(
               AppL.save.toUpperCase(),
@@ -15072,8 +15027,6 @@ class _SuggestionOverlayState extends State<_SuggestionOverlay> with SingleTicke
                             backgroundColor: accent,
                             foregroundColor: Colors.black,
                             padding: const EdgeInsets.symmetric(vertical: 13),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                            textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
                           ),
                           child: Text(AppL.tryWeightBtn),
                         ),
@@ -15647,7 +15600,6 @@ class _WorkoutShareSheetState extends State<_WorkoutShareSheet> {
                 backgroundColor: accent,
                 foregroundColor: Colors.black,
                 padding: const EdgeInsets.symmetric(vertical: 14),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
               ),
             ),
           ),
@@ -15986,7 +15938,6 @@ class _StreakShareSheetState extends State<_StreakShareSheet> {
                 backgroundColor: widget.accent,
                 foregroundColor: Colors.black,
                 padding: const EdgeInsets.symmetric(vertical: 14),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
               ),
             ),
           ),
@@ -16238,7 +16189,6 @@ class _ProgressShareSheetState extends State<_ProgressShareSheet> {
                   backgroundColor: widget.accent,
                   foregroundColor: Colors.black,
                   padding: const EdgeInsets.symmetric(vertical: 14),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                 ),
               ),
             ),
@@ -18173,34 +18123,11 @@ class _CancellazioneScreenState extends State<CancellazioneScreen> {
     return Scaffold(
       backgroundColor: dark ? const Color(0xFF111111) : Colors.grey.shade100,
       appBar: AppBar(
-        backgroundColor: dark ? const Color(0xFF111111) : Colors.grey.shade100,
-        elevation: 0,
         leading: IconButton(
-          icon: Icon(Icons.arrow_back_ios_new, color: dark ? Colors.white70 : Colors.black87),
+          icon: const Icon(Icons.arrow_back_rounded),
           onPressed: () => Navigator.pop(context),
         ),
-        title: Row(
-          children: [
-            const Icon(
-              Icons.storage_rounded,
-              color: Colors.redAccent,
-              size: 20,
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                AppL.dataManagement,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: fg,
-                  fontSize: 18,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-          ],
-        ),
+        title: Text(AppL.dataManagement, maxLines: 1, overflow: TextOverflow.ellipsis),
         actions: [
           if (grouped.isNotEmpty)
             TextButton(
@@ -18419,9 +18346,6 @@ class _CancellazioneScreenState extends State<CancellazioneScreen> {
                     backgroundColor: Colors.redAccent,
                     foregroundColor: Colors.white,
                     padding: const EdgeInsets.symmetric(vertical: 14),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
                   ),
                   onPressed: _eliminaSelezionati,
                 ),
@@ -18455,9 +18379,6 @@ class _CancellazioneScreenState extends State<CancellazioneScreen> {
                 style: OutlinedButton.styleFrom(
                   side: const BorderSide(color: Colors.redAccent),
                   padding: const EdgeInsets.symmetric(vertical: 14),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
                 ),
                 onPressed: _resetTotale,
               ),
@@ -18702,22 +18623,11 @@ class _DettaglioEsercizioScreenState extends State<_DettaglioEsercizioScreen> {
     return Scaffold(
       backgroundColor: dark ? const Color(0xFF111111) : Colors.grey.shade100,
       appBar: AppBar(
-        backgroundColor: dark ? const Color(0xFF111111) : Colors.grey.shade100,
-        elevation: 0,
         leading: IconButton(
-          icon: Icon(Icons.arrow_back_ios_new, color: dark ? Colors.white70 : Colors.black87),
+          icon: const Icon(Icons.arrow_back_rounded),
           onPressed: () => Navigator.pop(context),
         ),
-        title: Text(
-          localizedExerciseName(widget.exerciseName),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            color: fg,
-            fontSize: 16,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
+        title: Text(localizedExerciseName(widget.exerciseName), maxLines: 1, overflow: TextOverflow.ellipsis),
       ),
       body: _sessions.isEmpty
           ? Center(
@@ -19156,12 +19066,7 @@ class _OverallProgressPageState extends State<_OverallProgressPage> {
             )
           : null,
       appBar: widget.embedded ? null : AppBar(
-        backgroundColor: bg,
-        title: Text(
-          AppL.overallProgress,
-          style: TextStyle(color: fg, fontWeight: FontWeight.bold, fontSize: 16),
-        ),
-        iconTheme: IconThemeData(color: fg),
+        title: Text(AppL.overallProgress),
         actions: [
           if (!kIsWeb && n > 0)
             IconButton(
@@ -19226,7 +19131,6 @@ class _OverallProgressPageState extends State<_OverallProgressPage> {
                             foregroundColor: accent,
                             side: BorderSide(color: accent),
                             padding: const EdgeInsets.symmetric(vertical: 12),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                           ),
                           onPressed: () => _shareProgress(context, allPoints, trends),
                         ),

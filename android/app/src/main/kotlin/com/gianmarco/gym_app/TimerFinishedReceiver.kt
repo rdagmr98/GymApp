@@ -27,7 +27,7 @@ class TimerFinishedReceiver : BroadcastReceiver() {
         }
 
         val title = intent.getStringExtra("title") ?: "TORNA AD ALLENARTI!"
-        val body = intent.getStringExtra("body") ?: "Il timer di recupero è terminato."
+        val body = intent.getStringExtra("body").orEmpty()
 
         val launchIntent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
@@ -40,8 +40,8 @@ class TimerFinishedReceiver : BroadcastReceiver() {
         val notification = NotificationCompat.Builder(context, "timer_gym_alert")
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(title)
-            .setContentText(body)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            // solo «TORNA AD ALLENARTI!» (utente 2026-12-08): il corpo compare solo se passato
+            .apply { if (body.isNotBlank()) setContentText(body).setStyle(NotificationCompat.BigTextStyle().bigText(body)) }
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
