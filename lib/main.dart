@@ -11273,11 +11273,9 @@ class _WorkoutEngineState extends State<WorkoutEngine>
 
   Future<void> _clearCountdownNotification() async {
     if (kIsWeb) return;
-    try {
-      await flutterLocalNotificationsPlugin.cancel(0);
-      await flutterLocalNotificationsPlugin.cancel(1);
-      await flutterLocalNotificationsPlugin.cancel(2);
-    } catch (_) {}
+    // Solo il countdown (id 1, canale timer_gym_cd), mai l'id 0: è «TORNA AD ALLENARTI!» appena
+    // mostrata da TimerFinishedReceiver. In background il processo è congelato e il tick Dart arriva
+    // dopo l'allarme: cancellava la notifica appena comparsa (dal fix R8 del 06/12 cancel funziona).
     try {
       await _gymFileChannel.invokeMethod('cancelCountdownNotification');
     } catch (_) {}
@@ -11805,10 +11803,12 @@ class _WorkoutEngineState extends State<WorkoutEngine>
               child: LayoutBuilder(
                 builder: (_, box) {
                   final isWide = box.maxWidth >= 540;
-                  // la foto è la parte più grande; badge e testi alla loro misura naturale (utente 2026-12-08)
-                  final heroH = isWide
-                      ? (box.maxHeight * 0.33).clamp(190.0, 320.0)
-                      : (box.maxHeight * 0.34).clamp(170.0, 310.0);
+                  // la foto è la parte più grande; badge e testi alla loro misura naturale (utente 2026-12-08).
+                  // La foto prende tutto lo spazio che resta (schermata a tutto schermo, utente 2026-12-10):
+                  // heroMin è solo il minimo quando il contenuto è lungo e si scorre.
+                  final heroMin = isWide
+                      ? (box.maxHeight * 0.28).clamp(170.0, 280.0)
+                      : (box.maxHeight * 0.26).clamp(150.0, 260.0);
                   final minPageH = scala.max(0.0, box.maxHeight - 24.0);
                   final badgeAreaW = scala.max(120.0, box.maxWidth - 66.0);
                   final pillsMaxW = scala.max(180.0, (box.maxWidth - 60.0) * 0.52);
@@ -11820,20 +11820,22 @@ class _WorkoutEngineState extends State<WorkoutEngine>
                       children: [
                         ConstrainedBox(
                           constraints: BoxConstraints(minHeight: minPageH),
-                          // tutto alla misura naturale, lo spazio che resta va in fondo (prima lo prendeva il
-                          // riquadro microciclo e i badge diventavano enormi)
-                          child: Column(
+                          // tutto alla misura naturale tranne la foto, che prende lo spazio che resta (prima lo
+                          // prendeva il riquadro microciclo e i badge diventavano enormi). IntrinsicHeight: se
+                          // sovrastima i Wrap di chip, l'eccesso va nella foto, non in un vuoto.
+                          child: IntrinsicHeight(
+                            child: Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
                                 if (isWide)
-                                  IntrinsicHeight(
+                                  Expanded(
                                     child: Row(
                                       crossAxisAlignment: CrossAxisAlignment.stretch,
                                       children: [
                                         Expanded(
                                           flex: 5,
                                           child: ConstrainedBox(
-                                            constraints: BoxConstraints(minHeight: heroH),
+                                            constraints: BoxConstraints(minHeight: heroMin),
                                             child: heroCard,
                                           ),
                                         ),
@@ -11855,7 +11857,12 @@ class _WorkoutEngineState extends State<WorkoutEngine>
                                     ),
                                   )
                                 else ...[
-                                  SizedBox(height: heroH, child: heroCard),
+                                  Expanded(
+                                    child: ConstrainedBox(
+                                      constraints: BoxConstraints(minHeight: heroMin),
+                                      child: heroCard,
+                                    ),
+                                  ),
                                   const SizedBox(height: 10),
                                   IntrinsicHeight(
                                     child: Row(
@@ -12001,12 +12008,7 @@ class _WorkoutEngineState extends State<WorkoutEngine>
                                                 r = (s['r'] as num).toInt();
                                               }
                                             }
-                                            final pills = Wrap(
-                                              spacing: 6,
-                                              runSpacing: 6,
-                                              alignment: isWide ? WrapAlignment.end : WrapAlignment.start,
-                                              crossAxisAlignment: WrapCrossAlignment.center,
-                                              children: [
+                                            final pillItems = [
                                                 if (w > 0) _pill(context, _formatWeightLabel(w), fontSize: 15),
                                                 _pill(context, '$r reps', fontSize: 15),
                                                 if (best != null && best.$3.isNotEmpty)
@@ -12021,8 +12023,26 @@ class _WorkoutEngineState extends State<WorkoutEngine>
                                                       ),
                                                     ),
                                                   ),
-                                              ],
-                                            );
+                                            ];
+                                            // largo: una riga che si rimpicciolisce se serve. Un Wrap dentro la Row fa
+                                            // sovrastimare l'altezza intrinseca (~26 dp a esercizio) e la foto che riempie
+                                            // lo schermo spingeva il resto oltre il bordo.
+                                            final Widget pills = isWide
+                                                ? FittedBox(
+                                                    fit: BoxFit.scaleDown,
+                                                    alignment: Alignment.centerRight,
+                                                    child: Row(
+                                                      mainAxisSize: MainAxisSize.min,
+                                                      spacing: 6,
+                                                      children: pillItems,
+                                                    ),
+                                                  )
+                                                : Wrap(
+                                                    spacing: 6,
+                                                    runSpacing: 6,
+                                                    crossAxisAlignment: WrapCrossAlignment.center,
+                                                    children: pillItems,
+                                                  );
                                             final titleRow = Row(
                                               children: [
                                                 Icon(
@@ -12183,6 +12203,7 @@ class _WorkoutEngineState extends State<WorkoutEngine>
                                 ],
                               ],
                             ),
+                          ),
                         ),
                         _workoutAd('recap', const EdgeInsets.only(top: 10)),
                       ],
