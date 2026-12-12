@@ -82,11 +82,16 @@ Widget _app(Widget child, {Brightness b = Brightness.dark}) => RepaintBoundary(
       ),
     );
 
-Widget _recap({List<String> days = const ['Push', 'Pull', 'Legs', 'Upper'], Set<String>? doneNames, int streak = 6}) =>
+Widget _recap({
+  List<String> days = const ['Push', 'Pull', 'Legs', 'Upper'],
+  Set<String>? doneNames,
+  int streak = 6,
+  List<Map<String, dynamic>>? done,
+}) =>
     testWorkoutRecap(
       day: _day(),
       history: _history,
-      done: _done,
+      done: done ?? _done,
       allSessionNames: days,
       streakDoneNames: doneNames ?? {'Pull', 'Push'},
       streak: streak,
@@ -135,6 +140,19 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     await _shot(tester, 'fold_esterno_fine');
+  });
+
+  // stallo, niente «Migliorati»: contenuto corto, la foto deve riempire fino ai pulsanti (screenshot utente 2026-12-12)
+  testWidgets('Fold esterno in stallo: riempie lo schermo', (tester) async {
+    final same = [
+      for (final h in _history) {'exercise': h['exercise'], 'series': h['series']}
+    ];
+    await pumpAt(tester, const Size(344, 882), _app(_recap(done: same)));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await _shot(tester, 'fold_esterno_stallo');
+    final gap = tester.getTopLeft(find.text(AppL.greatWork)).dy - tester.getBottomLeft(find.text(AppL.workoutSummary)).dy;
+    expect(gap, lessThan(80), reason: 'vuoto fra Riepilogo e pulsanti: $gap dp');
   });
 
   testWidgets('Dettagli: pagina con card e chip', (tester) async {

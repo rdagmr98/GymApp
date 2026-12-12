@@ -12205,7 +12205,8 @@ class _WorkoutEngineState extends State<WorkoutEngine>
                             ),
                           ),
                         ),
-                        _workoutAd('recap', const EdgeInsets.only(top: 10)),
+                        // top 24 ≥ padding 12 + 12 tolti da minPageH: con 10 l'annuncio sporgeva di 2 dp sopra i pulsanti
+                        _workoutAd('recap', const EdgeInsets.only(top: 24)),
                       ],
                     ),
                   );
