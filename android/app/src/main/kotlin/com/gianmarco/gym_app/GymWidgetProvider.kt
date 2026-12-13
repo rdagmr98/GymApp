@@ -16,6 +16,7 @@ import android.graphics.RectF
 import android.os.Build
 import android.os.Bundle
 import android.util.SizeF
+import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
 import org.json.JSONArray
@@ -67,11 +68,12 @@ class GymWidgetProvider : AppWidgetProvider() {
 
         private val thumbIds = intArrayOf(
             R.id.widget_thumb_1, R.id.widget_thumb_2, R.id.widget_thumb_3,
-            R.id.widget_thumb_4, R.id.widget_thumb_5
+            R.id.widget_thumb_4, R.id.widget_thumb_5, R.id.widget_thumb_6,
+            R.id.widget_thumb_7, R.id.widget_thumb_8
         )
 
         /** Primo fotogramma della GIF (asset Flutter) su riquadro bianco arrotondato, come le miniature della Home. */
-        private fun thumb(context: Context, path: String, px: Int = 168): Bitmap? = try {
+        private fun thumb(context: Context, path: String, px: Int = 200): Bitmap? = try {
             val src = context.assets.open("flutter_assets/$path").use { BitmapFactory.decodeStream(it) }
             src?.let {
                 val out = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
@@ -104,19 +106,46 @@ class GymWidgetProvider : AppWidgetProvider() {
             for (id in m.getAppWidgetIds(ComponentName(context, GymProgressWidgetProvider::class.java))) GymProgressWidgetProvider.update(context, m, id)
         }
 
-        // Fasce di dimensione (dp, larghezza x altezza): il launcher sceglie la più vicina che entra,
-        // così a ogni ridimensionamento il contenuto si riorganizza invece di tagliarsi.
-        private val sizes = listOf(160f, 230f, 330f).flatMap { w -> listOf(90f, 140f, 165f, 200f, 280f).map { SizeF(w, it) } }
+        // Fasce di riserva quando il launcher non comunica le misure reali (prima di aggiungerlo o launcher vecchi).
+        private val fallbackSizes = listOf(160f, 230f, 330f).flatMap { w -> listOf(90f, 140f, 165f, 200f, 280f).map { SizeF(w, it) } }
+
+        private const val GAP = 6f // dp fra le miniature
+
+        // Lati e margini in dp: le API di layout per RemoteViews esistono da Android 12, prima restano i valori dell'XML.
+        private fun RemoteViews.box(id: Int, w: Float?, h: Float? = w) {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+            if (w != null) setViewLayoutWidth(id, w, TypedValue.COMPLEX_UNIT_DIP)
+            if (h != null) setViewLayoutHeight(id, h, TypedValue.COMPLEX_UNIT_DIP)
+        }
+
+        private fun RemoteViews.top(id: Int, dp: Float) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) setViewLayoutMargin(id, RemoteViews.MARGIN_TOP, dp, TypedValue.COMPLEX_UNIT_DIP)
+        }
+
+        private fun RemoteViews.font(id: Int, dp: Float) = setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_DIP, dp)
+
+        /** Quante GIF (al massimo [n]) stanno in [room] dp e di che lato, senza scendere sotto 44 dp: prima tutte, poi una in meno. */
+        private fun fit(n: Int, maxT: Float, room: Float): Pair<Int, Float> {
+            for (k in n downTo 1) {
+                val t = minOf(maxT, (room - (k - 1) * GAP) / k)
+                if (t >= 44f) return k to t
+            }
+            return 0 to 0f
+        }
 
         fun updateWidget(context: Context, appWidgetManager: AppWidgetManager, widgetId: Int) {
             val prefs = context.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
-            // Miniature decodificate una volta sola e condivise fra le fasce.
+            // Miniature decodificate una volta sola e condivise fra le misure.
             val thumbs = jsonList(prefs, "flutter.widget_next_gifs").take(thumbIds.size).mapNotNull { thumb(context, it) }
+            val o = appWidgetManager.getAppWidgetOptions(widgetId)
             val views = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                // Misure esatte del widget (una per orientamento/schermo, Samsung le passa): ogni formato è disegnato su misura.
+                @Suppress("DEPRECATION")
+                val exact = o.getParcelableArrayList<SizeF>(AppWidgetManager.OPTION_APPWIDGET_SIZES)
+                val sizes = (exact?.takeIf { it.isNotEmpty() } ?: fallbackSizes).distinct().take(16)
                 RemoteViews(sizes.associateWith { build(context, prefs, it.width, it.height, thumbs) })
             } else {
-                // Prima di Android 12 niente layout per fascia: si usa la dimensione minima, che non taglia mai.
-                val o = appWidgetManager.getAppWidgetOptions(widgetId)
+                // Prima di Android 12 niente layout per misura: si usa la dimensione minima, che non taglia mai.
                 build(context, prefs,
                     o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 250).toFloat(),
                     o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 130).toFloat(), thumbs)
@@ -124,75 +153,156 @@ class GymWidgetProvider : AppWidgetProvider() {
             appWidgetManager.updateAppWidget(widgetId, views)
         }
 
+        /**
+         * Rimpicciolendo (scelta dell'utente) sparisce prima lo streak, poi le GIF, poi muscolo e nome;
+         * nel formato più piccolo restano la GIF del primo esercizio e il play.
+         * - una riga di celle: muscolo, nome, GIF se la larghezza avanza, play (sotto 230 dp: GIF + play);
+         * - circa due righe: due blocchi, riga principale e GIF, con lo streak accanto alle GIF se c'è larghezza;
+         * - da circa tre righe: streak con badge, titolo, riga principale, GIF.
+         * Tutti i lati crescono con lo spazio, così nei formati grandi niente resta minuscolo.
+         */
         private fun build(context: Context, prefs: SharedPreferences, w: Float, h: Float, thumbs: List<Bitmap>): RemoteViews {
-            // Rimpicciolendo (scelta dell'utente): sparisce prima lo streak, poi la riga di GIF, poi muscolo e nome;
-            // nel formato più piccolo restano la GIF del primo esercizio e il play.
+            val pad = (minOf(w, h) * 0.06f).coerceIn(8f, 16f)
+            val iw = w - 2 * pad
+            val ih = h - 2 * pad
             val layout = when {
-                h < 140f -> if (w < 220f) R.layout.gym_widget_tiny else R.layout.gym_widget_row
-                h >= 267f && w >= 220f -> R.layout.gym_widget_large
+                h < 170f -> if (w < 230f) R.layout.gym_widget_tiny else R.layout.gym_widget_row
+                ih >= 300f -> R.layout.gym_widget_large
                 else -> R.layout.gym_widget
             }
-            val large = layout == R.layout.gym_widget_large
-            val views = RemoteViews(context.packageName, layout)
+            val v = RemoteViews(context.packageName, layout)
+            val px = (pad * context.resources.displayMetrics.density).toInt()
+            v.setViewPadding(R.id.widget_root, px, px, px, px)
             try {
                 val accent = prefLong(prefs, "flutter.accent_color", 0xFF00F2FFL).toInt()
                 val muscle = muscleDrawable(prefs.getString("flutter.widget_next_muscle", "") ?: "")
-                views.setInt(R.id.widget_play_bg, "setColorFilter", accent)
+                v.setInt(R.id.widget_play_bg, "setColorFilter", accent)
                 if (layout == R.layout.gym_widget_tiny) {
+                    val play = (ih * 0.55f).coerceIn(36f, 64f)
+                    playButton(v, play)
+                    v.box(R.id.widget_thumb_1, minOf(ih, iw - play - 10f))
                     val first = thumbs.firstOrNull()
-                    if (first != null) views.setImageViewBitmap(R.id.widget_thumb_1, first)
-                    else views.setImageViewResource(R.id.widget_thumb_1, muscle)
-                    return finish(context, views)
+                    if (first != null) v.setImageViewBitmap(R.id.widget_thumb_1, first)
+                    else v.setImageViewResource(R.id.widget_thumb_1, muscle)
+                    return finish(context, v)
                 }
                 val labels = jsonList(prefs, "flutter.widget_labels")
-                val names = jsonList(prefs, "flutter.widget_session_names")
-                val done = jsonList(prefs, "flutter.widget_done").toSet()
+                v.setTextViewText(R.id.widget_workout, prefs.getString("flutter.widget_next_workout", "—") ?: "—")
+                v.setTextColor(R.id.widget_workout, accent)
+                v.setTextViewText(R.id.widget_last, lastLabel(prefs.getString("flutter.widget_next_last", "")?.toLongOrNull(), labels))
+                v.setImageViewResource(R.id.widget_muscle, muscle)
 
-                views.setTextViewText(R.id.widget_workout, prefs.getString("flutter.widget_next_workout", "—") ?: "—")
-                views.setTextColor(R.id.widget_workout, accent)
-                views.setTextViewText(R.id.widget_last, lastLabel(prefs.getString("flutter.widget_next_last", "")?.toLongOrNull(), labels))
-                views.setImageViewResource(R.id.widget_muscle, muscle)
-                // Sotto i 220 dp il muscolo lascerebbe al nome pochi millimetri.
-                views.setViewVisibility(R.id.widget_muscle, if (w >= 220f) View.VISIBLE else View.GONE)
-                if (layout == R.layout.gym_widget_row) return finish(context, views)
-
-                labels.getOrNull(0)?.let { views.setTextViewText(R.id.widget_title, it) }
-                // Altezze in dp dei blocchi, margini compresi: titolo + riga principale 76/117, GIF 60/74, streak 31/44.
-                val pad = if (large) 32f else 24f
-                val thumbH = if (large) 74f else 60f
-                val room = h - pad - (if (large) 117f else 76f)
-                val n = if (room >= thumbH) minOf(thumbs.size, ((w - pad + 6f) / thumbH).toInt()) else 0
-                views.setViewVisibility(R.id.widget_thumbs, if (n == 0) View.GONE else View.VISIBLE)
-                for (i in thumbIds.indices) {
-                    if (i < n) views.setImageViewBitmap(thumbIds[i], thumbs[i])
-                    else views.setViewVisibility(thumbIds[i], View.GONE)
-                }
-                // Streak solo se le GIF ci sono già (o non ce ne sono da mostrare) e resta posto.
-                val streak = (n > 0 || thumbs.isEmpty()) && room - (if (n > 0) thumbH else 0f) >= (if (large) 44f else 31f)
-                views.setViewVisibility(R.id.widget_streak_bar, if (streak) View.VISIBLE else View.GONE)
-                if (!streak) return finish(context, views)
-                views.setTextViewText(R.id.widget_streak, "🔥 ${prefLong(prefs, "flutter.widget_streak", 0L)}")
-                // Badge come nella Home (fatti = cornice arancio, da fare = grigio spento) se ci stanno tutti,
-                // altrimenti il conteggio «2/4»: mostrarne solo alcuni sarebbe fuorviante.
-                val streakW = if (large) 90f else 64f
-                val badgeW = if (large) 34f else 25f
-                val shown = names.take(badgeIds.size)
-                val fit = shown.size * badgeW <= w - pad - 22f - streakW
-                views.setViewVisibility(R.id.widget_done_count, if (fit) View.GONE else View.VISIBLE)
-                views.setTextViewText(R.id.widget_done_count, "${shown.count { it in done }}/${shown.size}")
-                for (i in badgeIds.indices) {
-                    val id = badgeIds[i]
-                    val name = shown.getOrNull(i)
-                    if (name == null || !fit) { views.setViewVisibility(id, View.GONE); continue }
-                    val isDone = name in done
-                    views.setViewVisibility(id, View.VISIBLE)
-                    views.setInt(id, "setBackgroundResource", if (isDone) R.drawable.widget_badge_done else R.drawable.widget_badge_pending)
-                    views.setInt(id, "setImageAlpha", if (isDone) 255 else 60)
+                when (layout) {
+                    R.layout.gym_widget_row -> {
+                        // GIF fra nome e play solo se al nome restano almeno 120 dp.
+                        val play = (ih * 0.6f).coerceIn(36f, 72f)
+                        val room = iw - play - 8f - minOf(ih, iw * 0.3f) - 12f - 120f - 8f
+                        val (k, t) = fit(thumbs.size, ih * 0.85f, room)
+                        showThumbs(v, thumbs, k, t)
+                        mainRow(v, ih, iw, if (k > 0) k * t + (k - 1) * GAP + 8f else 0f)
+                    }
+                    R.layout.gym_widget -> {
+                        val maxT = minOf(ih * 0.42f, 130f)
+                        var (k, t) = fit(thumbs.size, maxT, iw)
+                        // Streak accanto alle GIF solo se c'è larghezza e non costa nessuna GIF.
+                        var streakW = 0f
+                        if (k > 0 && iw >= 330f) {
+                            val (k2, t2) = fit(thumbs.size, maxT, iw - (iw * 0.3f).coerceIn(110f, 170f) - 8f)
+                            if (k2 == k) { t = t2; streakW = iw - k * t - (k - 1) * GAP - 8f }
+                        }
+                        showThumbs(v, thumbs, k, t)
+                        val bottom = when {
+                            k == 0 -> (ih * 0.3f).coerceIn(40f, 72f).also {
+                                streakBar(v, prefs, iw, it)
+                                // Da solo lo streak occupa tutta la riga, senza lo stacco riservato alle GIF.
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
+                                    v.setViewLayoutMargin(R.id.widget_streak_bar, RemoteViews.MARGIN_END, 0f, TypedValue.COMPLEX_UNIT_DIP)
+                            }
+                            streakW > 0f -> t.also { streakBar(v, prefs, streakW, it) }
+                            else -> t.also { v.setViewVisibility(R.id.widget_streak_bar, View.GONE) }
+                        }
+                        val gap = (ih * 0.05f).coerceIn(8f, 14f)
+                        v.top(R.id.widget_bottom, gap)
+                        mainRow(v, minOf(ih - bottom - gap, 170f), iw)
+                    }
+                    else -> {
+                        labels.getOrNull(0)?.let { v.setTextViewText(R.id.widget_title, it) }
+                        val s = (ih * 0.15f).coerceIn(48f, 84f)
+                        val (k, t) = fit(thumbs.size, minOf(ih * 0.27f, 150f), iw)
+                        showThumbs(v, thumbs, k, t)
+                        streakBar(v, prefs, iw, s)
+                        var gap = 12f
+                        var m = ih - s - 16f - 6f - gap - (if (k > 0) t + gap else 0f)
+                        // Lo spazio che avanza oltre una riga principale già grande va negli stacchi fra i blocchi.
+                        if (m > 170f) { gap += (m - 170f) / (if (k > 0) 2 else 1); m = 170f }
+                        v.top(R.id.widget_title, gap)
+                        v.top(R.id.widget_thumbs, gap)
+                        mainRow(v, m, iw)
+                    }
                 }
             } catch (_: Exception) {
-                views.setTextViewText(R.id.widget_workout, "GymApp")
+                v.setTextViewText(R.id.widget_workout, "GymApp")
             }
-            return finish(context, views)
+            return finish(context, v)
+        }
+
+        private fun playButton(v: RemoteViews, size: Float) {
+            v.box(R.id.widget_start_btn, size)
+            v.box(R.id.widget_play_icon, size * 0.54f)
+        }
+
+        /** Muscolo, nome, giorni fa e play alti [m] dp; [reserved] = larghezza già presa dalle GIF in riga. */
+        private fun mainRow(v: RemoteViews, m: Float, iw: Float, reserved: Float = 0f) {
+            v.box(R.id.widget_main, null, m)
+            val play = minOf((m * 0.6f).coerceIn(36f, 76f), iw * 0.3f)
+            playButton(v, play)
+            val mus = minOf(m, iw * 0.3f)
+            // Il muscolo solo se al nome restano almeno 110 dp.
+            val showMus = iw - reserved - play - 8f - mus - 12f >= 110f
+            v.setViewVisibility(R.id.widget_muscle, if (showMus) View.VISIBLE else View.GONE)
+            v.box(R.id.widget_muscle, mus)
+            val nameH = (m * 0.4f).coerceIn(20f, 52f)
+            v.box(R.id.widget_workout, null, nameH)
+            v.font(R.id.widget_last, (nameH * 0.42f).coerceIn(11f, 20f))
+        }
+
+        private fun showThumbs(v: RemoteViews, thumbs: List<Bitmap>, k: Int, t: Float) {
+            v.setViewVisibility(R.id.widget_thumbs, if (k > 0) View.VISIBLE else View.GONE)
+            for (i in thumbIds.indices) {
+                if (i >= k) { v.setViewVisibility(thumbIds[i], View.GONE); continue }
+                v.setViewVisibility(thumbIds[i], View.VISIBLE)
+                v.setImageViewBitmap(thumbIds[i], thumbs[i])
+                v.box(thumbIds[i], t)
+            }
+        }
+
+        /** Streak alto [barH] dp e largo [barW] dp: badge come nella Home se ci stanno tutti, altrimenti il conteggio «2/4». */
+        private fun streakBar(v: RemoteViews, prefs: SharedPreferences, barW: Float, barH: Float) {
+            val n = prefLong(prefs, "flutter.widget_streak", 0L)
+            v.setViewVisibility(R.id.widget_streak_bar, View.VISIBLE)
+            v.box(R.id.widget_streak_bar, null, barH)
+            val f = (barH * 0.48f).coerceIn(15f, 40f)
+            v.font(R.id.widget_streak, f)
+            v.setTextViewText(R.id.widget_streak, "🔥 $n")
+            val names = jsonList(prefs, "flutter.widget_session_names").take(badgeIds.size)
+            val done = jsonList(prefs, "flutter.widget_done").toSet()
+            val bs = (barH * 0.62f).coerceIn(18f, 48f)
+            // Larghezza del testo stimata: fiamma ~1,6 em più ~0,62 em per cifra; 20 dp di padding.
+            val free = barW - 20f - f * (1.6f + 0.62f * n.toString().length) - 8f
+            val all = names.isNotEmpty() && names.size * (bs + 4f) <= free
+            v.font(R.id.widget_done_count, f * 0.72f)
+            v.setViewVisibility(R.id.widget_done_count, if (all || names.isEmpty()) View.GONE else View.VISIBLE)
+            v.setTextViewText(R.id.widget_done_count, "${names.count { it in done }}/${names.size}")
+            for (i in badgeIds.indices) {
+                val id = badgeIds[i]
+                val name = names.getOrNull(i)
+                if (name == null || !all) { v.setViewVisibility(id, View.GONE); continue }
+                val isDone = name in done
+                v.setViewVisibility(id, View.VISIBLE)
+                v.box(id, bs)
+                v.setInt(id, "setBackgroundResource", if (isDone) R.drawable.widget_badge_done else R.drawable.widget_badge_pending)
+                v.setInt(id, "setImageAlpha", if (isDone) 255 else 60)
+            }
         }
 
         private fun finish(context: Context, views: RemoteViews): RemoteViews {

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Il formato più piccolo: GIF del primo esercizio di oggi e play. -->
+<!-- Il formato più piccolo: GIF del primo esercizio di oggi e play (lati dal codice). -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_root"
     android:layout_width="match_parent"
@@ -11,9 +11,8 @@
 
     <ImageView
         android:id="@+id/widget_thumb_1"
-        android:layout_width="0dp"
-        android:layout_height="match_parent"
-        android:layout_weight="1"
+        android:layout_width="56dp"
+        android:layout_height="56dp"
         android:scaleType="fitCenter"
         android:src="@drawable/wm_badge_icon"/>
 
@@ -21,7 +20,7 @@
         android:id="@+id/widget_start_btn"
         android:layout_width="48dp"
         android:layout_height="48dp"
-        android:layout_marginStart="8dp">
+        android:layout_marginStart="10dp">
 
         <ImageView
             android:id="@+id/widget_play_bg"
@@ -30,6 +29,7 @@
             android:src="@drawable/widget_play_btn"/>
 
         <ImageView
+            android:id="@+id/widget_play_icon"
             android:layout_width="26dp"
             android:layout_height="26dp"
             android:layout_gravity="center"

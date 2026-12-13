@@ -6480,7 +6480,7 @@ class _ClientMainPageState extends State<ClientMainPage>
       await prefs.setString('widget_done', jsonEncode(streak.done.toList()));
       await prefs.setString('widget_next_gifs', jsonEncode([
         for (final e in day?.exercises ?? const <ExerciseConfig>[]) ?exerciseGifPath(e.name, e.gifFilename),
-      ].take(5).toList()));
+      ].take(8).toList()));
       await prefs.setString('widget_labels', jsonEncode([
         AppL.todaysWorkout.toUpperCase(), AppL.today, AppL.yesterday, AppL.daysAgo, AppL.neverTrained,
       ]));
