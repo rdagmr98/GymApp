@@ -102,16 +102,17 @@ double weightStep(Iterable history, String exercise) {
 typedef WarmupSet = ({double w, int r, int rest});
 
 /// Avvicinamento al top set di [top] kg: sempre 5 serie da 10-8-6-4-2 reps, carico che sale dal 30%
-/// (barra vuota se [bar]) al 90%, pesi arrotondati a [step]; con carichi bassi qualche peso si ripete.
-/// Vuota solo se sotto il top set non c'è nemmeno un passo di peso.
+/// (da 0 se [bar]: il bilanciere non si conta mai, barra vuota = 0 kg) al 90%, pesi arrotondati a [step];
+/// con carichi bassi qualche peso si ripete. Vuota solo se sotto il top set non c'è un peso possibile.
 List<WarmupSet> warmupSets(double top, {double step = 2.5, bool bar = false}) {
-  // ponytail: 30% / 90% e barra da 20 kg fissi, sono la manopola da tarare se l'utente le trova leggere o pesanti
-  final lo = bar && top > 20 ? 20.0 : top * 0.3, hi = top * 0.9;
-  if (top - step < step) return const [];
+  // ponytail: 30% / 90% fissi, sono la manopola da tarare se l'utente le trova leggere o pesanti
+  final lo = bar ? 0.0 : top * 0.3, hi = top * 0.9;
+  final minI = bar ? 0 : 1, maxI = (top - step) ~/ step;
+  if (top <= 0 || maxI < minI) return const [];
   return [
     for (var i = 0; i < 5; i++)
       (
-        w: ((lo + (hi - lo) * i / 4) / step).round().clamp(1, (top - step) ~/ step) * step,
+        w: ((lo + (hi - lo) * i / 4) / step).round().clamp(minI, maxI) * step,
         r: 10 - 2 * i,
         rest: i == 4 ? 120 : 45 + 15 * i,
       ),
