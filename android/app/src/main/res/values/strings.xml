@@ -2,5 +2,6 @@
 <resources>
     <string name="app_name">GymApp</string>
     <string name="ad_attribution">Ad</string>
+    <string name="progress_widget_description">I tuoi progressi a colpo d\'occhio</string>
     <string name="widget_description">Mostra streak e prossima sessione</string>
 </resources>

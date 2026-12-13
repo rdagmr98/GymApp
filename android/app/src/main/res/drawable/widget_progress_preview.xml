@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Curva d'esempio per l'anteprima del widget Progressi; nel widget vero la disegna GymProgressWidgetProvider. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="200dp"
+    android:height="100dp"
+    android:viewportWidth="200"
+    android:viewportHeight="100">
+    <path
+        android:fillColor="#3300F2FF"
+        android:pathData="M2,90 L30,80 L55,76 L85,62 L110,58 L140,38 L170,30 L198,12 L198,100 L2,100 Z"/>
+    <path
+        android:strokeColor="#FF00F2FF"
+        android:strokeWidth="4"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M2,90 L30,80 L55,76 L85,62 L110,58 L140,38 L170,30 L198,12"/>
+</vector>

@@ -17,12 +17,7 @@ class BootCompletedReceiver : BroadcastReceiver() {
 
         // Aggiorna il widget home screen dopo il riavvio
         try {
-            val manager = AppWidgetManager.getInstance(context)
-            val component = ComponentName(context, GymWidgetProvider::class.java)
-            val ids = manager.getAppWidgetIds(component)
-            for (id in ids) {
-                GymWidgetProvider.updateWidget(context, manager, id)
-            }
+            GymWidgetProvider.updateAll(context)
         } catch (_: Exception) {}
 
         val prefs = context.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)

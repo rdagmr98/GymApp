@@ -6484,6 +6484,13 @@ class _ClientMainPageState extends State<ClientMainPage>
       await prefs.setString('widget_labels', jsonEncode([
         AppL.todaysWorkout.toUpperCase(), AppL.today, AppL.yesterday, AppL.daysAgo, AppL.neverTrained,
       ]));
+      // Widget Progressi: stessi numeri della card Progressi in Home.
+      final scores = progressPoints(history, myRoutine).map((p) => p.score).toList();
+      final gain = scores.length >= 2 && scores.first > 0 ? (scores.last - scores.first) / scores.first * 100 : null;
+      await prefs.setString('widget_progress', jsonEncode(scores.length > 12 ? scores.sublist(scores.length - 12) : scores));
+      await prefs.setString('widget_progress_title', AppL.progress.toUpperCase());
+      await prefs.setString('widget_progress_gain', gain == null ? '${sessioniFatte(history)}' : '${gain >= 0 ? '+' : ''}${gain.toStringAsFixed(0)}%');
+      await prefs.setString('widget_progress_sub', gain == null ? AppL.sessionsDone : '${scores.length} ${AppL.microcycles.toLowerCase()}');
       await _gymFileChannel.invokeMethod('updateWidget');
     } catch (_) {}
   }

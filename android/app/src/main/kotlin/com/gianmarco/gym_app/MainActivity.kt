@@ -438,12 +438,7 @@ class MainActivity : FlutterActivity() {
                     }
                     "updateWidget" -> {
                         try {
-                            val manager = AppWidgetManager.getInstance(this)
-                            val component = ComponentName(this, GymWidgetProvider::class.java)
-                            val ids = manager.getAppWidgetIds(component)
-                            for (id in ids) {
-                                GymWidgetProvider.updateWidget(this, manager, id)
-                            }
+                            GymWidgetProvider.updateAll(this)
                             result.success(null)
                         } catch (e: Exception) {
                             result.error("WIDGET_UPDATE_ERROR", e.message, null)

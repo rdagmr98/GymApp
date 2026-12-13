@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Widget Progressi: come la card Progressi della Home (percentuale + curva). I testi qui sono l'anteprima del selettore. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/progress_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="@drawable/widget_background"
+    android:padding="14dp">
+
+    <TextView
+        android:id="@+id/progress_title"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="PROGRESSI"
+        android:textColor="#8AFFFFFF"
+        android:textSize="9sp"
+        android:textStyle="bold"
+        android:letterSpacing="0.12"
+        android:maxLines="1"
+        android:ellipsize="end"/>
+
+    <TextView
+        android:id="@+id/progress_gain"
+        android:layout_width="match_parent"
+        android:layout_height="40dp"
+        android:gravity="center_vertical"
+        android:text="+11%"
+        android:textColor="#FF00F2FF"
+        android:textSize="34sp"
+        android:autoSizeTextType="uniform"
+        android:autoSizeMinTextSize="18sp"
+        android:autoSizeMaxTextSize="34sp"
+        android:textStyle="bold"
+        android:maxLines="1"/>
+
+    <ImageView
+        android:id="@+id/progress_chart"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:layout_marginTop="6dp"
+        android:scaleType="fitXY"
+        android:src="@drawable/widget_progress_preview"/>
+
+    <TextView
+        android:id="@+id/progress_sub"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:text="10 microcicli"
+        android:textColor="#8AFFFFFF"
+        android:textSize="11sp"
+        android:maxLines="1"
+        android:ellipsize="end"/>
+</LinearLayout>

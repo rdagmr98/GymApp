@@ -3,6 +3,7 @@
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
@@ -12,7 +13,9 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
+import android.os.Build
 import android.os.Bundle
+import android.util.SizeF
 import android.view.View
 import android.widget.RemoteViews
 import org.json.JSONArray
@@ -94,49 +97,97 @@ class GymWidgetProvider : AppWidgetProvider() {
             }
         }
 
+        /** Aggiorna tutti i widget dell'app (allenamento e progressi): li chiama l'app quando cambiano i dati. */
+        fun updateAll(context: Context) {
+            val m = AppWidgetManager.getInstance(context)
+            for (id in m.getAppWidgetIds(ComponentName(context, GymWidgetProvider::class.java))) updateWidget(context, m, id)
+            for (id in m.getAppWidgetIds(ComponentName(context, GymProgressWidgetProvider::class.java))) GymProgressWidgetProvider.update(context, m, id)
+        }
+
+        // Fasce di dimensione (dp, larghezza x altezza): il launcher sceglie la più vicina che entra,
+        // così a ogni ridimensionamento il contenuto si riorganizza invece di tagliarsi.
+        private val sizes = listOf(
+            SizeF(160f, 90f), SizeF(230f, 90f),
+            SizeF(160f, 140f), SizeF(230f, 140f), SizeF(330f, 140f),
+            SizeF(230f, 200f), SizeF(330f, 200f),
+            SizeF(230f, 280f), SizeF(330f, 280f)
+        )
+
         fun updateWidget(context: Context, appWidgetManager: AppWidgetManager, widgetId: Int) {
-            // Dimensioni sempre dalle opzioni del widget: chi aggiorna dall'app non le conosce.
-            val height = appWidgetManager.getAppWidgetOptions(widgetId).getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 130)
-            // Grande solo se c'è altezza per la riga di miniature, altrimenti resterebbe schiacciata.
-            val large = height >= 220
-            val views = RemoteViews(context.packageName, if (large) R.layout.gym_widget_large else R.layout.gym_widget)
+            val prefs = context.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
+            // Miniature decodificate una volta sola e condivise fra le fasce.
+            val thumbs = jsonList(prefs, "flutter.widget_next_gifs").take(thumbIds.size).mapNotNull { thumb(context, it) }
+            val views = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                RemoteViews(sizes.associateWith { build(context, prefs, it.width, it.height, thumbs) })
+            } else {
+                // Prima di Android 12 niente layout per fascia: si usa la dimensione minima, che non taglia mai.
+                val o = appWidgetManager.getAppWidgetOptions(widgetId)
+                build(context, prefs,
+                    o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 250).toFloat(),
+                    o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 130).toFloat(), thumbs)
+            }
+            appWidgetManager.updateAppWidget(widgetId, views)
+        }
+
+        private fun build(context: Context, prefs: SharedPreferences, w: Float, h: Float, thumbs: List<Bitmap>): RemoteViews {
+            val layout = when {
+                h < 140f -> R.layout.gym_widget_row
+                h >= 200f && w >= 220f -> R.layout.gym_widget_large
+                else -> R.layout.gym_widget
+            }
+            val large = layout == R.layout.gym_widget_large
+            val views = RemoteViews(context.packageName, layout)
             try {
-                val prefs = context.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
                 val accent = prefLong(prefs, "flutter.accent_color", 0xFF00F2FFL).toInt()
                 val labels = jsonList(prefs, "flutter.widget_labels")
                 val names = jsonList(prefs, "flutter.widget_session_names")
                 val done = jsonList(prefs, "flutter.widget_done").toSet()
 
                 views.setTextViewText(R.id.widget_streak, "🔥 ${prefLong(prefs, "flutter.widget_streak", 0L)}")
-                labels.getOrNull(0)?.let { views.setTextViewText(R.id.widget_title, it) }
                 views.setTextViewText(R.id.widget_workout, prefs.getString("flutter.widget_next_workout", "—") ?: "—")
                 views.setTextColor(R.id.widget_workout, accent)
                 views.setTextViewText(R.id.widget_last, lastLabel(prefs.getString("flutter.widget_next_last", "")?.toLongOrNull(), labels))
                 views.setImageViewResource(R.id.widget_muscle, muscleDrawable(prefs.getString("flutter.widget_next_muscle", "") ?: ""))
+                // Sotto i 220 dp il muscolo lascerebbe al nome pochi millimetri.
+                views.setViewVisibility(R.id.widget_muscle, if (w >= 220f) View.VISIBLE else View.GONE)
                 views.setInt(R.id.widget_play_bg, "setColorFilter", accent)
+                if (layout == R.layout.gym_widget_row) return finish(context, views)
 
-                // Badge come nella Home: fatti = cornice arancio, da fare = grigio spento.
+                labels.getOrNull(0)?.let { views.setTextViewText(R.id.widget_title, it) }
+                // Badge come nella Home (fatti = cornice arancio, da fare = grigio spento) se ci stanno tutti,
+                // altrimenti il conteggio «2/4»: mostrarne solo alcuni sarebbe fuorviante.
+                val pad = if (large) 32f else 24f
+                val streakW = if (large) 90f else 64f
+                val badgeW = if (large) 34f else 25f
+                val shown = names.take(badgeIds.size)
+                val fit = shown.size * badgeW <= w - pad - 22f - streakW
+                views.setViewVisibility(R.id.widget_done_count, if (fit) View.GONE else View.VISIBLE)
+                views.setTextViewText(R.id.widget_done_count, "${shown.count { it in done }}/${shown.size}")
                 for (i in badgeIds.indices) {
                     val id = badgeIds[i]
-                    val name = names.getOrNull(i)
-                    if (name == null) { views.setViewVisibility(id, View.GONE); continue }
+                    val name = shown.getOrNull(i)
+                    if (name == null || !fit) { views.setViewVisibility(id, View.GONE); continue }
                     val isDone = name in done
                     views.setViewVisibility(id, View.VISIBLE)
                     views.setInt(id, "setBackgroundResource", if (isDone) R.drawable.widget_badge_done else R.drawable.widget_badge_pending)
                     views.setInt(id, "setImageAlpha", if (isDone) 255 else 60)
                 }
                 if (large) {
-                    val gifs = jsonList(prefs, "flutter.widget_next_gifs")
+                    // Riga di miniature (72 dp) solo se c'è altezza; quante ne entrano nella larghezza a ~54 dp l'una.
+                    val n = if (h < 280f) 0 else minOf(thumbs.size, ((w - pad + 6f) / 60f).toInt())
+                    views.setViewVisibility(R.id.widget_thumbs, if (n == 0) View.GONE else View.VISIBLE)
                     for (i in thumbIds.indices) {
-                        val bmp = gifs.getOrNull(i)?.let { thumb(context, it) }
-                        if (bmp == null) views.setViewVisibility(thumbIds[i], View.GONE)
-                        else views.setImageViewBitmap(thumbIds[i], bmp)
+                        if (i < n) views.setImageViewBitmap(thumbIds[i], thumbs[i])
+                        else views.setViewVisibility(thumbIds[i], View.GONE)
                     }
                 }
             } catch (_: Exception) {
                 views.setTextViewText(R.id.widget_workout, "GymApp")
             }
+            return finish(context, views)
+        }
 
+        private fun finish(context: Context, views: RemoteViews): RemoteViews {
             val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             val open = Intent(context, MainActivity::class.java).apply {
                 this.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
@@ -147,7 +198,7 @@ class GymWidgetProvider : AppWidgetProvider() {
                 this.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
             }
             views.setOnClickPendingIntent(R.id.widget_start_btn, PendingIntent.getActivity(context, 2, start, flags))
-            appWidgetManager.updateAppWidget(widgetId, views)
+            return views
         }
     }
 }

@@ -37,6 +37,19 @@
             android:orientation="horizontal"
             android:gravity="end|center_vertical">
 
+            <!-- Al posto dei badge quando la larghezza non basta per tutti. -->
+            <TextView
+                android:id="@+id/widget_done_count"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="2/4"
+                android:textColor="#FFFFAB00"
+                android:textSize="17sp"
+                android:textStyle="bold"
+                android:maxLines="1"
+                android:visibility="gone"/>
+
+
             <ImageView android:id="@+id/widget_badge_1" android:layout_width="30dp" android:layout_height="30dp" android:layout_marginStart="4dp" android:padding="2dp" android:src="@drawable/wm_badge_icon" android:background="@drawable/widget_badge_done"/>
             <ImageView android:id="@+id/widget_badge_2" android:layout_width="30dp" android:layout_height="30dp" android:layout_marginStart="4dp" android:padding="2dp" android:src="@drawable/wm_badge_icon" android:background="@drawable/widget_badge_done"/>
             <ImageView android:id="@+id/widget_badge_3" android:layout_width="30dp" android:layout_height="30dp" android:layout_marginStart="4dp" android:padding="2dp" android:src="@drawable/wm_badge_icon" android:background="@drawable/widget_badge_pending" android:alpha="0.3"/>
@@ -57,11 +70,13 @@
         android:textSize="11sp"
         android:textStyle="bold"
         android:letterSpacing="0.12"
-        android:maxLines="1"/>
+        android:maxLines="1"
+        android:ellipsize="end"/>
 
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
+        android:layout_height="0dp"
+        android:layout_weight="1"
         android:layout_marginTop="6dp"
         android:orientation="horizontal"
         android:gravity="center_vertical">
@@ -104,7 +119,8 @@
                 android:text="2 giorni fa"
                 android:textColor="#8AFFFFFF"
                 android:textSize="13sp"
-                android:maxLines="1"/>
+                android:maxLines="1"
+        android:ellipsize="end"/>
         </LinearLayout>
 
         <FrameLayout
@@ -130,9 +146,9 @@
     <!-- Prime GIF della giornata, come le miniature della card in Home (bitmap dal codice). -->
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1"
-        android:layout_marginTop="12dp"
+        android:id="@+id/widget_thumbs"
+        android:layout_height="72dp"
+        android:layout_marginTop="10dp"
         android:orientation="horizontal"
         android:gravity="center">
         <ImageView android:id="@+id/widget_thumb_1" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:scaleType="fitCenter" android:src="@drawable/wm_badge_icon"/>
