@@ -31146,10 +31146,10 @@ if(l>0)g.F(0,B.d.MR(l*100)/100)}}k=A.a1(g,g.$ti.c)
 B.c.hJ(k)
 for(s=k.length,j=1/0,i=1;i<s;++i){h=k[i]-k[i-1]
 if(h<j)j=h}return isFinite(j)?B.d.bh(j,0.5,5):2.5},
-bfu(a,b,c){var s,r,q,p,o,n=b&&a>20?20:a*0.3,m=a-c
-if(m<c)return B.adS
+bfu(a,b,c){var s,r,q,p,o,n=b?0:a*0.3,m=b?0:1,l=B.d.jf(a-c,c)
+if(a<=0||l<m)return B.adS
 s=A.c([],t.QX)
-for(r=a*0.9-n,q=0;q<5;++q){p=B.k.bh(B.d.aE((n+r*q/4)/c),1,B.d.jf(m,c))
+for(r=a*0.9-n,q=0;q<5;++q){p=B.k.bh(B.d.aE((n+r*q/4)/c),m,l)
 o=q===4?120:45+15*q
 s.push(new A.a04(10-2*q,o,p*c))}return s},
 aZp(a){var s,r,q=A.c([],t.n)
