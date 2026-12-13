@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Widget basso (una riga di celle): muscolo, nome, streak e giorni fa, play. Stessi id degli altri layout. -->
+<!-- Widget basso (una riga di celle): muscolo, nome e giorni fa, play (lo streak sparisce per primo). Stessi id degli altri layout. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_root"
     android:layout_width="match_parent"
@@ -42,34 +42,15 @@
             android:letterSpacing="0.06"
             android:maxLines="1"/>
 
-        <LinearLayout
+        <TextView
+            android:id="@+id/widget_last"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:gravity="center_vertical">
-
-            <TextView
-                android:id="@+id/widget_streak"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginEnd="8dp"
-                android:text="&#x1F525; 12"
-                android:textColor="#FFFF9800"
-                android:textSize="13sp"
-                android:textStyle="bold"
-                android:maxLines="1"/>
-
-            <TextView
-                android:id="@+id/widget_last"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="2 giorni fa"
-                android:textColor="#8AFFFFFF"
-                android:textSize="11sp"
-                android:maxLines="1"
-                android:ellipsize="end"/>
-        </LinearLayout>
+            android:text="2 giorni fa"
+            android:textColor="#8AFFFFFF"
+            android:textSize="11sp"
+            android:maxLines="1"
+            android:ellipsize="end"/>
     </LinearLayout>
 
     <FrameLayout

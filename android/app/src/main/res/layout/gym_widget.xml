@@ -13,6 +13,7 @@
         android:layout_height="wrap_content"
         android:orientation="horizontal"
         android:gravity="center_vertical"
+        android:id="@+id/widget_streak_bar"
         android:background="@drawable/widget_streak_bg"
         android:paddingStart="10dp"
         android:paddingEnd="8dp"
@@ -140,5 +141,21 @@
                 android:layout_gravity="center"
                 android:src="@drawable/ic_widget_play"/>
         </FrameLayout>
+    </LinearLayout>
+
+    <!-- Prime GIF della giornata (bitmap dal codice), nascoste finché non c'è altezza. -->
+    <LinearLayout
+        android:id="@+id/widget_thumbs"
+        android:layout_width="match_parent"
+        android:layout_height="52dp"
+        android:layout_marginTop="8dp"
+        android:orientation="horizontal"
+        android:gravity="center"
+        android:visibility="gone">
+        <ImageView android:id="@+id/widget_thumb_1" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:scaleType="fitCenter"/>
+        <ImageView android:id="@+id/widget_thumb_2" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_marginStart="6dp" android:scaleType="fitCenter"/>
+        <ImageView android:id="@+id/widget_thumb_3" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_marginStart="6dp" android:scaleType="fitCenter"/>
+        <ImageView android:id="@+id/widget_thumb_4" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_marginStart="6dp" android:scaleType="fitCenter"/>
+        <ImageView android:id="@+id/widget_thumb_5" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_marginStart="6dp" android:scaleType="fitCenter"/>
     </LinearLayout>
 </LinearLayout>

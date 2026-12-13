@@ -106,12 +106,7 @@ class GymWidgetProvider : AppWidgetProvider() {
 
         // Fasce di dimensione (dp, larghezza x altezza): il launcher sceglie la più vicina che entra,
         // così a ogni ridimensionamento il contenuto si riorganizza invece di tagliarsi.
-        private val sizes = listOf(
-            SizeF(160f, 90f), SizeF(230f, 90f),
-            SizeF(160f, 140f), SizeF(230f, 140f), SizeF(330f, 140f),
-            SizeF(230f, 200f), SizeF(330f, 200f),
-            SizeF(230f, 280f), SizeF(330f, 280f)
-        )
+        private val sizes = listOf(160f, 230f, 330f).flatMap { w -> listOf(90f, 140f, 165f, 200f, 280f).map { SizeF(w, it) } }
 
         fun updateWidget(context: Context, appWidgetManager: AppWidgetManager, widgetId: Int) {
             val prefs = context.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
@@ -130,33 +125,55 @@ class GymWidgetProvider : AppWidgetProvider() {
         }
 
         private fun build(context: Context, prefs: SharedPreferences, w: Float, h: Float, thumbs: List<Bitmap>): RemoteViews {
+            // Rimpicciolendo (scelta dell'utente): sparisce prima lo streak, poi la riga di GIF, poi muscolo e nome;
+            // nel formato più piccolo restano la GIF del primo esercizio e il play.
             val layout = when {
-                h < 140f -> R.layout.gym_widget_row
-                h >= 200f && w >= 220f -> R.layout.gym_widget_large
+                h < 140f -> if (w < 220f) R.layout.gym_widget_tiny else R.layout.gym_widget_row
+                h >= 267f && w >= 220f -> R.layout.gym_widget_large
                 else -> R.layout.gym_widget
             }
             val large = layout == R.layout.gym_widget_large
             val views = RemoteViews(context.packageName, layout)
             try {
                 val accent = prefLong(prefs, "flutter.accent_color", 0xFF00F2FFL).toInt()
+                val muscle = muscleDrawable(prefs.getString("flutter.widget_next_muscle", "") ?: "")
+                views.setInt(R.id.widget_play_bg, "setColorFilter", accent)
+                if (layout == R.layout.gym_widget_tiny) {
+                    val first = thumbs.firstOrNull()
+                    if (first != null) views.setImageViewBitmap(R.id.widget_thumb_1, first)
+                    else views.setImageViewResource(R.id.widget_thumb_1, muscle)
+                    return finish(context, views)
+                }
                 val labels = jsonList(prefs, "flutter.widget_labels")
                 val names = jsonList(prefs, "flutter.widget_session_names")
                 val done = jsonList(prefs, "flutter.widget_done").toSet()
 
-                views.setTextViewText(R.id.widget_streak, "🔥 ${prefLong(prefs, "flutter.widget_streak", 0L)}")
                 views.setTextViewText(R.id.widget_workout, prefs.getString("flutter.widget_next_workout", "—") ?: "—")
                 views.setTextColor(R.id.widget_workout, accent)
                 views.setTextViewText(R.id.widget_last, lastLabel(prefs.getString("flutter.widget_next_last", "")?.toLongOrNull(), labels))
-                views.setImageViewResource(R.id.widget_muscle, muscleDrawable(prefs.getString("flutter.widget_next_muscle", "") ?: ""))
+                views.setImageViewResource(R.id.widget_muscle, muscle)
                 // Sotto i 220 dp il muscolo lascerebbe al nome pochi millimetri.
                 views.setViewVisibility(R.id.widget_muscle, if (w >= 220f) View.VISIBLE else View.GONE)
-                views.setInt(R.id.widget_play_bg, "setColorFilter", accent)
                 if (layout == R.layout.gym_widget_row) return finish(context, views)
 
                 labels.getOrNull(0)?.let { views.setTextViewText(R.id.widget_title, it) }
+                // Altezze in dp dei blocchi, margini compresi: titolo + riga principale 76/117, GIF 60/74, streak 31/44.
+                val pad = if (large) 32f else 24f
+                val thumbH = if (large) 74f else 60f
+                val room = h - pad - (if (large) 117f else 76f)
+                val n = if (room >= thumbH) minOf(thumbs.size, ((w - pad + 6f) / thumbH).toInt()) else 0
+                views.setViewVisibility(R.id.widget_thumbs, if (n == 0) View.GONE else View.VISIBLE)
+                for (i in thumbIds.indices) {
+                    if (i < n) views.setImageViewBitmap(thumbIds[i], thumbs[i])
+                    else views.setViewVisibility(thumbIds[i], View.GONE)
+                }
+                // Streak solo se le GIF ci sono già (o non ce ne sono da mostrare) e resta posto.
+                val streak = (n > 0 || thumbs.isEmpty()) && room - (if (n > 0) thumbH else 0f) >= (if (large) 44f else 31f)
+                views.setViewVisibility(R.id.widget_streak_bar, if (streak) View.VISIBLE else View.GONE)
+                if (!streak) return finish(context, views)
+                views.setTextViewText(R.id.widget_streak, "🔥 ${prefLong(prefs, "flutter.widget_streak", 0L)}")
                 // Badge come nella Home (fatti = cornice arancio, da fare = grigio spento) se ci stanno tutti,
                 // altrimenti il conteggio «2/4»: mostrarne solo alcuni sarebbe fuorviante.
-                val pad = if (large) 32f else 24f
                 val streakW = if (large) 90f else 64f
                 val badgeW = if (large) 34f else 25f
                 val shown = names.take(badgeIds.size)
@@ -171,15 +188,6 @@ class GymWidgetProvider : AppWidgetProvider() {
                     views.setViewVisibility(id, View.VISIBLE)
                     views.setInt(id, "setBackgroundResource", if (isDone) R.drawable.widget_badge_done else R.drawable.widget_badge_pending)
                     views.setInt(id, "setImageAlpha", if (isDone) 255 else 60)
-                }
-                if (large) {
-                    // Riga di miniature (72 dp) solo se c'è altezza; quante ne entrano nella larghezza a ~54 dp l'una.
-                    val n = if (h < 280f) 0 else minOf(thumbs.size, ((w - pad + 6f) / 60f).toInt())
-                    views.setViewVisibility(R.id.widget_thumbs, if (n == 0) View.GONE else View.VISIBLE)
-                    for (i in thumbIds.indices) {
-                        if (i < n) views.setImageViewBitmap(thumbIds[i], thumbs[i])
-                        else views.setViewVisibility(thumbIds[i], View.GONE)
-                    }
                 }
             } catch (_: Exception) {
                 views.setTextViewText(R.id.widget_workout, "GymApp")
