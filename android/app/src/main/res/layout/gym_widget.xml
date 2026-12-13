@@ -1,4 +1,5 @@
 ﻿<?xml version="1.0" encoding="utf-8"?>
+<!-- Stesso stile della Home: banner streak + card «Allenamento di oggi». I testi qui sono l'anteprima del selettore widget. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_root"
     android:layout_width="match_parent"
@@ -7,60 +8,72 @@
     android:background="@drawable/widget_background"
     android:padding="12dp">
 
-    <!-- HEADER: app name + streak -->
-    <RelativeLayout
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginBottom="6dp">
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_alignParentStart="true"
-            android:layout_centerVertical="true"
-            android:text="GymApp"
-            android:textColor="#80EAEEF4"
-            android:textSize="11sp"
-            android:textStyle="bold"
-            android:letterSpacing="0.05"/>
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:background="@drawable/widget_streak_bg"
+        android:paddingStart="10dp"
+        android:paddingEnd="8dp"
+        android:paddingTop="4dp"
+        android:paddingBottom="4dp">
 
         <TextView
             android:id="@+id/widget_streak"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_alignParentEnd="true"
-            android:layout_centerVertical="true"
-            android:text="0"
-            android:textColor="#FF1A1A1E"
-            android:textSize="13sp"
+            android:layout_marginEnd="8dp"
+            android:text="&#x1F525; 12"
+            android:textColor="#FFFF9800"
+            android:textSize="17sp"
             android:textStyle="bold"
-            android:background="@drawable/widget_badge_done"
-            android:paddingStart="10dp"
-            android:paddingEnd="10dp"
-            android:paddingTop="4dp"
-            android:paddingBottom="4dp"/>
-    </RelativeLayout>
+            android:maxLines="1"/>
 
-    <!-- MAIN CONTENT: muscle image + workout info -->
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="horizontal"
+            android:gravity="end|center_vertical">
+
+            <ImageView android:id="@+id/widget_badge_1" android:layout_width="22dp" android:layout_height="22dp" android:layout_marginStart="3dp" android:padding="1.5dp" android:src="@drawable/wm_badge_icon" android:background="@drawable/widget_badge_done"/>
+            <ImageView android:id="@+id/widget_badge_2" android:layout_width="22dp" android:layout_height="22dp" android:layout_marginStart="3dp" android:padding="1.5dp" android:src="@drawable/wm_badge_icon" android:background="@drawable/widget_badge_done"/>
+            <ImageView android:id="@+id/widget_badge_3" android:layout_width="22dp" android:layout_height="22dp" android:layout_marginStart="3dp" android:padding="1.5dp" android:src="@drawable/wm_badge_icon" android:background="@drawable/widget_badge_pending" android:alpha="0.3"/>
+            <ImageView android:id="@+id/widget_badge_4" android:layout_width="22dp" android:layout_height="22dp" android:layout_marginStart="3dp" android:padding="1.5dp" android:src="@drawable/wm_badge_icon" android:background="@drawable/widget_badge_pending" android:alpha="0.3"/>
+            <ImageView android:id="@+id/widget_badge_5" android:layout_width="22dp" android:layout_height="22dp" android:layout_marginStart="3dp" android:padding="1.5dp" android:src="@drawable/wm_badge_icon" android:visibility="gone"/>
+            <ImageView android:id="@+id/widget_badge_6" android:layout_width="22dp" android:layout_height="22dp" android:layout_marginStart="3dp" android:padding="1.5dp" android:src="@drawable/wm_badge_icon" android:visibility="gone"/>
+            <ImageView android:id="@+id/widget_badge_7" android:layout_width="22dp" android:layout_height="22dp" android:layout_marginStart="3dp" android:padding="1.5dp" android:src="@drawable/wm_badge_icon" android:visibility="gone"/>
+        </LinearLayout>
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/widget_title"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:text="ALLENAMENTO DI OGGI"
+        android:textColor="#8AFFFFFF"
+        android:textSize="9sp"
+        android:textStyle="bold"
+        android:letterSpacing="0.12"
+        android:maxLines="1"/>
+
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
         android:orientation="horizontal"
-        android:gravity="center_vertical"
-        android:layout_marginBottom="8dp">
+        android:gravity="center_vertical">
 
-        <!-- Muscle image: fitCenter keeps image inside rounded square -->
         <ImageView
             android:id="@+id/widget_muscle"
-            android:layout_width="60dp"
-            android:layout_height="60dp"
+            android:layout_width="56dp"
+            android:layout_height="56dp"
             android:layout_marginEnd="10dp"
-            android:background="@drawable/widget_muscle_bg"
-            android:padding="6dp"
-            android:scaleType="fitCenter"/>
+            android:scaleType="fitCenter"
+            android:src="@drawable/wm_push"/>
 
-        <!-- Workout text info -->
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
@@ -68,123 +81,49 @@
             android:orientation="vertical">
 
             <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="PROSSIMO"
-                android:textColor="#44EAEEF4"
-                android:textSize="9sp"
-                android:letterSpacing="0.1"
-                android:layout_marginBottom="2dp"/>
-
-            <TextView
                 android:id="@+id/widget_workout"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="Caricamento..."
-                android:textColor="#FFEAEEF4"
-                android:textSize="18sp"
+                android:layout_height="24dp"
+                android:gravity="center_vertical"
+                android:text="PUSH DAY"
+                android:textAllCaps="true"
+                android:textColor="#FF00F2FF"
+                android:textSize="16sp"
+                android:autoSizeTextType="uniform"
+                android:autoSizeMinTextSize="11sp"
+                android:autoSizeMaxTextSize="16sp"
                 android:textStyle="bold"
-                android:maxLines="2"
-                android:ellipsize="end"
-                android:lineSpacingMultiplier="1.1"/>
+                android:letterSpacing="0.06"
+                android:maxLines="1"/>
+
+            <TextView
+                android:id="@+id/widget_last"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:text="2 giorni fa"
+                android:textColor="#8AFFFFFF"
+                android:textSize="11sp"
+                android:maxLines="1"/>
         </LinearLayout>
 
-        <!-- Play button (circle) -->
-        <TextView
+        <FrameLayout
             android:id="@+id/widget_start_btn"
             android:layout_width="44dp"
             android:layout_height="44dp"
-            android:layout_marginStart="8dp"
-            android:gravity="center"
-            android:text="&#9654;"
-            android:textColor="#FF1A1A1E"
-            android:textSize="16sp"
-            android:textStyle="bold"
-            android:background="@drawable/widget_play_btn"/>
+            android:layout_marginStart="8dp">
+
+            <ImageView
+                android:id="@+id/widget_play_bg"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:src="@drawable/widget_play_btn"/>
+
+            <ImageView
+                android:layout_width="24dp"
+                android:layout_height="24dp"
+                android:layout_gravity="center"
+                android:src="@drawable/ic_widget_play"/>
+        </FrameLayout>
     </LinearLayout>
-
-    <!-- FOOTER: session muscle-icon badges (up to 7) -->
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="38dp"
-        android:orientation="horizontal"
-        android:gravity="center_vertical">
-
-        <ImageView
-            android:id="@+id/widget_badge_1"
-            android:layout_width="34dp"
-            android:layout_height="34dp"
-            android:layout_marginEnd="4dp"
-            android:padding="4dp"
-            android:scaleType="fitCenter"
-            android:background="@drawable/widget_badge_pending"/>
-
-        <ImageView
-            android:id="@+id/widget_badge_2"
-            android:layout_width="34dp"
-            android:layout_height="34dp"
-            android:layout_marginEnd="4dp"
-            android:padding="4dp"
-            android:scaleType="fitCenter"
-            android:background="@drawable/widget_badge_pending"/>
-
-        <ImageView
-            android:id="@+id/widget_badge_3"
-            android:layout_width="34dp"
-            android:layout_height="34dp"
-            android:layout_marginEnd="4dp"
-            android:padding="4dp"
-            android:scaleType="fitCenter"
-            android:background="@drawable/widget_badge_pending"/>
-
-        <ImageView
-            android:id="@+id/widget_badge_4"
-            android:layout_width="34dp"
-            android:layout_height="34dp"
-            android:layout_marginEnd="4dp"
-            android:padding="4dp"
-            android:scaleType="fitCenter"
-            android:background="@drawable/widget_badge_pending"/>
-
-        <ImageView
-            android:id="@+id/widget_badge_5"
-            android:layout_width="34dp"
-            android:layout_height="34dp"
-            android:layout_marginEnd="4dp"
-            android:padding="4dp"
-            android:scaleType="fitCenter"
-            android:background="@drawable/widget_badge_pending"/>
-
-        <ImageView
-            android:id="@+id/widget_badge_6"
-            android:layout_width="34dp"
-            android:layout_height="34dp"
-            android:layout_marginEnd="4dp"
-            android:padding="4dp"
-            android:scaleType="fitCenter"
-            android:background="@drawable/widget_badge_pending"/>
-
-        <ImageView
-            android:id="@+id/widget_badge_7"
-            android:layout_width="34dp"
-            android:layout_height="34dp"
-            android:padding="4dp"
-            android:scaleType="fitCenter"
-            android:background="@drawable/widget_badge_pending"/>
-
-        <!-- Spacer -->
-        <LinearLayout
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_weight="1"/>
-
-        <TextView
-            android:id="@+id/widget_progress_label"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="0/0"
-            android:textColor="#60EAEEF4"
-            android:textSize="11sp"/>
-    </LinearLayout>
-
 </LinearLayout>

@@ -1319,58 +1319,6 @@ Future<int> updateStreak(String dayName, List<String> totalSessionNames) async {
   await prefs.setString('last_session_date_$dayName', now.toIso8601String());
   await prefs.setString('last_workout_date', now.toIso8601String());
 
-  // Write widget data for the Android home screen widget
-  final nextSession = totalSessionNames.firstWhere(
-    (n) => !microDone.contains(n),
-    orElse: () => totalSessionNames.isNotEmpty ? totalSessionNames.first : '—',
-  );
-  await prefs.setInt('widget_streak', streak);
-  await prefs.setString('widget_next_workout', nextSession);
-  // Write session list for badge display
-  await prefs.setString('widget_session_names', jsonEncode(totalSessionNames.take(7).toList()));
-  // Write muscle image name for the next workout
-  const kBodyPartToMuscle = {
-    'petto': 'petto',
-    'schiena': 'dorso',
-    'dorso': 'dorso',
-    'gambe': 'gambe',
-    'spalle': 'spalle',
-    'braccia': 'braccia',
-    'core': '',
-    'full_body': 'push',
-    'cardio': '',
-    'glutei': 'glutei',
-    'altro': '',
-  };
-  try {
-    final routineStr = prefs.getString('client_routine');
-    if (routineStr != null) {
-      final routineList = jsonDecode(routineStr) as List<dynamic>;
-      final nextDay = routineList.cast<Map<String, dynamic>>().firstWhere(
-        (d) => d['dayName'] == nextSession,
-        orElse: () => <String, dynamic>{},
-      );
-      final bodyParts = nextDay['bodyParts'] as List<dynamic>? ?? [];
-      final firstPart = bodyParts.isNotEmpty ? bodyParts.first as String : '';
-      final nextMuscle = kBodyPartToMuscle[firstPart] ?? '';
-      await prefs.setString('widget_next_muscle', nextMuscle);
-
-      // Write per-session muscle names for badge icons (up to 7)
-      final sessionMuscles = totalSessionNames.take(7).map((name) {
-        try {
-          final day = routineList.cast<Map<String, dynamic>>().firstWhere(
-            (d) => d['dayName'] == name,
-            orElse: () => <String, dynamic>{},
-          );
-          final parts = day['bodyParts'] as List<dynamic>? ?? [];
-          final part = parts.isNotEmpty ? parts.first as String : '';
-          return kBodyPartToMuscle[part] ?? '';
-        } catch (_) { return ''; }
-      }).toList();
-      await prefs.setString('widget_session_muscles', jsonEncode(sessionMuscles));
-    }
-  } catch (_) {}
-
   // Gestisci il reset dei badge
   await manageBadgeReset();
 
@@ -6516,61 +6464,34 @@ class _ClientMainPageState extends State<ClientMainPage>
     _loadData();
   }
 
+  /// Widget home (GymWidgetProvider.kt): stesso giorno, immagine e «N giorni fa» della card
+  /// «Allenamento di oggi», badge come la streak della Home. Le etichette vanno nella lingua dell'app.
   Future<void> _updateWidgetData() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      final streakData = await getStreakData();
-      final doneNames = streakData.done;
-      String nextWorkout = '—';
-      WorkoutDay? nextDay;
-      for (final day in myRoutine) {
-        if (!doneNames.contains(day.dayName)) {
-          nextWorkout = day.dayName;
-          nextDay = day;
-          break;
-        }
-      }
-      if (nextWorkout == '—' && myRoutine.isNotEmpty) {
-        nextWorkout = myRoutine.first.dayName;
-        nextDay = myRoutine.first;
-      }
-      await prefs.setInt('widget_streak', streakData.count);
-      await prefs.setString('widget_next_workout', nextWorkout);
-      final sessionNames = myRoutine.take(7).map((d) => d.dayName).toList();
-      await prefs.setString('widget_session_names', jsonEncode(sessionNames));
-      const kBodyPartToMuscle = {
-        'petto': 'petto', 'schiena': 'dorso', 'dorso': 'dorso',
-        'gambe': 'gambe', 'spalle': 'spalle', 'braccia': 'braccia',
-        'core': '', 'full_body': 'push', 'cardio': '', 'glutei': 'glutei', 'altro': '',
-      };
-      String muscleForDay(WorkoutDay d) {
-        // 1. Use muscleImage field if available
-        if (d.muscleImage != null && d.muscleImage!.isNotEmpty) {
-          final key = d.muscleImage!.replaceAll(RegExp(r'\.\w+$'), '').toLowerCase();
-          return kBodyPartToMuscle[key] ?? key;
-        }
-        // 2. Use bodyParts list
-        if (d.bodyParts.isNotEmpty) {
-          return kBodyPartToMuscle[d.bodyParts.first] ?? '';
-        }
-        // 3. Infer from exercises via catalog
-        final catCounts = <String, int>{};
-        for (final ex in d.exercises) {
-          final info = resolveExerciseInfo(ex.name);
-          if (info != null && info.category.isNotEmpty && info.category != 'altro') {
-            catCounts[info.category] = (catCounts[info.category] ?? 0) + 1;
-          }
-        }
-        if (catCounts.isEmpty) return '';
-        final top = catCounts.entries.reduce((a, b) => a.value >= b.value ? a : b).key;
-        return kBodyPartToMuscle[top] ?? top;
-      }
-      final nextMuscle = nextDay != null ? muscleForDay(nextDay) : '';
-      await prefs.setString('widget_next_muscle', nextMuscle);
-      final sessionMuscles = myRoutine.take(7).map(muscleForDay).toList();
-      await prefs.setString('widget_session_muscles', jsonEncode(sessionMuscles));
-      try { await _gymFileChannel.invokeMethod('updateWidget'); } catch (_) {}
+      final streak = await getStreakData();
+      final day = _widgetDay();
+      final last = day == null ? null : _lastTrainedDate(day);
+      await prefs.setInt('widget_streak', streak.count);
+      await prefs.setString('widget_next_workout', day?.dayName ?? '—');
+      await prefs.setString('widget_next_muscle', (day?.muscleImage ?? '').split('.').first.toLowerCase());
+      await prefs.setString('widget_next_last', last == null ? '' : '${last.millisecondsSinceEpoch}');
+      await prefs.setString('widget_session_names', jsonEncode(myRoutine.take(7).map((d) => d.dayName).toList()));
+      await prefs.setString('widget_done', jsonEncode(streak.done.toList()));
+      await prefs.setString('widget_next_gifs', jsonEncode([
+        for (final e in day?.exercises ?? const <ExerciseConfig>[]) ?exerciseGifPath(e.name, e.gifFilename),
+      ].take(5).toList()));
+      await prefs.setString('widget_labels', jsonEncode([
+        AppL.todaysWorkout.toUpperCase(), AppL.today, AppL.yesterday, AppL.daysAgo, AppL.neverTrained,
+      ]));
+      await _gymFileChannel.invokeMethod('updateWidget');
     } catch (_) {}
+  }
+
+  WorkoutDay? _widgetDay() {
+    if (myRoutine.isEmpty) return null;
+    final name = _suggestedWorkoutName();
+    return myRoutine.firstWhere((d) => d.dayName == name, orElse: () => myRoutine.first);
   }
 
   Future<void> _maybeStartWorkoutFromWidget() async {
@@ -6582,15 +6503,10 @@ class _ClientMainPageState extends State<ClientMainPage>
       if (DateTime.now().millisecondsSinceEpoch - ts > 10000) return;
       await prefs.remove('widget_start_workout_ts');
       if (myRoutine.isEmpty || !mounted) return;
-      final streakData = await getStreakData();
-      WorkoutDay? nextDay;
-      for (final day in myRoutine) {
-        if (!streakData.done.contains(day.dayName)) { nextDay = day; break; }
-      }
-      nextDay ??= myRoutine.first;
-      if (!mounted) return;
+      final nextDay = _widgetDay();
+      if (nextDay == null || !mounted) return;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _startWorkout(nextDay!);
+        if (mounted) _startWorkout(nextDay);
       });
     } catch (_) {}
   }
