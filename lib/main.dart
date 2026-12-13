@@ -12708,7 +12708,10 @@ class _WorkoutEngineState extends State<WorkoutEngine>
     // ponytail: senza storico non c'è un top set da cui partire, niente proposta
     final top = _plan(ex, 1).kg;
     final step = ex.useQuarterStep ? 1.25 : ex.useEvenStep ? 2.0 : ex.useSingleStep ? 1.0 : 2.5;
-    final sets = warmupSets(top, step: step);
+    final info = exerciseInfoFor(ex.name, ex.gifFilename);
+    final bar = RegExp('barbell|bilanciere', caseSensitive: false)
+        .hasMatch('${ex.name} ${info?.name ?? ''} ${info?.nameEn ?? ''}');
+    final sets = warmupSets(top, step: step, bar: bar);
     if (sets.isEmpty) return;
     final at = exI;
     showDialog<bool>(

@@ -144,13 +144,15 @@ void main() {
     expect(refReps(last, 2, 80, 8), 8);
     expect(refReps(last, 3, 75, 10), 10);
   });
-  test('avvicinamento: carico su, reps giù, niente sotto i 10 kg', () {
+  test('avvicinamento: sempre 5 serie 10-8-6-4-2, barra vuota, anche con pesi bassi', () {
     final w = warmupSets(120);
-    expect([for (final s in w) s.w], [47.5, 65.0, 85.0, 95.0, 107.5]);
-    expect([for (final s in w) s.r], [10, 6, 4, 2, 1]);
+    expect([for (final s in w) s.w], [35.0, 55.0, 72.5, 90.0, 107.5]);
+    expect([for (final s in w) s.r], [10, 8, 6, 4, 2]);
     expect([for (final s in w) s.rest], [45, 60, 75, 90, 120]);
-    expect(warmupSets(37.5).length, 3);
-    expect(warmupSets(12, step: 2.5).every((s) => s.w < 12), true);
-    expect(warmupSets(8), isEmpty);
+    expect([for (final s in warmupSets(120, bar: true)) s.w], [20.0, 42.5, 65.0, 85.0, 107.5]);
+    expect([for (final s in warmupSets(10)) s.w], [2.5, 5.0, 5.0, 7.5, 7.5]);
+    expect([for (final s in warmupSets(5, step: 1)) s.w], [2.0, 2.0, 3.0, 4.0, 4.0]);
+    expect(warmupSets(2.5), isEmpty);
+    expect(warmupSets(0), isEmpty);
   });
 }

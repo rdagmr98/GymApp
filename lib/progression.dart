@@ -101,26 +101,20 @@ double weightStep(Iterable history, String exercise) {
 
 typedef WarmupSet = ({double w, int r, int rest});
 
-/// Avvicinamento al top set di [top] kg: carico che sale, reps che scendono, recupero (s) che si allunga.
-/// Più serie con carichi più alti; pesi arrotondati a [step]. Vuota sotto i 10 kg.
-List<WarmupSet> warmupSets(double top, {double step = 2.5}) {
-  // ponytail: soglie e percentuali fisse, sono la manopola da tarare se l'utente le trova leggere o pesanti
-  const scale = <int, List<(double, int)>>{
-    2: [(0.50, 8), (0.75, 3)],
-    3: [(0.50, 8), (0.70, 4), (0.85, 2)],
-    4: [(0.40, 10), (0.60, 5), (0.75, 3), (0.90, 1)],
-    5: [(0.40, 10), (0.55, 6), (0.70, 4), (0.80, 2), (0.90, 1)],
-  };
-  final n = top >= 100 ? 5 : top >= 60 ? 4 : top >= 30 ? 3 : top >= 10 ? 2 : 0;
-  final ws = <(double, int)>[];
-  for (final (p, r) in scale[n] ?? const <(double, int)>[]) {
-    final w = (top * p / step).round() * step;
-    // arrotondando, due serie possono finire sullo stesso peso o sul top set: si tengono solo i salti veri
-    if (w > 0 && w < top && (ws.isEmpty || w > ws.last.$1)) ws.add((w, r));
-  }
+/// Avvicinamento al top set di [top] kg: sempre 5 serie da 10-8-6-4-2 reps, carico che sale dal 30%
+/// (barra vuota se [bar]) al 90%, pesi arrotondati a [step]; con carichi bassi qualche peso si ripete.
+/// Vuota solo se sotto il top set non c'è nemmeno un passo di peso.
+List<WarmupSet> warmupSets(double top, {double step = 2.5, bool bar = false}) {
+  // ponytail: 30% / 90% e barra da 20 kg fissi, sono la manopola da tarare se l'utente le trova leggere o pesanti
+  final lo = bar && top > 20 ? 20.0 : top * 0.3, hi = top * 0.9;
+  if (top - step < step) return const [];
   return [
-    for (var i = 0; i < ws.length; i++)
-      (w: ws[i].$1, r: ws[i].$2, rest: i == ws.length - 1 ? 120 : 45 + 15 * i),
+    for (var i = 0; i < 5; i++)
+      (
+        w: ((lo + (hi - lo) * i / 4) / step).round().clamp(1, (top - step) ~/ step) * step,
+        r: 10 - 2 * i,
+        rest: i == 4 ? 120 : 45 + 15 * i,
+      ),
   ];
 }
 
