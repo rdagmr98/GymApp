@@ -99,6 +99,31 @@ double weightStep(Iterable history, String exercise) {
   return step.isFinite ? step.clamp(0.5, 5.0) : 2.5;
 }
 
+typedef WarmupSet = ({double w, int r, int rest});
+
+/// Avvicinamento al top set di [top] kg: carico che sale, reps che scendono, recupero (s) che si allunga.
+/// Più serie con carichi più alti; pesi arrotondati a [step]. Vuota sotto i 10 kg.
+List<WarmupSet> warmupSets(double top, {double step = 2.5}) {
+  // ponytail: soglie e percentuali fisse, sono la manopola da tarare se l'utente le trova leggere o pesanti
+  const scale = <int, List<(double, int)>>{
+    2: [(0.50, 8), (0.75, 3)],
+    3: [(0.50, 8), (0.70, 4), (0.85, 2)],
+    4: [(0.40, 10), (0.60, 5), (0.75, 3), (0.90, 1)],
+    5: [(0.40, 10), (0.55, 6), (0.70, 4), (0.80, 2), (0.90, 1)],
+  };
+  final n = top >= 100 ? 5 : top >= 60 ? 4 : top >= 30 ? 3 : top >= 10 ? 2 : 0;
+  final ws = <(double, int)>[];
+  for (final (p, r) in scale[n] ?? const <(double, int)>[]) {
+    final w = (top * p / step).round() * step;
+    // arrotondando, due serie possono finire sullo stesso peso o sul top set: si tengono solo i salti veri
+    if (w > 0 && w < top && (ws.isEmpty || w > ws.last.$1)) ws.add((w, r));
+  }
+  return [
+    for (var i = 0; i < ws.length; i++)
+      (w: ws[i].$1, r: ws[i].$2, rest: i == ws.length - 1 ? 120 : 45 + 15 * i),
+  ];
+}
+
 /// Andamento di sessioni dello stesso allenamento, in ordine di data ({esercizio: punteggio serie migliore}):
 /// parte da 100 e a ogni sessione cambia come la somma degli esercizi IN COMUNE con la sessione prima.
 /// Così sostituire, aggiungere o togliere un esercizio dalla scheda non sposta l'andamento.

@@ -399,6 +399,12 @@ class _ClientGymAppState extends State<ClientGymApp> {
           theme: _buildLightTheme(accent),
           darkTheme: _buildTheme(accent),
           themeMode: themeMode,
+          // Android 15+ con targetSdk 35+ impone l'edge-to-edge (setDecorFitsSystemWindows ignorato): con i 3 tasti
+          // la barra copriva i pulsanti in fondo. Tutto sopra la barra, anche bottom sheet e dialog.
+          builder: (context, child) => ColoredBox(
+            color: Theme.of(context).scaffoldBackgroundColor,
+            child: SafeArea(top: false, left: false, right: false, child: child!),
+          ),
           home: const GymAppHome(),
         ),
       ),
@@ -10719,6 +10725,10 @@ class _WorkoutEngineState extends State<WorkoutEngine>
   bool _displayInPounds = false;
   bool _disableWeightKeyboard = false;
   bool _awaitingFirstExerciseStart = true;
+  // Avvicinamento ai carichi: serie di riscaldamento ancora da fare sull'esercizio corrente, mai salvate
+  List<WarmupSet> _warmup = [];
+  int _warmupTot = 0;
+  final Set<String> _warmupAsked = {};
   /// Ordine della scheda. La sessione può cambiarlo (Occupato, parti da un altro), il disco no.
   late final List<ExerciseConfig> _origExercises;
   // ponytail: un nativo caricato per posizione; visto e uscito di scena se ne carica uno nuovo
@@ -12680,10 +12690,102 @@ class _WorkoutEngineState extends State<WorkoutEngine>
     _avviaTimerConTempo(pause);
   }
 
+  String _kg(double w) => '${formatWeightValue(w, usePounds: _displayInPounds)} ${_displayInPounds ? 'lb' : 'kg'}';
+
+  static String _muscolo(ExerciseConfig e) =>
+      (exerciseInfoFor(e.name, e.gifFilename)?.primaryMuscle ?? '').split(RegExp(r'[,(]')).first.trim().toLowerCase();
+
+  /// Primo esercizio della sessione o primo del suo muscolo: propone l'avvicinamento al top set, una volta per esercizio.
+  void _forseProponiAvvicinamento() {
+    if (widget.demoMode || isRestingFullScreen || _showWorkoutReadyScreen) return;
+    final ex = widget.day.exercises[exI];
+    if (ex.isCardio || ex.supersetGroup > 0 || setN != 1 || currentExSeries.isNotEmpty) return;
+    if (eserciziCompletati.contains(ex.name) || !_warmupAsked.add(ex.name)) return;
+    final m = _muscolo(ex);
+    final fatti = widget.day.exercises
+        .where((e) => e != ex && (eserciziCompletati.contains(e.name) || e.results.isNotEmpty));
+    if (fatti.isNotEmpty && (m.isEmpty || fatti.any((e) => _muscolo(e) == m))) return;
+    // ponytail: senza storico non c'è un top set da cui partire, niente proposta
+    final top = _plan(ex, 1).kg;
+    final step = ex.useQuarterStep ? 1.25 : ex.useEvenStep ? 2.0 : ex.useSingleStep ? 1.0 : 2.5;
+    final sets = warmupSets(top, step: step);
+    if (sets.isEmpty) return;
+    final at = exI;
+    showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(AppL.warmupTitle),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(AppL.warmupMsg, style: TextStyle(fontSize: 13, color: _isDarkCtx(ctx) ? Colors.white60 : Colors.black54)),
+              const SizedBox(height: 14),
+              for (final s in sets)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [_pill(ctx, _kg(s.w), fontSize: 18), const SizedBox(width: 10), _pill(ctx, '${s.r} reps', fontSize: 18)],
+                  ),
+                ),
+              _pill(ctx, 'TOP SET  ${_kg(top)}', fontSize: 18, color: Theme.of(ctx).colorScheme.primary),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(AppL.skip)),
+          ElevatedButton(onPressed: () => Navigator.pop(ctx, true), child: Text(AppL.warmupStart)),
+        ],
+      ),
+    ).then((ok) {
+      if (ok == true && mounted && exI == at && currentExSeries.isEmpty) {
+        setState(() {
+          _warmup = List.of(sets);
+          _warmupTot = sets.length;
+        });
+      }
+    });
+  }
+
+  /// Serie di avvicinamento fatta: non si salva, parte il suo recupero.
+  void _fattaAvvicinamento() {
+    final s = _warmup.removeAt(0);
+    setState(() => isRestingFullScreen = true);
+    _triggerTimer(s.rest, force: true);
+  }
+
+  Widget _buildWarmupPanel(Color accent) {
+    final s = _warmup.first;
+    return Center(
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              '${AppL.warmupUpper} ${_warmupTot - _warmup.length + 1}/$_warmupTot',
+              style: TextStyle(color: accent, fontSize: 14, letterSpacing: 3, fontWeight: FontWeight.w800),
+            ),
+            const SizedBox(height: 18),
+            Wrap(
+              alignment: WrapAlignment.center,
+              spacing: 14,
+              runSpacing: 10,
+              children: [_pill(context, _kg(s.w), fontSize: 34), _pill(context, '${s.r} reps', fontSize: 34)],
+            ),
+            const SizedBox(height: 14),
+            TextButton(onPressed: () => setState(() => _warmup = []), child: Text(AppL.skip.toUpperCase())),
+          ],
+        ),
+      ),
+    );
+  }
+
   void _cambiaEsercizioMethod(int nuovoIndice) {
     _shownSuggestions.clear();
     _stopCardioTimer();
     setState(() {
+      _warmup = [];
       widget.day.exercises[exI].results = List.from(currentExSeries);
       exI = nuovoIndice;
       var nuovoEx = widget.day.exercises[exI];
@@ -13511,6 +13613,11 @@ class _WorkoutEngineState extends State<WorkoutEngine>
 
     // CONTROLLO CRUCIALE: L'esercizio attuale è nella lista dei completati?
     bool giaFatto = eserciziCompletati.contains(ex.name);
+    if (!_warmupAsked.contains(ex.name)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _forseProponiAvvicinamento();
+      });
+    }
 
     return PopScope(
       canPop: false,
@@ -13590,7 +13697,7 @@ class _WorkoutEngineState extends State<WorkoutEngine>
         ),
         body: GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onTap: _showWorkoutReadyScreen
+          onTap: _showWorkoutReadyScreen || _warmup.isNotEmpty
               ? null
               : () => _triggerTimer(timeToUse, force: false),
           child: Column(
@@ -13654,6 +13761,8 @@ class _WorkoutEngineState extends State<WorkoutEngine>
                   Expanded(child: Center(child: _buildBoxEsercizioCompletato()))
                 else if (ex.isCardio)
                   Expanded(child: _buildCardioCountdownWidget(ex, accent))
+                else if (_warmup.isNotEmpty)
+                  Expanded(child: _buildWarmupPanel(accent))
                 else
                   Expanded(
                     child: Stack(
@@ -13745,8 +13854,8 @@ class _WorkoutEngineState extends State<WorkoutEngine>
                               on: widget.demoMode && _demoStep == 3,
                         hint: AppL.demoGuideConfirm,
                               child: ElevatedButton(
-                                onPressed: _confermaSerie,
-                                child: Text(AppL.confirmSeries),
+                                onPressed: _warmup.isNotEmpty ? _fattaAvvicinamento : _confermaSerie,
+                                child: Text(_warmup.isNotEmpty ? AppL.warmupDone : AppL.confirmSeries),
                               ),
                             ),
                     ),
@@ -14338,7 +14447,8 @@ class _WorkoutEngineState extends State<WorkoutEngine>
       Future.delayed(suggDelay, () {
         if (!mounted || !_showWeightSuggestion) return;
         final p = _plan(ex, setN);
-        if (p.aumento) _showSuggestionOverlay(isWeight: true, targetReps: p.target);
+        // in avvicinamento il «più peso» arriva al recupero prima del top set
+        if (p.aumento && _warmup.isEmpty) _showSuggestionOverlay(isWeight: true, targetReps: p.target);
       });
     });
     // GIF del prossimo esercizio
@@ -14371,6 +14481,7 @@ class _WorkoutEngineState extends State<WorkoutEngine>
     final bool sameEx = prossimoConfig != null && prossimoConfig.name == ex.name;
     final int nextSet = sameEx ? setN : 1;
     final int totSets = prossimoConfig?.targetSets ?? 0;
+    final WarmupSet? wu = sameEx && _warmup.isNotEmpty ? _warmup.first : null;
     final ProgressionPlan? nextPlan =
         prossimoConfig == null || prossimoConfig.isCardio ? null : _plan(prossimoConfig, nextSet);
     final bool dark = _isDarkCtx(context);
@@ -14535,7 +14646,9 @@ class _WorkoutEngineState extends State<WorkoutEngine>
                                                           borderRadius: BorderRadius.circular(100),
                                                         ),
                                                         child: Text(
-                                                          '${AppL.sets.toUpperCase()} $nextSet/$totSets',
+                                                          wu != null
+                                                              ? '${AppL.warmupUpper} ${_warmupTot - _warmup.length + 1}/$_warmupTot'
+                                                              : '${AppL.sets.toUpperCase()} $nextSet/$totSets',
                                                           style: TextStyle(color: accent, fontSize: 13, fontWeight: FontWeight.w800),
                                                         ),
                                                       ),
@@ -14551,7 +14664,15 @@ class _WorkoutEngineState extends State<WorkoutEngine>
                                                   textAlign: TextAlign.center,
                                                   style: TextStyle(color: fg, fontSize: 18, fontWeight: FontWeight.w700, height: 1.2),
                                                 ),
-                                                if (lastReps > 0 || nextPlan != null) ...[
+                                                if (wu != null) ...[
+                                                  const SizedBox(height: 12),
+                                                  Wrap(
+                                                    alignment: WrapAlignment.center,
+                                                    spacing: 10,
+                                                    runSpacing: 8,
+                                                    children: [_pill(context, _kg(wu.w), fontSize: 22), _pill(context, '${wu.r} reps', fontSize: 22)],
+                                                  ),
+                                                ] else if (lastReps > 0 || nextPlan != null) ...[
                                                   const SizedBox(height: 8),
                                                   Row(
                                                     mainAxisSize: MainAxisSize.min,

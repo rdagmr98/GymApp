@@ -428,6 +428,11 @@ class AppL {
     'noServerAutoVerifyNote': {'it': 'Senza server la verifica automatica non e possibile: la conferma viene salvata localmente su questo dispositivo.', 'en': 'Automatic verification is not possible here without a server: confirmation is stored locally on this device.', 'es': 'Sin servidor no es posible la verificación automática: la confirmación se guarda localmente en este dispositivo.', 'pt': 'Sem servidor a verificação automática não é possível: a confirmação é salva localmente neste dispositivo.', 'fr': 'Sans serveur, la vérification automatique est impossible : la confirmation est enregistrée localement sur cet appareil.', 'de': 'Ohne Server ist eine automatische Prüfung nicht möglich: Die Bestätigung wird lokal auf diesem Gerät gespeichert.', 'el': 'Χωρίς διακομιστή δεν είναι δυνατή η αυτόματη επαλήθευση: η επιβεβαίωση αποθηκεύεται τοπικά σε αυτή τη συσκευή.', 'ar': 'بدون خادم لا يمكن التحقق التلقائي: يتم حفظ التأكيد محلياً على هذا الجهاز.', 'pl': 'Bez serwera automatyczna weryfikacja nie jest możliwa: potwierdzenie jest zapisywane lokalnie na tym urządzeniu.', 'ro': 'Fără server verificarea automată nu este posibilă: confirmarea este salvată local pe acest dispozitiv.', 'hu': 'Szerver nélkül az automatikus ellenőrzés nem lehetséges: a megerősítés helyben tárolódik ezen az eszközön.'},
     'pickAnotherSet': {'it': 'Scegli un\'altra serie', 'en': 'Pick another set', 'es': 'Elige otra serie', 'pt': 'Escolher outra série', 'fr': 'Choisir une autre série', 'de': 'Anderen Satz wählen', 'el': 'Επιλογή άλλου σετ', 'ar': 'اختر مجموعة أخرى', 'pl': 'Wybierz inną serię', 'ro': 'Alege alt set', 'hu': 'Másik sorozat választása'},
     'setsDoneTitle': {'it': 'Serie fatte', 'en': 'Sets done', 'es': 'Series hechas', 'pt': 'Séries feitas', 'fr': 'Séries faites', 'de': 'Erledigte Sätze', 'el': 'Ολοκληρωμένα σετ', 'ar': 'المجموعات المنجزة', 'pl': 'Wykonane serie', 'ro': 'Seturi făcute', 'hu': 'Elvégzett sorozatok'},
+    'warmupTitle': {'it': 'Avvicinamento ai carichi?', 'en': 'Warm-up ramp?', 'es': '¿Series de aproximación?', 'fr': 'Séries d\'approche ?', 'de': 'Aufwärmsätze?', 'pt': 'Séries de aproximação?'},
+    'warmupMsg': {'it': 'Serie leggere che salgono fino quasi al top set, con il recupero cronometrato. Non finiscono nello storico.', 'en': 'Lighter sets ramping up to your top set, with timed rest. They are not saved in your history.'},
+    'warmupStart': {'it': 'Avvia', 'en': 'Start', 'es': 'Empezar', 'fr': 'Démarrer', 'de': 'Starten', 'pt': 'Iniciar'},
+    'warmupUpper': {'it': 'AVVICINAMENTO', 'en': 'WARM-UP', 'es': 'APROXIMACIÓN', 'fr': 'APPROCHE', 'de': 'AUFWÄRMEN', 'pt': 'APROXIMAÇÃO'},
+    'warmupDone': {'it': 'FATTA', 'en': 'DONE', 'es': 'HECHA', 'fr': 'FAITE', 'de': 'ERLEDIGT', 'pt': 'FEITA'},
     'nextSetUpper': {'it': 'PROSSIMA SERIE', 'en': 'NEXT SET', 'es': 'SIGUIENTE SERIE', 'pt': 'PRÓXIMA SÉRIE', 'fr': 'PROCHAIN SET', 'de': 'NÄCHSTER SATZ', 'el': 'ΕΠΟΜΕΝΟ ΣΕΤ', 'ar': 'المجموعة التالية', 'pl': 'NASTĘPNA SERIA', 'ro': 'SETUL URMĂTOR', 'hu': 'KÖVETKEZŐ SOROZAT'},
     'nextExerciseUpper': {'it': 'PROSSIMO ESERCIZIO', 'en': 'NEXT EXERCISE', 'es': 'SIGUIENTE EJERCICIO', 'pt': 'PRÓXIMO EXERCÍCIO', 'fr': 'PROCHAIN EXERCICE', 'de': 'NÄCHSTE ÜBUNG', 'el': 'ΕΠΟΜΕΝΗ ΑΣΚΗΣΗ', 'ar': 'التمرين التالي', 'pl': 'NASTĘPNE ĆWICZENIE', 'ro': 'EXERCIȚIUL URMĂTOR', 'hu': 'KÖVETKEZŐ GYAKORLAT'},
     'targetUpper': {'it': 'OBIETTIVO', 'en': 'TARGET', 'es': 'OBJETIVO', 'pt': 'META', 'fr': 'OBJECTIF', 'de': 'ZIEL', 'el': 'ΣΤΟΧΟΣ', 'ar': 'الهدف', 'pl': 'CEL', 'ro': 'ȚINTĂ', 'hu': 'CÉL'},
@@ -845,6 +850,11 @@ class AppL {
   static String get noServerAutoVerifyNote => _t('noServerAutoVerifyNote');
   static String get pickAnotherSet => _t('pickAnotherSet');
   static String get setsDoneTitle => _t('setsDoneTitle');
+  static String get warmupTitle => _t('warmupTitle');
+  static String get warmupMsg => _t('warmupMsg');
+  static String get warmupStart => _t('warmupStart');
+  static String get warmupUpper => _t('warmupUpper');
+  static String get warmupDone => _t('warmupDone');
   static String get nextSetUpper => _t('nextSetUpper');
   static String get nextExerciseUpper => _t('nextExerciseUpper');
   static String get targetUpper => _t('targetUpper');

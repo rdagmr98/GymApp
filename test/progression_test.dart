@@ -144,4 +144,13 @@ void main() {
     expect(refReps(last, 2, 80, 8), 8);
     expect(refReps(last, 3, 75, 10), 10);
   });
+  test('avvicinamento: carico su, reps giù, niente sotto i 10 kg', () {
+    final w = warmupSets(120);
+    expect([for (final s in w) s.w], [47.5, 65.0, 85.0, 95.0, 107.5]);
+    expect([for (final s in w) s.r], [10, 6, 4, 2, 1]);
+    expect([for (final s in w) s.rest], [45, 60, 75, 90, 120]);
+    expect(warmupSets(37.5).length, 3);
+    expect(warmupSets(12, step: 2.5).every((s) => s.w < 12), true);
+    expect(warmupSets(8), isEmpty);
+  });
 }
