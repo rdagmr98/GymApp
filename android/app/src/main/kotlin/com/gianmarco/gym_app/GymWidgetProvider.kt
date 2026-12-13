@@ -158,7 +158,7 @@ class GymWidgetProvider : AppWidgetProvider() {
          * nel formato più piccolo restano la GIF del primo esercizio e il play.
          * - una riga di celle: muscolo, nome, GIF se la larghezza avanza, play (sotto 230 dp: GIF + play);
          * - circa due righe: due blocchi, riga principale e GIF, con lo streak accanto alle GIF se c'è larghezza;
-         * - da circa tre righe: streak con badge, titolo, riga principale, GIF.
+         * - da circa tre righe: streak grande con i badge distribuiti, riga principale, GIF (niente titolo).
          * Tutti i lati crescono con lo spazio, così nei formati grandi niente resta minuscolo.
          */
         private fun build(context: Context, prefs: SharedPreferences, w: Float, h: Float, thumbs: List<Bitmap>): RemoteViews {
@@ -226,16 +226,16 @@ class GymWidgetProvider : AppWidgetProvider() {
                         mainRow(v, minOf(ih - bottom - gap, 170f), iw)
                     }
                     else -> {
-                        labels.getOrNull(0)?.let { v.setTextViewText(R.id.widget_title, it) }
-                        val s = (ih * 0.15f).coerceIn(48f, 84f)
+                        // Niente titolo «Allenamento di oggi» (scelta dell'utente): quello spazio va allo streak.
+                        val s = (ih * 0.24f).coerceIn(60f, 120f)
                         val (k, t) = fit(thumbs.size, minOf(ih * 0.27f, 150f), iw)
                         showThumbs(v, thumbs, k, t)
                         streakBar(v, prefs, iw, s)
                         var gap = 12f
-                        var m = ih - s - 16f - 6f - gap - (if (k > 0) t + gap else 0f)
+                        var m = ih - s - gap - (if (k > 0) t + gap else 0f)
                         // Lo spazio che avanza oltre una riga principale già grande va negli stacchi fra i blocchi.
                         if (m > 170f) { gap += (m - 170f) / (if (k > 0) 2 else 1); m = 170f }
-                        v.top(R.id.widget_title, gap)
+                        v.top(R.id.widget_main, gap)
                         v.top(R.id.widget_thumbs, gap)
                         mainRow(v, m, iw)
                     }
@@ -281,15 +281,17 @@ class GymWidgetProvider : AppWidgetProvider() {
             val n = prefLong(prefs, "flutter.widget_streak", 0L)
             v.setViewVisibility(R.id.widget_streak_bar, View.VISIBLE)
             v.box(R.id.widget_streak_bar, null, barH)
-            val f = (barH * 0.48f).coerceIn(15f, 40f)
+            val f = (barH * 0.46f).coerceIn(15f, 52f)
             v.font(R.id.widget_streak, f)
             v.setTextViewText(R.id.widget_streak, "🔥 $n")
             val names = jsonList(prefs, "flutter.widget_session_names").take(badgeIds.size)
             val done = jsonList(prefs, "flutter.widget_done").toSet()
-            val bs = (barH * 0.62f).coerceIn(18f, 48f)
-            // Larghezza del testo stimata: fiamma ~1,6 em più ~0,62 em per cifra; 20 dp di padding.
-            val free = barW - 20f - f * (1.6f + 0.62f * n.toString().length) - 8f
-            val all = names.isNotEmpty() && names.size * (bs + 4f) <= free
+            // Larghezza del testo stimata (per eccesso): fiamma ~1,7 em più ~0,62 em per cifra; 22 dp di padding.
+            val free = barW - 22f - f * (1.7f + 0.62f * n.toString().length)
+            // Badge grandi quanto permette la striscia, poi distribuiti con stacchi uguali su tutto lo spazio libero.
+            val bs = if (names.isEmpty()) 0f else minOf(barH * 0.74f, 72f, (free - (names.size + 1) * 4f) / names.size)
+            val all = names.isNotEmpty() && bs >= 18f
+            val spread = if (all) (free - names.size * bs) / (names.size + 1) else 4f
             v.font(R.id.widget_done_count, f * 0.72f)
             v.setViewVisibility(R.id.widget_done_count, if (all || names.isEmpty()) View.GONE else View.VISIBLE)
             v.setTextViewText(R.id.widget_done_count, "${names.count { it in done }}/${names.size}")
@@ -300,6 +302,10 @@ class GymWidgetProvider : AppWidgetProvider() {
                 val isDone = name in done
                 v.setViewVisibility(id, View.VISIBLE)
                 v.box(id, bs)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    v.setViewLayoutMargin(id, RemoteViews.MARGIN_START, spread, TypedValue.COMPLEX_UNIT_DIP)
+                    v.setViewLayoutMargin(id, RemoteViews.MARGIN_END, if (i == names.size - 1) spread else 0f, TypedValue.COMPLEX_UNIT_DIP)
+                }
                 v.setInt(id, "setBackgroundResource", if (isDone) R.drawable.widget_badge_done else R.drawable.widget_badge_pending)
                 v.setInt(id, "setImageAlpha", if (isDone) 255 else 60)
             }

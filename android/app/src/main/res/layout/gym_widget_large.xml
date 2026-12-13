@@ -1,5 +1,5 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
-<!-- Formato grande (da circa tre righe di celle): streak con badge, «Allenamento di oggi», riga principale, GIF.
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Formato grande (da circa tre righe di celle): streak grande con badge, riga principale, GIF (senza titolo: lo spazio va allo streak).
      Dimensioni e spaziature impostate da GymWidgetProvider sulla misura reale. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_root"
@@ -49,24 +49,11 @@
         </LinearLayout>
     </LinearLayout>
 
-    <TextView
-        android:id="@+id/widget_title"
-        android:layout_width="wrap_content"
-        android:layout_height="16dp"
-        android:layout_marginTop="12dp"
-        android:text="ALLENAMENTO DI OGGI"
-        android:textColor="#8AFFFFFF"
-        android:textSize="11sp"
-        android:textStyle="bold"
-        android:letterSpacing="0.12"
-        android:maxLines="1"
-        android:ellipsize="end"/>
-
     <LinearLayout
         android:id="@+id/widget_main"
         android:layout_width="match_parent"
         android:layout_height="84dp"
-        android:layout_marginTop="6dp"
+        android:layout_marginTop="12dp"
         android:orientation="horizontal"
         android:gravity="center_vertical">
 
