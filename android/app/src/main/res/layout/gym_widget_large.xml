@@ -10,44 +10,9 @@
     android:background="@drawable/widget_background"
     android:padding="16dp">
 
-    <LinearLayout
-        android:id="@+id/widget_streak_bar"
+    <include layout="@layout/widget_streak"
         android:layout_width="match_parent"
-        android:layout_height="52dp"
-        android:orientation="horizontal"
-        android:gravity="center_vertical"
-        android:background="@drawable/widget_streak_bg"
-        android:paddingStart="12dp"
-        android:paddingEnd="10dp">
-
-        <TextView
-            android:id="@+id/widget_streak"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="&#x1F525; 12"
-            android:textColor="#FFFF9800"
-            android:textSize="24sp"
-            android:textStyle="bold"
-            android:maxLines="1"/>
-
-        <LinearLayout
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:orientation="horizontal"
-            android:gravity="end|center_vertical">
-
-            <!-- Al posto dei badge quando la larghezza non basta per tutti. -->
-            <TextView android:id="@+id/widget_done_count" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="2/4" android:textColor="#FFFFAB00" android:textSize="17sp" android:textStyle="bold" android:maxLines="1" android:visibility="gone"/>
-            <ImageView android:id="@+id/widget_badge_1" android:layout_width="32dp" android:layout_height="32dp" android:layout_marginStart="4dp" android:padding="2dp" android:src="@drawable/wm_badge_icon" android:background="@drawable/widget_badge_done"/>
-            <ImageView android:id="@+id/widget_badge_2" android:layout_width="32dp" android:layout_height="32dp" android:layout_marginStart="4dp" android:padding="2dp" android:src="@drawable/wm_badge_icon" android:background="@drawable/widget_badge_done"/>
-            <ImageView android:id="@+id/widget_badge_3" android:layout_width="32dp" android:layout_height="32dp" android:layout_marginStart="4dp" android:padding="2dp" android:src="@drawable/wm_badge_icon" android:background="@drawable/widget_badge_pending" android:alpha="0.3"/>
-            <ImageView android:id="@+id/widget_badge_4" android:layout_width="32dp" android:layout_height="32dp" android:layout_marginStart="4dp" android:padding="2dp" android:src="@drawable/wm_badge_icon" android:background="@drawable/widget_badge_pending" android:alpha="0.3"/>
-            <ImageView android:id="@+id/widget_badge_5" android:layout_width="32dp" android:layout_height="32dp" android:layout_marginStart="4dp" android:padding="2dp" android:src="@drawable/wm_badge_icon" android:visibility="gone"/>
-            <ImageView android:id="@+id/widget_badge_6" android:layout_width="32dp" android:layout_height="32dp" android:layout_marginStart="4dp" android:padding="2dp" android:src="@drawable/wm_badge_icon" android:visibility="gone"/>
-            <ImageView android:id="@+id/widget_badge_7" android:layout_width="32dp" android:layout_height="32dp" android:layout_marginStart="4dp" android:padding="2dp" android:src="@drawable/wm_badge_icon" android:visibility="gone"/>
-        </LinearLayout>
-    </LinearLayout>
+        android:layout_height="52dp"/>
 
     <LinearLayout
         android:id="@+id/widget_main"
@@ -121,20 +86,8 @@
     </LinearLayout>
 
     <!-- GIF dell'allenamento di oggi, come le miniature della card in Home. -->
-    <LinearLayout
-        android:id="@+id/widget_thumbs"
+    <include layout="@layout/widget_thumbs"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="12dp"
-        android:orientation="horizontal"
-        android:gravity="center">
-        <ImageView android:id="@+id/widget_thumb_1" android:layout_width="60dp" android:layout_height="60dp" android:scaleType="fitCenter" android:src="@drawable/wm_badge_icon"/>
-        <ImageView android:id="@+id/widget_thumb_2" android:layout_width="60dp" android:layout_height="60dp" android:layout_marginStart="6dp" android:scaleType="fitCenter" android:src="@drawable/wm_badge_icon"/>
-        <ImageView android:id="@+id/widget_thumb_3" android:layout_width="60dp" android:layout_height="60dp" android:layout_marginStart="6dp" android:scaleType="fitCenter" android:src="@drawable/wm_badge_icon"/>
-        <ImageView android:id="@+id/widget_thumb_4" android:layout_width="60dp" android:layout_height="60dp" android:layout_marginStart="6dp" android:scaleType="fitCenter" android:src="@drawable/wm_badge_icon"/>
-        <ImageView android:id="@+id/widget_thumb_5" android:layout_width="60dp" android:layout_height="60dp" android:layout_marginStart="6dp" android:scaleType="fitCenter" android:visibility="gone"/>
-        <ImageView android:id="@+id/widget_thumb_6" android:layout_width="60dp" android:layout_height="60dp" android:layout_marginStart="6dp" android:scaleType="fitCenter" android:visibility="gone"/>
-        <ImageView android:id="@+id/widget_thumb_7" android:layout_width="60dp" android:layout_height="60dp" android:layout_marginStart="6dp" android:scaleType="fitCenter" android:visibility="gone"/>
-        <ImageView android:id="@+id/widget_thumb_8" android:layout_width="60dp" android:layout_height="60dp" android:layout_marginStart="6dp" android:scaleType="fitCenter" android:visibility="gone"/>
-    </LinearLayout>
+        android:layout_marginTop="12dp"/>
 </LinearLayout>

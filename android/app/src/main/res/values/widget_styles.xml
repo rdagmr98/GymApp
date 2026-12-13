@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Badge della settimana nello streak: lato, margini, fondo e trasparenza dal codice. -->
+    <style name="WidgetBadge">
+        <item name="android:layout_width">26dp</item>
+        <item name="android:layout_height">26dp</item>
+        <item name="android:padding">2dp</item>
+        <item name="android:src">@drawable/wm_badge_icon</item>
+        <item name="android:background">@drawable/widget_badge_pending</item>
+        <item name="android:visibility">gone</item>
+    </style>
+    <!-- Miniatura GIF animata: i fotogrammi sono figli aggiunti dal codice, uno ogni 100 ms (le pause sono fotogrammi ripetuti). -->
+    <style name="WidgetThumb">
+        <item name="android:layout_width">44dp</item>
+        <item name="android:layout_height">44dp</item>
+        <item name="android:background">@drawable/widget_thumb_bg</item>
+        <item name="android:clipToOutline">true</item>
+        <item name="android:autoStart">true</item>
+        <item name="android:flipInterval">100</item>
+    </style>
+</resources>

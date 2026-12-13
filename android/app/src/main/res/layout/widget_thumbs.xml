@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Riga di GIF animate inclusa nei layout orizzontali: lati e visibilità dal codice. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_thumbs"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:orientation="horizontal"
+    android:gravity="center">
+    <ViewFlipper android:id="@+id/widget_thumb_1" style="@style/WidgetThumb">
+        <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:padding="4dp" android:src="@drawable/wm_badge_icon"/>
+    </ViewFlipper>
+    <ViewFlipper android:id="@+id/widget_thumb_2" style="@style/WidgetThumb" android:layout_marginStart="6dp">
+        <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:padding="4dp" android:src="@drawable/wm_badge_icon"/>
+    </ViewFlipper>
+    <ViewFlipper android:id="@+id/widget_thumb_3" style="@style/WidgetThumb" android:layout_marginStart="6dp">
+        <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:padding="4dp" android:src="@drawable/wm_badge_icon"/>
+    </ViewFlipper>
+    <ViewFlipper android:id="@+id/widget_thumb_4" style="@style/WidgetThumb" android:layout_marginStart="6dp" android:visibility="gone"/>
+    <ViewFlipper android:id="@+id/widget_thumb_5" style="@style/WidgetThumb" android:layout_marginStart="6dp" android:visibility="gone"/>
+    <ViewFlipper android:id="@+id/widget_thumb_6" style="@style/WidgetThumb" android:layout_marginStart="6dp" android:visibility="gone"/>
+    <ViewFlipper android:id="@+id/widget_thumb_7" style="@style/WidgetThumb" android:layout_marginStart="6dp" android:visibility="gone"/>
+    <ViewFlipper android:id="@+id/widget_thumb_8" style="@style/WidgetThumb" android:layout_marginStart="6dp" android:visibility="gone"/>
+</LinearLayout>

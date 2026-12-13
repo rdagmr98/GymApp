@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Una colonna: GIF del primo esercizio di oggi e sotto il play (lati dal codice). -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:gravity="center"
+    android:background="@drawable/widget_background"
+    android:padding="8dp">
+
+    <ViewFlipper
+        android:id="@+id/widget_thumb_1"
+        style="@style/WidgetThumb"
+        android:layout_width="56dp"
+        android:layout_height="56dp"/>
+
+    <FrameLayout
+        android:id="@+id/widget_start_btn"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:layout_marginTop="10dp">
+
+        <ImageView
+            android:id="@+id/widget_play_bg"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:src="@drawable/widget_play_btn"/>
+
+        <ImageView
+            android:id="@+id/widget_play_icon"
+            android:layout_width="26dp"
+            android:layout_height="26dp"
+            android:layout_gravity="center"
+            android:src="@drawable/ic_widget_play"/>
+    </FrameLayout>
+</LinearLayout>

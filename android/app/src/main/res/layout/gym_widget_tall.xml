@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Formati stretti (meno di 300 dp di larghezza, da due righe di altezza): solo immagini, impilate.
+     Streak impilato (da tre righe), muscolo dell'allenamento di oggi con il play sopra, griglia di GIF animate fino a 3x3.
+     Lati e stacchi dal codice. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:gravity="center"
+    android:background="@drawable/widget_background"
+    android:padding="10dp">
+
+    <include layout="@layout/widget_streak"
+        android:layout_width="match_parent"
+        android:layout_height="80dp"/>
+
+    <FrameLayout
+        android:id="@+id/widget_main"
+        android:layout_width="110dp"
+        android:layout_height="110dp"
+        android:layout_marginTop="10dp">
+
+        <ImageView
+            android:id="@+id/widget_muscle"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:scaleType="fitCenter"
+            android:src="@drawable/wm_push"/>
+
+        <FrameLayout
+            android:id="@+id/widget_start_btn"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:layout_margin="4dp"
+            android:layout_gravity="bottom|end">
+
+            <ImageView
+                android:id="@+id/widget_play_bg"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:src="@drawable/widget_play_btn"/>
+
+            <ImageView
+                android:id="@+id/widget_play_icon"
+                android:layout_width="24dp"
+                android:layout_height="24dp"
+                android:layout_gravity="center"
+                android:src="@drawable/ic_widget_play"/>
+        </FrameLayout>
+    </FrameLayout>
+
+    <LinearLayout
+        android:id="@+id/widget_thumbs"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:orientation="vertical">
+        <LinearLayout android:id="@+id/widget_trow_1" android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="horizontal">
+            <ViewFlipper android:id="@+id/widget_thumb_1" style="@style/WidgetThumb"/>
+            <ViewFlipper android:id="@+id/widget_thumb_2" style="@style/WidgetThumb" android:layout_marginStart="6dp"/>
+            <ViewFlipper android:id="@+id/widget_thumb_3" style="@style/WidgetThumb" android:layout_marginStart="6dp"/>
+        </LinearLayout>
+        <LinearLayout android:id="@+id/widget_trow_2" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:orientation="horizontal">
+            <ViewFlipper android:id="@+id/widget_thumb_4" style="@style/WidgetThumb"/>
+            <ViewFlipper android:id="@+id/widget_thumb_5" style="@style/WidgetThumb" android:layout_marginStart="6dp"/>
+            <ViewFlipper android:id="@+id/widget_thumb_6" style="@style/WidgetThumb" android:layout_marginStart="6dp"/>
+        </LinearLayout>
+        <LinearLayout android:id="@+id/widget_trow_3" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:orientation="horizontal">
+            <ViewFlipper android:id="@+id/widget_thumb_7" style="@style/WidgetThumb"/>
+            <ViewFlipper android:id="@+id/widget_thumb_8" style="@style/WidgetThumb" android:layout_marginStart="6dp"/>
+            <ViewFlipper android:id="@+id/widget_thumb_9" style="@style/WidgetThumb" android:layout_marginStart="6dp"/>
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>
