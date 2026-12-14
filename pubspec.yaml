@@ -2,7 +2,7 @@ name: gym_app
 description: "GymApp - Track your workouts, build your own schedule"
 publish_to: 'none'
 
-version: 2.0.0+103
+version: 2.0.0+104
 
 environment:
   sdk: ^3.10.4

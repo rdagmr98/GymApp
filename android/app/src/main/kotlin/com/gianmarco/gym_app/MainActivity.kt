@@ -467,6 +467,22 @@ class MainActivity : FlutterActivity() {
                             result.error("BATTERY_ERROR", e.message, null)
                         }
                     }
+                    "shareInstagram" -> {
+                        // sharecard dritta in Instagram (Feed, Storie, Direct li sceglie Instagram); false = non installato
+                        try {
+                            val uri = androidx.core.content.FileProvider.getUriForFile(
+                                this, "$packageName.gymshare", File(call.argument<String>("path")!!))
+                            startActivity(Intent(Intent.ACTION_SEND).apply {
+                                type = "image/png"
+                                putExtra(Intent.EXTRA_STREAM, uri)
+                                setPackage("com.instagram.android")
+                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                            })
+                            result.success(true)
+                        } catch (e: Exception) {
+                            result.success(false)
+                        }
+                    }
                     else -> result.notImplemented()
                 }
             }

@@ -4733,6 +4733,9 @@ class ExerciseConfig {
 
   bool get isCardio => cardioSeconds > 0;
 
+  /// Propone le serie di avvicinamento prima di questo esercizio (scelto nella scheda).
+  bool warmup;
+
   ExerciseConfig({
     required this.name,
     required this.targetSets,
@@ -4747,6 +4750,7 @@ class ExerciseConfig {
     this.useEvenStep = false,
     this.useSingleStep = false,
     this.cardioSeconds = 0,
+    this.warmup = false,
   });
 
   Map<String, dynamic> toJson() => {
@@ -4764,6 +4768,7 @@ class ExerciseConfig {
     if (useEvenStep) 'useEvenStep': useEvenStep,
     if (useSingleStep) 'useSingleStep': useSingleStep,
     if (cardioSeconds > 0) 'cardioSeconds': cardioSeconds,
+    'warmup': warmup,
   };
 
   factory ExerciseConfig.fromJson(Map<String, dynamic> json) {
@@ -4790,6 +4795,7 @@ class ExerciseConfig {
       useEvenStep: json['useEvenStep'] == true,
       useSingleStep: json['useSingleStep'] == true,
       cardioSeconds: (json['cardioSeconds'] as num?)?.toInt() ?? 0,
+      warmup: json['warmup'] == true,
     );
     if (json['results'] != null) {
       ex.results = List<Map<String, dynamic>>.from(json['results']);
@@ -6365,6 +6371,7 @@ class _ClientMainPageState extends State<ClientMainPage>
     if (!kIsWeb) _updateWidgetData();
     if (!kIsWeb) _maybeStartWorkoutFromWidget();
     if (!kIsWeb) _apriSchedaInArrivo();
+    await _chiediAvvicinamentoScheda(prefs);
     // Solo al primo caricamento: _loadData torna anche a ogni esercizio finito (onDone del motore)
     // e troverebbe lo snapshot dell'allenamento in corso, aprendo l'avviso sopra il motore.
     _loadResume(ask: !_resumeAsked);
@@ -6507,6 +6514,59 @@ class _ClientMainPageState extends State<ClientMainPage>
     return myRoutine.firstWhere((d) => d.dayName == name, orElse: () => myRoutine.first);
   }
 
+  /// Una volta sola, dopo l'aggiornamento che ha portato l'avvicinamento per esercizio: chi ha già una scheda
+  /// sceglie su quali esercizi farlo (preselezionato il primo di ogni giorno), senza modificarla a mano.
+  Future<void> _chiediAvvicinamentoScheda(SharedPreferences prefs) async {
+    if (prefs.getBool('warmup_scelto') == true || !mounted) return;
+    await prefs.setBool('warmup_scelto', true);
+    final tutti = [for (final d in myRoutine) ...d.exercises.where((e) => !e.isCardio)];
+    if (tutti.isEmpty || tutti.any((e) => e.warmup)) return;
+    final scelti = {
+      for (final d in myRoutine)
+        for (final e in d.exercises.where((e) => !e.isCardio).take(1)) e,
+    };
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setD) => AlertDialog(
+          title: Text(AppL.warmupSwitch),
+          content: SizedBox(
+            width: double.maxFinite,
+            child: ListView(
+              shrinkWrap: true,
+              children: [
+                Text(AppL.warmupPickMsg, style: TextStyle(fontSize: 13, color: _isDarkCtx(ctx) ? Colors.white60 : Colors.black54)),
+                for (final d in myRoutine) ...[
+                  Padding(
+                    padding: const EdgeInsets.only(top: 14, bottom: 2),
+                    child: Text(d.dayName, style: const TextStyle(fontWeight: FontWeight.w800)),
+                  ),
+                  for (final e in d.exercises.where((e) => !e.isCardio))
+                    CheckboxListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      value: scelti.contains(e),
+                      title: Text(localizedExerciseName(e.name)),
+                      onChanged: (v) => setD(() => v == true ? scelti.add(e) : scelti.remove(e)),
+                    ),
+                ],
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(AppL.warmupNone)),
+            ElevatedButton(onPressed: () => Navigator.pop(ctx, true), child: Text(AppL.save)),
+          ],
+        ),
+      ),
+    );
+    // chiuso senza scegliere: resta la preselezione
+    for (final e in tutti) {
+      e.warmup = ok != false && scelti.contains(e);
+    }
+    await _saveMyRoutine();
+  }
+
   Future<void> _maybeStartWorkoutFromWidget() async {
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -6518,8 +6578,9 @@ class _ClientMainPageState extends State<ClientMainPage>
       if (myRoutine.isEmpty || !mounted) return;
       final nextDay = _widgetDay();
       if (nextDay == null || !mounted) return;
+      // stessa strada del pulsante in app: interstitial di inizio compreso
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _startWorkout(nextDay);
+        if (mounted) _mostraAdEAvviaAllenamento(nextDay);
       });
     } catch (_) {}
   }
@@ -8810,6 +8871,15 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
             })
             .toList();
     rawDay['exercises'] = exercises;
+    // template e schede coach senza scelta: avvicinamento solo sul primo esercizio a serie (utente 2026-12-14)
+    if (!exercises.any((e) => e.containsKey('warmup'))) {
+      for (final e in exercises) {
+        if (((e['cardioSeconds'] as num?) ?? 0) == 0 && ((e['supersetGroup'] as num?) ?? 0) == 0) {
+          e['warmup'] = true;
+          break;
+        }
+      }
+    }
     // Infer muscleImage for curated templates that don't have it
     if (rawDay['muscleImage'] == null) {
       rawDay['muscleImage'] = _inferMuscleImage(
@@ -9232,6 +9302,8 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
     bool isCardioMode = orig != null &&
         (orig.isCardio || resolveExerciseInfo(orig.name)?.category == 'cardio');
     int supersetGroup = orig?.supersetGroup ?? 0;
+    // nuovo esercizio in un giorno vuoto: avvicinamento acceso (di base solo sul primo)
+    bool warmup = orig?.warmup ?? _days[dayIdx].exercises.isEmpty;
 
     int currentSets = orig?.targetSets ?? 3;
     List<TextEditingController> repsCtrls = [
@@ -9255,7 +9327,10 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
       supersetGroup: supersetGroup,
       gifFilename: gif,
       useQuarterStep: orig?.useQuarterStep ?? false,
+      useEvenStep: orig?.useEvenStep ?? false,
+      useSingleStep: orig?.useSingleStep ?? false,
       cardioSeconds: isCardioMode ? (int.tryParse(cardioCtrl.text) ?? 300).clamp(1, 86400) : 0,
+      warmup: !isCardioMode && warmup,
     );
 
     return showModalBottomSheet(
@@ -9485,9 +9560,11 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
                             (_) {},
                             onSelectMany: (list) {
                               Navigator.pop(c);
-                              setState(() => _days[dayIdx].exercises.addAll(
-                                list.map((e) => buildEx(e.name, e.gifFilename)),
-                              ));
+                              setState(() => _days[dayIdx].exercises.addAll([
+                                // avvicinamento al massimo sul primo dei selezionati
+                                for (final (i, e) in list.indexed)
+                                  buildEx(e.name, e.gifFilename)..warmup = !isCardioMode && warmup && i == 0,
+                              ]));
                               _save();
                             },
                           ),
@@ -9736,6 +9813,22 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
                         ),
                       ),
                     ),
+                  ),
+
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    activeThumbColor: accent,
+                    secondary: Icon(Icons.stairs_rounded, color: accent),
+                    title: Text(
+                      AppL.warmupSwitch,
+                      style: TextStyle(color: _isDarkCtx(context) ? Colors.white : Colors.black87),
+                    ),
+                    subtitle: Text(
+                      AppL.warmupSwitchSub,
+                      style: TextStyle(color: _isDarkCtx(context) ? Colors.white54 : Colors.black54, fontSize: 12),
+                    ),
+                    value: warmup,
+                    onChanged: (v) => setS(() => warmup = v),
                   ),
 
                   const SizedBox(height: 16),
@@ -10848,7 +10941,6 @@ class _WorkoutEngineState extends State<WorkoutEngine>
     NativeAd(
       adUnitId: _workoutAdUnits[placement]!,
       factoryId: kWorkoutNativeAdFactoryId,
-      customOptions: placement == 'inline' ? const {'narrow': true} : null,
       request: const AdRequest(),
       listener: NativeAdListener(
         onAdLoaded: (ad) {
@@ -10876,7 +10968,7 @@ class _WorkoutEngineState extends State<WorkoutEngine>
     _loadWorkoutNativeAd(placement);
   }
 
-  /// Cambio esercizio senza recupero (frecce, superserie): il nativo accanto alle note resta montato, va rinnovato qui.
+  /// Cambio esercizio senza recupero (frecce, superserie): il nativo sotto le ruote resta montato, va rinnovato qui.
   void _renewInlineAd() {
     final ad = _workoutAds['inline'];
     if (ad != null) _onWorkoutAdGone('inline', ad);
@@ -12692,19 +12784,17 @@ class _WorkoutEngineState extends State<WorkoutEngine>
 
   String _kg(double w) => '${formatWeightValue(w, usePounds: _displayInPounds)} ${_displayInPounds ? 'lb' : 'kg'}';
 
-  static String _muscolo(ExerciseConfig e) =>
-      (exerciseInfoFor(e.name, e.gifFilename)?.primaryMuscle ?? '').split(RegExp(r'[,(]')).first.trim().toLowerCase();
+  /// Avvicinamento possibile: esercizio a serie non ancora iniziato, fuori dalle superserie.
+  bool _puoAvvicinamento(ExerciseConfig ex) =>
+      !widget.demoMode && !ex.isCardio && ex.supersetGroup == 0 && setN == 1 &&
+      currentExSeries.isEmpty && _warmup.isEmpty && !eserciziCompletati.contains(ex.name);
 
-  /// Primo esercizio della sessione o primo del suo muscolo: propone l'avvicinamento al top set, una volta per esercizio.
-  void _forseProponiAvvicinamento() {
-    if (widget.demoMode || isRestingFullScreen || _showWorkoutReadyScreen) return;
+  /// Propone l'avvicinamento al top set: da solo sugli esercizi scelti nella scheda (una volta), a mano dall'icona.
+  void _forseProponiAvvicinamento({bool manuale = false}) {
+    if (isRestingFullScreen || _showWorkoutReadyScreen) return;
     final ex = widget.day.exercises[exI];
-    if (ex.isCardio || ex.supersetGroup > 0 || setN != 1 || currentExSeries.isNotEmpty) return;
-    if (eserciziCompletati.contains(ex.name) || !_warmupAsked.add(ex.name)) return;
-    final m = _muscolo(ex);
-    final fatti = widget.day.exercises
-        .where((e) => e != ex && (eserciziCompletati.contains(e.name) || e.results.isNotEmpty));
-    if (fatti.isNotEmpty && (m.isEmpty || fatti.any((e) => _muscolo(e) == m))) return;
+    if (!_puoAvvicinamento(ex)) return;
+    if (!manuale && (!ex.warmup || !_warmupAsked.add(ex.name))) return;
     // ponytail: senza storico non c'è un top set da cui partire, niente proposta
     final top = _plan(ex, 1).kg;
     final step = ex.useQuarterStep ? 1.25 : ex.useEvenStep ? 2.0 : ex.useSingleStep ? 1.0 : 2.5;
@@ -12712,7 +12802,10 @@ class _WorkoutEngineState extends State<WorkoutEngine>
     final bar = RegExp('barbell|bilanciere', caseSensitive: false)
         .hasMatch('${ex.name} ${info?.name ?? ''} ${info?.nameEn ?? ''}');
     final sets = warmupSets(top, step: step, bar: bar);
-    if (sets.isEmpty) return;
+    if (sets.isEmpty) {
+      if (manuale) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(AppL.warmupNoTop)));
+      return;
+    }
     final at = exI;
     showDialog<bool>(
       context: context,
@@ -13616,7 +13709,7 @@ class _WorkoutEngineState extends State<WorkoutEngine>
 
     // CONTROLLO CRUCIALE: L'esercizio attuale è nella lista dei completati?
     bool giaFatto = eserciziCompletati.contains(ex.name);
-    if (!_warmupAsked.contains(ex.name)) {
+    if (ex.warmup && !_warmupAsked.contains(ex.name)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _forseProponiAvvicinamento();
       });
@@ -13703,7 +13796,14 @@ class _WorkoutEngineState extends State<WorkoutEngine>
           onTap: _showWorkoutReadyScreen || _warmup.isNotEmpty
               ? null
               : () => _triggerTimer(timeToUse, force: false),
-          child: Column(
+          // ruote alte quanto la schermata, nativo sotto la piega (utente 2026-12-14: accanto alla GIF dava fastidio)
+          child: LayoutBuilder(
+            builder: (context, box) => SingleChildScrollView(
+              child: Column(
+                children: [
+                  SizedBox(
+                    height: box.maxHeight,
+                    child: Column(
             children: [
               _demoGuide(),
               // Compact badges row (only superset, record badge removed - shown as overlay at save time)
@@ -13759,7 +13859,8 @@ class _WorkoutEngineState extends State<WorkoutEngine>
                   ),
                 )
               else ...[
-                _buildExerciseHeader(ex, timeToUse),
+                // la GIF prende l'altezza che avanza lasciando ~460 dp a nome, note, ruote e pulsante
+                _buildExerciseHeader(ex, timeToUse, (box.maxHeight - 460).clamp(200.0, 360.0)),
                 if (giaFatto)
                   Expanded(child: Center(child: _buildBoxEsercizioCompletato()))
                 else if (ex.isCardio)
@@ -13865,6 +13966,12 @@ class _WorkoutEngineState extends State<WorkoutEngine>
                   ),
               ],
             ],
+                    ),
+                  ),
+                  if (!giaFatto) _workoutAd('inline', EdgeInsets.fromLTRB(16, 16, 16, _bottomNavInset(context) + 24)),
+                ],
+              ),
+            ),
           ),
         ), // closes GestureDetector (body)
       ), // closes Scaffold
@@ -14265,7 +14372,7 @@ class _WorkoutEngineState extends State<WorkoutEngine>
 
   /// Testata della schermata ruote: GIF grande (tocco = dettaglio) col nativo stretto accanto,
   /// sotto una riga con la volta scorsa e il pulsante note, poi la nota del coach se c'è.
-  Widget _buildExerciseHeader(ExerciseConfig ex, int timeToUse) {
+  Widget _buildExerciseHeader(ExerciseConfig ex, int timeToUse, double gifH) {
     final dark = _isDarkCtx(context);
     final accent = Theme.of(context).colorScheme.primary;
     final muted = dark ? Colors.white38 : Colors.black38;
@@ -14280,35 +14387,27 @@ class _WorkoutEngineState extends State<WorkoutEngine>
         mainAxisSize: MainAxisSize.min,
         children: [
           SizedBox(
-            height: 200,
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Expanded(
-                  child: GestureDetector(
-                    onTap: () => showExerciseDetail(context, name: ex.name, gifFilename: ex.gifFilename, ex: ex),
-                    child: Container(
-                      clipBehavior: Clip.antiAlias,
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: dark ? Colors.white10 : Colors.black12),
-                      ),
-                      child: Stack(
-                        children: [
-                          Positioned.fill(
-                            child: gif == null
-                                ? placeholder
-                                : Image.asset(gif, fit: BoxFit.contain, errorBuilder: (_, __, ___) => placeholder),
-                          ),
-                          const Positioned(top: 8, right: 8, child: Icon(Icons.open_in_full_rounded, size: 16, color: Colors.black38)),
-                        ],
-                      ),
-                    ),
-                  ),
+            height: gifH,
+            child: GestureDetector(
+              onTap: () => showExerciseDetail(context, name: ex.name, gifFilename: ex.gifFilename, ex: ex),
+              child: Container(
+                clipBehavior: Clip.antiAlias,
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: dark ? Colors.white10 : Colors.black12),
                 ),
-                _workoutAd('inline', const EdgeInsets.only(left: 10), width: 128, height: 200, radius: 12),
-              ],
+                child: Stack(
+                  children: [
+                    Positioned.fill(
+                      child: gif == null
+                          ? placeholder
+                          : Image.asset(gif, fit: BoxFit.contain, errorBuilder: (_, __, ___) => placeholder),
+                    ),
+                    const Positioned(top: 8, right: 8, child: Icon(Icons.open_in_full_rounded, size: 16, color: Colors.black38)),
+                  ],
+                ),
+              ),
             ),
           ),
           const SizedBox(height: 8),
@@ -14343,6 +14442,17 @@ class _WorkoutEngineState extends State<WorkoutEngine>
                       ),
               ),
               const SizedBox(width: 8),
+              // avvicinamento a mano su qualsiasi esercizio (utente 2026-12-14)
+              if (_puoAvvicinamento(ex)) ...[
+                IconButton.outlined(
+                  onPressed: () => _forseProponiAvvicinamento(manuale: true),
+                  tooltip: AppL.warmupSwitch,
+                  visualDensity: VisualDensity.compact,
+                  icon: Icon(Icons.stairs_rounded, size: 18, color: accent),
+                  style: IconButton.styleFrom(side: BorderSide(color: accent.withAlpha(90))),
+                ),
+                const SizedBox(width: 6),
+              ],
               GestureDetector(
                 onTap: () => _editaNote(ex, timeToUse),
                 child: Container(
@@ -15440,14 +15550,29 @@ class _WorkoutShareSheetState extends State<_WorkoutShareSheet> {
       width: 360,
       decoration: BoxDecoration(
         color: const Color(0xFF0E0E10),
+        // foto dell'utente sotto i dati, come Strava (2026-12-14)
+        image: _photo == null ? null : DecorationImage(image: FileImage(_photo!), fit: BoxFit.cover),
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: accent.withAlpha(80)),
       ),
+      child: Container(
+      decoration: _photo == null
+          ? null
+          : BoxDecoration(
+              borderRadius: BorderRadius.circular(19),
+              gradient: const LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [Colors.transparent, Color(0xE60E0E10)],
+                stops: [0.35, 0.6],
+              ),
+            ),
       padding: const EdgeInsets.all(12),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (_photo != null) const SizedBox(height: 320),
           _shareHeader(
             accent,
             title: widget.dayName,
@@ -15516,6 +15641,7 @@ class _WorkoutShareSheetState extends State<_WorkoutShareSheet> {
           ],
         ],
       ),
+      ),
     );
   }
 
@@ -15566,25 +15692,21 @@ class _WorkoutShareSheetState extends State<_WorkoutShareSheet> {
     );
   }
 
-  Future<void> _share() async {
+  Future<void> _share({bool instagram = false}) async {
     if (_sharing) return;
     setState(() => _sharing = true);
     try {
-      final boundary = _cardKey.currentContext?.findRenderObject() as RenderRepaintBoundary?;
-      if (boundary == null) return;
-      final image = await boundary.toImage(pixelRatio: 4.0);
-      final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
-      if (byteData == null) return;
-      final dir = await getTemporaryDirectory();
-      final file = File('${dir.path}/gymapp_workout.png');
-      await file.writeAsBytes(byteData.buffer.asUint8List());
-      await Share.shareXFiles(
-        [XFile(file.path, mimeType: 'image/png')],
-        text: '',
-      );
+      await _shareCardPng(_cardKey, 'gymapp_workout', instagram: instagram);
     } finally {
       if (mounted) setState(() => _sharing = false);
     }
+  }
+
+  File? _photo;
+
+  Future<void> _pickPhoto() async {
+    final p = (await FilePicker.platform.pickFiles(type: FileType.image))?.files.single.path;
+    if (p != null && mounted) setState(() => _photo = File(p));
   }
 
   @override
@@ -15622,6 +15744,8 @@ class _WorkoutShareSheetState extends State<_WorkoutShareSheet> {
             runSpacing: 8,
             alignment: WrapAlignment.center,
             children: [
+              if (!kIsWeb)
+                _toggleChip(AppL.photo, _photo != null, _photo != null ? () => setState(() => _photo = null) : _pickPhoto, accent),
               _toggleChip(
                 AppL.exercises,
                 _showExercises,
@@ -15657,8 +15781,8 @@ class _WorkoutShareSheetState extends State<_WorkoutShareSheet> {
             ],
           ),
           const SizedBox(height: 16),
-          SizedBox(
-            width: double.infinity,
+          _shareButtons(
+            onInstagram: _sharing ? null : () => _share(instagram: true),
             child: FilledButton.icon(
               onPressed: _sharing ? null : _share,
               icon: _sharing
@@ -15700,6 +15824,40 @@ class _WorkoutShareSheetState extends State<_WorkoutShareSheet> {
     );
   }
 }
+
+/// PNG della card in [key] condiviso col foglio di sistema o, con [instagram], direttamente su Instagram
+/// (Feed, Storie, Direct: sceglie Instagram). Senza Instagram si apre il foglio di sistema.
+Future<void> _shareCardPng(GlobalKey key, String name, {String text = '', bool instagram = false}) async {
+  final boundary = key.currentContext?.findRenderObject() as RenderRepaintBoundary?;
+  if (boundary == null) return;
+  final image = await boundary.toImage(pixelRatio: 4.0);
+  final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+  if (bytes == null) return;
+  final dir = await getTemporaryDirectory();
+  final file = File('${dir.path}/$name.png');
+  await file.writeAsBytes(bytes.buffer.asUint8List());
+  if (instagram && await _gymFileChannel.invokeMethod<bool>('shareInstagram', {'path': file.path}) == true) return;
+  await Share.shareXFiles([XFile(file.path, mimeType: 'image/png')], text: text);
+}
+
+/// Pulsante condividi delle card con sotto «Instagram» (diretto, solo Android).
+Widget _shareButtons({required Widget child, VoidCallback? onInstagram}) => Column(
+  children: [
+    SizedBox(width: double.infinity, child: child),
+    if (!kIsWeb && Platform.isAndroid) ...[
+      const SizedBox(height: 8),
+      SizedBox(
+        width: double.infinity,
+        child: OutlinedButton.icon(
+          onPressed: onInstagram,
+          icon: const Icon(Icons.camera_alt_rounded),
+          label: const Text('Instagram'),
+          style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 12)),
+        ),
+      ),
+    ],
+  ],
+);
 
 /// Pillola dei numeri nelle intestazioni delle card da condividere.
 Widget _shareChip({required IconData icon, required String value, required Color accent, String label = ''}) {
@@ -15945,20 +16103,14 @@ class _StreakShareSheetState extends State<_StreakShareSheet> {
     );
   }
 
-  Future<void> _share() async {
+  Future<void> _share({bool instagram = false}) async {
     if (_sharing) return;
     setState(() => _sharing = true);
     try {
-      final boundary = _cardKey.currentContext?.findRenderObject() as RenderRepaintBoundary?;
-      if (boundary == null) return;
-      final image = await boundary.toImage(pixelRatio: 4.0);
-      final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
-      if (byteData == null) return;
-      final dir = await getTemporaryDirectory();
-      final file = File('${dir.path}/gymapp_streak.png');
-      await file.writeAsBytes(byteData.buffer.asUint8List());
-      await Share.shareXFiles(
-        [XFile(file.path, mimeType: 'image/png')],
+      await _shareCardPng(
+        _cardKey,
+        'gymapp_streak',
+        instagram: instagram,
         text: '${AppL.streakFireMsg.replaceAll('{n}', '${widget.streak}')}\n'
             'https://play.google.com/store/apps/details?id=com.gianmarco.gym_app',
       );
@@ -15995,8 +16147,8 @@ class _StreakShareSheetState extends State<_StreakShareSheet> {
           const SizedBox(height: 14),
           RepaintBoundary(key: _cardKey, child: _buildStoryCard()),
           const SizedBox(height: 16),
-          SizedBox(
-            width: double.infinity,
+          _shareButtons(
+            onInstagram: _sharing ? null : () => _share(instagram: true),
             child: FilledButton.icon(
               onPressed: _sharing ? null : _share,
               icon: _sharing
@@ -16041,22 +16193,11 @@ class _ProgressShareSheetState extends State<_ProgressShareSheet> {
   bool _includeTop = true;
   final GlobalKey _cardKey = GlobalKey();
 
-  Future<void> _share() async {
+  Future<void> _share({bool instagram = false}) async {
     if (_sharing) return;
     setState(() => _sharing = true);
     try {
-      final boundary = _cardKey.currentContext?.findRenderObject() as RenderRepaintBoundary?;
-      if (boundary == null) return;
-      final image = await boundary.toImage(pixelRatio: 4.0);
-      final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
-      if (bytes == null) return;
-      final dir = await getTemporaryDirectory();
-      final file = File('${dir.path}/gymapp_progress.png');
-      await file.writeAsBytes(bytes.buffer.asUint8List());
-      await Share.shareXFiles(
-        [XFile(file.path, mimeType: 'image/png')],
-        text: AppL.myGymProgress,
-      );
+      await _shareCardPng(_cardKey, 'gymapp_progress', instagram: instagram, text: AppL.myGymProgress);
     } finally {
       if (mounted) setState(() => _sharing = false);
     }
@@ -16246,8 +16387,8 @@ class _ProgressShareSheetState extends State<_ProgressShareSheet> {
               ],
             ),
             const SizedBox(height: 16),
-            SizedBox(
-              width: double.infinity,
+            _shareButtons(
+              onInstagram: _sharing ? null : () => _share(instagram: true),
               child: FilledButton.icon(
                 onPressed: _sharing ? null : _share,
                 icon: _sharing
@@ -17809,21 +17950,10 @@ class PTChartPainter extends CustomPainter {
         ..strokeCap = StrokeCap.round,
     );
 
-    final record = values.reduce((a, b) => a > b ? a : b);
-    final bg = dark ? const Color(0xFF0E0E10) : Colors.white;
-    // ponytail: con punti fitti (molti allenamenti) i pallini si impastano: restano solo selezionato e record
-    final dense = step > 0 && step < 14;
-    for (int i = 0; i < n; i++) {
-      if (dense && i != sel && values[i] != record) continue;
-      final o = Offset(x(i), y(values[i]));
-      if (i == sel) {
-        canvas.drawCircle(o, 7, Paint()..color = accent.withAlpha(60));
-      }
-      canvas.drawCircle(o, i == sel ? 4.5 : 3.5, Paint()..color = accent);
-      if (values[i] == record) {
-        canvas.drawCircle(o, 1.8, Paint()..color = bg);
-      }
-    }
+    // niente pallini sulle sessioni (con tante sessioni si impastano, utente 2026-12-14): solo il punto selezionato
+    final o = Offset(x(sel), y(values[sel]));
+    canvas.drawCircle(o, 7, Paint()..color = accent.withAlpha(60));
+    canvas.drawCircle(o, 4.5, Paint()..color = accent);
 
     // date sotto i punti, diradate per non sovrapporsi
     final every = step <= 0 ? 1 : (40 / step).ceil().clamp(1, n);
