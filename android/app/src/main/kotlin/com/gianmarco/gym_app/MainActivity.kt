@@ -467,6 +467,23 @@ class MainActivity : FlutterActivity() {
                             result.error("BATTERY_ERROR", e.message, null)
                         }
                     }
+                    "saveImage" -> {
+                        // sharecard in Galleria (Pictures/GymApp); Android < 10 senza permesso = false e si ripiega sul foglio di sistema
+                        try {
+                            val values = android.content.ContentValues().apply {
+                                put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, "GymApp_${System.currentTimeMillis()}.png")
+                                put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/png")
+                                if (Build.VERSION.SDK_INT >= 29) put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, "Pictures/GymApp")
+                            }
+                            val uri = contentResolver.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)!!
+                            contentResolver.openOutputStream(uri)!!.use { out ->
+                                File(call.argument<String>("path")!!).inputStream().use { it.copyTo(out) }
+                            }
+                            result.success(true)
+                        } catch (e: Exception) {
+                            result.success(false)
+                        }
+                    }
                     "shareInstagram" -> {
                         // sharecard dritta in Instagram (Feed, Storie, Direct li sceglie Instagram); false = non installato
                         try {

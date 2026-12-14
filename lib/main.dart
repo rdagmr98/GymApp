@@ -6,6 +6,7 @@ import 'package:archive/archive.dart' as arc;
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/gestures.dart' show ScaleGestureRecognizer, GestureDisposition;
 import 'package:vibration/vibration.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 import 'package:flutter/services.dart';
@@ -22,6 +23,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:camera/camera.dart';
 // ignore: deprecated_member_use
 import 'js_stub.dart' if (dart.library.js) 'dart:js' as js;
 import 'gif_exercise_catalog.dart';
@@ -7000,33 +7002,13 @@ class _ClientMainPageState extends State<ClientMainPage>
                     const SizedBox(height: 12),
                     Row(
                       children: [
-                        Expanded(
-                          child: OutlinedButton.icon(
-                            onPressed: () => _shareLastSession(context, day),
-                            icon: const Icon(Icons.share_rounded, size: 16),
-                            label: Text(AppL.share),
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: accent,
-                              side: BorderSide(color: accent.withAlpha(80)),
-                              padding: const EdgeInsets.symmetric(vertical: 10),
-                            ),
-                          ),
-                        ),
+                        Expanded(child: _tonalPill(Icons.share_rounded, AppL.share, accent, () => _shareLastSession(context, day))),
                         const SizedBox(width: 8),
                         Expanded(
-                          child: OutlinedButton.icon(
-                            onPressed: () {
-                              Navigator.pop(c);
-                              setState(() => _currentIndex = 3);
-                            },
-                            icon: const Icon(Icons.bar_chart_rounded, size: 16),
-                            label: Text(AppL.progress),
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: accent,
-                              side: BorderSide(color: accent.withAlpha(80)),
-                              padding: const EdgeInsets.symmetric(vertical: 10),
-                            ),
-                          ),
+                          child: _tonalPill(Icons.bar_chart_rounded, AppL.progress, accent, () {
+                            Navigator.pop(c);
+                            setState(() => _currentIndex = 3);
+                          }),
                         ),
                       ],
                     ),
@@ -8019,17 +8001,10 @@ class _ClientMainPageState extends State<ClientMainPage>
         ),
         actions: [
           if (!kIsWeb)
-            TextButton.icon(
-              icon: Icon(Icons.local_fire_department_rounded, size: 14, color: Colors.orange),
-              label: Text(
-                AppL.shareStreak,
-                style: const TextStyle(color: Colors.orange),
-              ),
-              onPressed: () {
-                Navigator.pop(c);
-                _shareStreakFromHome(context, myRoutine);
-              },
-            ),
+            _tonalPill(Icons.local_fire_department_rounded, AppL.shareStreak, Colors.orange, () {
+              Navigator.pop(c);
+              _shareStreakFromHome(context, myRoutine);
+            }, height: 40),
           TextButton(
             onPressed: () => Navigator.pop(c),
             child: const Text('OK', style: TextStyle(color: Colors.orange)),
@@ -12245,21 +12220,7 @@ class _WorkoutEngineState extends State<WorkoutEngine>
                 children: [
                   if (!kIsWeb) ...[
                     Expanded(
-                      child: OutlinedButton.icon(
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: primary,
-                          side: BorderSide(color: primary),
-                          minimumSize: const Size(0, 52),
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                        ),
-                        icon: const Icon(Icons.share_rounded, size: 20),
-                        onPressed: () => _shareWorkoutResult(c),
-                        label: Text(
-                          AppL.share,
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(fontWeight: FontWeight.w800),
-                        ),
-                      ),
+                      child: _tonalPill(Icons.share_rounded, AppL.share, primary, () => _shareWorkoutResult(c), height: 52),
                     ),
                     const SizedBox(width: 10),
                   ],
@@ -12733,21 +12694,6 @@ class _WorkoutEngineState extends State<WorkoutEngine>
           allSessionNames: List<String>.from(widget.allSessionNames),
         );
       },
-    );
-  }
-
-  Future<void> _shareStreakStory(BuildContext ctx) async {
-    final allNames = widget.allSessionNames;
-    await showModalBottomSheet(
-      context: ctx,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (c) => _StreakShareSheet(
-        streak: _currentStreak,
-        streakDoneNames: Set<String>.from(_streakDoneNames),
-        allSessionNames: List<String>.from(allNames),
-        accent: Theme.of(ctx).colorScheme.primary,
-      ),
     );
   }
 
@@ -15440,14 +15386,12 @@ class _WorkoutShareSheet extends StatefulWidget {
   State<_WorkoutShareSheet> createState() => _WorkoutShareSheetState();
 }
 
-class _WorkoutShareSheetState extends State<_WorkoutShareSheet> with _SharePhoto {
+class _WorkoutShareSheetState extends State<_WorkoutShareSheet> with _ShareStudio {
   bool _showStreak = true;
   bool _showWeeklyBadges = true;
   bool _showSessionProgress = true;
   bool _showExercises = true;
   bool _showDuration = true;
-  bool _sharing = false;
-  final GlobalKey _cardKey = GlobalKey();
 
   String? _formatSetDelta(double w, int r, double pw, int pr) {
     final dW = w - pw;
@@ -15541,7 +15485,7 @@ class _WorkoutShareSheetState extends State<_WorkoutShareSheet> with _SharePhoto
     return [...recRows, ...impRows, ...otherRows];
   }
 
-  Widget _buildCard(Color accent) {
+  Widget _buildCard(Color accent, [bool overPhoto = false]) {
     final rows = _analyzeExercises();
     final dur = _showDuration ? _shareDurationLabel(widget.durationMinutes) : '';
     const green = Color(0xFF4CD97B);
@@ -15549,7 +15493,7 @@ class _WorkoutShareSheetState extends State<_WorkoutShareSheet> with _SharePhoto
     final names = widget.allSessionNames.isNotEmpty ? widget.allSessionNames : widget.streakDoneNames.toList();
     return _shareCardFrame(
       accent: accent,
-      photo: photo,
+      overPhoto: overPhoto,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -15672,15 +15616,8 @@ class _WorkoutShareSheetState extends State<_WorkoutShareSheet> with _SharePhoto
     );
   }
 
-  Future<void> _share({bool instagram = false}) async {
-    if (_sharing) return;
-    setState(() => _sharing = true);
-    try {
-      await _shareCardPng(_cardKey, 'gymapp_workout', instagram: instagram);
-    } finally {
-      if (mounted) setState(() => _sharing = false);
-    }
-  }
+  @override
+  Widget shareCard(bool overPhoto) => _buildCard(widget.accent, overPhoto);
 
   @override
   Widget build(BuildContext context) {
@@ -15710,7 +15647,7 @@ class _WorkoutShareSheetState extends State<_WorkoutShareSheet> with _SharePhoto
             style: TextStyle(color: _isDarkCtx(context) ? Colors.white : Colors.black87, fontWeight: FontWeight.w700, fontSize: 16),
           ),
           const SizedBox(height: 14),
-          RepaintBoundary(key: _cardKey, child: _buildCard(accent)),
+          shareStage(context),
           const SizedBox(height: 16),
           // Badge toggles
           Wrap(
@@ -15753,7 +15690,7 @@ class _WorkoutShareSheetState extends State<_WorkoutShareSheet> with _SharePhoto
             ],
           ),
           const SizedBox(height: 16),
-          _shareActions(context, accent: widget.accent, busy: _sharing, hasPhoto: photo != null, onPhoto: pickPhoto, onClearPhoto: () => setState(() => photo = null), onShare: _share),
+          shareActions(context, widget.accent, 'gymapp_workout'),
         ],
       ),
       ),
@@ -15784,136 +15721,428 @@ class _WorkoutShareSheetState extends State<_WorkoutShareSheet> with _SharePhoto
   }
 }
 
-/// PNG della card in [key] condiviso col foglio di sistema o, con [instagram], direttamente su Instagram
-/// (Feed, Storie, Direct: sceglie Instagram). Senza Instagram si apre il foglio di sistema.
-Future<void> _shareCardPng(GlobalKey key, String name, {String text = '', bool instagram = false}) async {
+/// PNG della card in [key] (pixelRatio 3: il palco 360x640 esce 1080x1920, formato storia).
+/// [gallery] salva in Galleria, [instagram] apre Instagram (Feed, Storie, Direct li sceglie lui).
+/// Se non riesce (Instagram assente, Android < 10 senza permesso) si apre il foglio di sistema. true = salvata.
+Future<bool> _shareCardPng(GlobalKey key, String name, {String text = '', bool instagram = false, bool gallery = false}) async {
   final boundary = key.currentContext?.findRenderObject() as RenderRepaintBoundary?;
-  if (boundary == null) return;
-  final image = await boundary.toImage(pixelRatio: 4.0);
+  if (boundary == null) return false;
+  final image = await boundary.toImage(pixelRatio: 3.0);
   final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
-  if (bytes == null) return;
+  if (bytes == null) return false;
   final dir = await getTemporaryDirectory();
   final file = File('${dir.path}/$name.png');
   await file.writeAsBytes(bytes.buffer.asUint8List());
-  if (instagram && await _gymFileChannel.invokeMethod<bool>('shareInstagram', {'path': file.path}) == true) return;
+  if (gallery && await _gymFileChannel.invokeMethod<bool>('saveImage', {'path': file.path}) == true) return true;
+  if (instagram && await _gymFileChannel.invokeMethod<bool>('shareInstagram', {'path': file.path}) == true) return false;
   await Share.shareXFiles([XFile(file.path, mimeType: 'image/png')], text: text);
+  return false;
 }
 
-/// Foto di sfondo delle card da condividere, scattata o dalla galleria (come Strava).
-mixin _SharePhoto<T extends StatefulWidget> on State<T> {
+/// Card da condividere come Strava: foto dalla fotocamera (card già sovrapposta) o dalla galleria,
+/// palco 9:16 da storia con la card spostabile e ridimensionabile, poi salva, Instagram o condividi.
+mixin _ShareStudio<T extends StatefulWidget> on State<T> {
+  final cardKey = GlobalKey();
   Uint8List? photo;
+  Offset cardShift = Offset.zero; // dalla posizione base: in basso al centro
+  double cardScale = 0.8;
+  bool sharing = false, saved = false;
 
-  Future<void> pickPhoto(ImageSource source) async {
-    final x = await ImagePicker().pickImage(source: source, maxWidth: 1600, imageQuality: 88);
-    final bytes = await x?.readAsBytes();
+  /// La card; [overPhoto] = velo semitrasparente sopra la foto.
+  Widget shareCard(bool overPhoto);
+
+  void _moveCard(Offset shift, double scale) => setState(() {
+        cardShift = shift;
+        cardScale = scale;
+      });
+
+  Future<void> _openCamera() async {
+    final r = await Navigator.of(context).push<(Uint8List, Offset, double)>(MaterialPageRoute(
+      fullscreenDialog: true,
+      builder: (_) => _ShareCameraPage(card: shareCard(true), shift: cardShift, scale: cardScale),
+    ));
+    if (r == null || !mounted) return;
+    setState(() {
+      photo = r.$1;
+      cardShift = r.$2;
+      cardScale = r.$3;
+    });
+  }
+
+  Future<void> _pickGallery() async {
+    final bytes = await (await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 2160))?.readAsBytes();
     if (bytes != null && mounted) setState(() => photo = bytes);
   }
-}
 
-/// Cornice delle card da condividere. Con [photo] la foto copre la card: in alto libera, sotto i dati su un velo scuro.
-Widget _shareCardFrame({required Color accent, Uint8List? photo, required Widget child}) {
-  const veil = Color(0xD90E0E10);
-  return Container(
-    width: 360,
-    clipBehavior: Clip.antiAlias,
-    decoration: BoxDecoration(
-      color: const Color(0xFF0E0E10),
-      image: photo == null ? null : DecorationImage(image: MemoryImage(photo), fit: BoxFit.cover),
-      borderRadius: BorderRadius.circular(20),
-      border: Border.all(color: accent.withAlpha(80)),
-    ),
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+  Future<void> _send(String name, String text, {bool instagram = false, bool gallery = false}) async {
+    if (sharing) return;
+    setState(() => sharing = true);
+    try {
+      if (await _shareCardPng(cardKey, name, text: text, instagram: instagram, gallery: gallery) && mounted) {
+        setState(() => saved = true);
+        Future.delayed(const Duration(seconds: 2), () => mounted ? setState(() => saved = false) : null);
+      }
+    } finally {
+      if (mounted) setState(() => sharing = false);
+    }
+  }
+
+  /// Senza foto la card da sola; con la foto il palco 9:16, alto poco più di metà schermo.
+  Widget shareStage(BuildContext context) {
+    final p = photo;
+    if (p == null) return RepaintBoundary(key: cardKey, child: shareCard(false));
+    final h = MediaQuery.sizeOf(context).height * 0.56;
+    return Column(
       children: [
-        if (photo != null)
-          Container(
-            height: 300,
-            decoration: const BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [Colors.transparent, veil],
-                stops: [0.55, 1],
+        SizedBox(
+          width: h * 9 / 16,
+          height: h,
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(14),
+                  child: FittedBox(
+                    child: _StoryCanvas(
+                      boundaryKey: cardKey,
+                      background: Image.memory(p, fit: BoxFit.cover, gaplessPlayback: true),
+                      card: shareCard(true),
+                      shift: cardShift,
+                      scale: cardScale,
+                      onMove: _moveCard,
+                    ),
+                  ),
+                ),
+              ),
+              Positioned(
+                top: 6,
+                right: 6,
+                child: IconButton.filledTonal(
+                  tooltip: AppL.shareRemovePhoto,
+                  visualDensity: VisualDensity.compact,
+                  icon: const Icon(Icons.close_rounded, size: 18),
+                  onPressed: () => setState(() => photo = null),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 6),
+        Text(AppL.shareDragHint, style: TextStyle(fontSize: 11.5, color: _isDarkCtx(context) ? Colors.white54 : Colors.black54)),
+      ],
+    );
+  }
+
+  /// Azioni uguali nei tre fogli: cerchi con l'etichetta sotto, Condividi pieno nel colore accent.
+  Widget shareActions(BuildContext context, Color accent, String name, {String text = ''}) {
+    final dark = _isDarkCtx(context);
+    final fg = dark ? Colors.white : Colors.black87;
+    final android = !kIsWeb && Platform.isAndroid;
+    Widget action(String label, Widget icon, VoidCallback onTap, {Color? bg, Gradient? gradient}) => Expanded(
+          child: InkWell(
+            onTap: sharing ? null : onTap,
+            borderRadius: BorderRadius.circular(16),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: Column(
+                children: [
+                  Container(
+                    width: 50,
+                    height: 50,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: gradient != null ? null : bg ?? (dark ? Colors.white10 : Colors.black.withAlpha(12)),
+                      gradient: gradient,
+                    ),
+                    child: Center(child: icon),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: dark ? Colors.white70 : Colors.black87),
+                  ),
+                ],
               ),
             ),
           ),
-        Container(color: photo == null ? null : veil, padding: const EdgeInsets.all(12), child: child),
+        );
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        action(AppL.shareCamera, Icon(Icons.photo_camera_rounded, color: fg), _openCamera),
+        action(AppL.shareGallery, Icon(Icons.photo_library_rounded, color: fg), _pickGallery),
+        if (android)
+          action(
+            saved ? AppL.shareSaved : AppL.shareSave,
+            Icon(saved ? Icons.check_rounded : Icons.download_rounded, color: saved ? accent : fg),
+            () => _send(name, text, gallery: true),
+          ),
+        if (android)
+          action(
+            'Instagram',
+            const Icon(Icons.camera_alt_outlined, color: Colors.white),
+            () => _send(name, text, instagram: true),
+            gradient: const LinearGradient(
+              begin: Alignment.bottomLeft,
+              end: Alignment.topRight,
+              colors: [Color(0xFFFEDA75), Color(0xFFFA7E1E), Color(0xFFD62976), Color(0xFF962FBF), Color(0xFF4F5BD5)],
+            ),
+          ),
+        action(
+          AppL.share,
+          sharing
+              ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.black))
+              : const Icon(Icons.share_rounded, color: Colors.black),
+          () => _send(name, text),
+          bg: accent,
+        ),
       ],
-    ),
-  );
+    );
+  }
 }
 
-/// Azioni sotto le card da condividere, uguali nei tre fogli: fotocamera, galleria, togli foto, Instagram, condividi.
-Widget _shareActions(
-  BuildContext context, {
-  required Color accent,
-  required bool busy,
-  required bool hasPhoto,
-  required void Function(ImageSource) onPhoto,
-  required VoidCallback onClearPhoto,
-  required Future<void> Function({bool instagram}) onShare,
-}) {
-  final dark = _isDarkCtx(context);
-  final fg = dark ? Colors.white : Colors.black87;
-  Widget action(String label, Widget icon, VoidCallback onTap, {Color? bg, Gradient? gradient}) => Expanded(
-    child: InkWell(
-      onTap: busy ? null : onTap,
-      borderRadius: BorderRadius.circular(16),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 6),
+/// Vince subito l'arena: se no il trascinamento verticale se lo prende il foglio (scroll o chiusura).
+class _EagerScale extends ScaleGestureRecognizer {
+  @override
+  void addAllowedPointer(PointerDownEvent event) {
+    super.addAllowedPointer(event);
+    resolve(GestureDisposition.accepted);
+  }
+}
+
+/// Palco da storia 360x640: [background] a tutto campo, [card] in basso al centro spostata di [shift]
+/// e scalata di [scale]. Un dito sposta la card, due la ridimensionano.
+class _StoryCanvas extends StatefulWidget {
+  final Key? boundaryKey;
+  final Widget background, card;
+  final Offset shift;
+  final double scale;
+  final void Function(Offset shift, double scale) onMove;
+  const _StoryCanvas({this.boundaryKey, required this.background, required this.card, required this.shift, required this.scale, required this.onMove});
+
+  @override
+  State<_StoryCanvas> createState() => _StoryCanvasState();
+}
+
+class _StoryCanvasState extends State<_StoryCanvas> {
+  Offset _focus0 = Offset.zero, _shift0 = Offset.zero;
+  double _scale0 = 1;
+
+  @override
+  Widget build(BuildContext context) => RawGestureDetector(
+        behavior: HitTestBehavior.opaque,
+        gestures: {
+          _EagerScale: GestureRecognizerFactoryWithHandlers<_EagerScale>(
+            _EagerScale.new,
+            (r) => r
+              ..onStart = (d) {
+                _focus0 = d.localFocalPoint;
+                _shift0 = widget.shift;
+                _scale0 = widget.scale;
+              }
+              ..onUpdate = (d) {
+                final s = _shift0 + d.localFocalPoint - _focus0;
+                // ponytail: limiti larghi, servono solo a non perdere la card fuori dal palco
+                widget.onMove(Offset(s.dx.clamp(-220.0, 220.0), s.dy.clamp(-600.0, 120.0)), (_scale0 * d.scale).clamp(0.35, 1.3));
+              },
+          ),
+        },
+        child: RepaintBoundary(
+          key: widget.boundaryKey,
+          child: SizedBox(
+            width: 360,
+            height: 640,
+            child: Stack(
+              fit: StackFit.expand,
+              clipBehavior: Clip.hardEdge,
+              children: [
+                widget.background,
+                OverflowBox(
+                  minWidth: 0,
+                  minHeight: 0,
+                  maxHeight: double.infinity,
+                  alignment: Alignment.bottomCenter,
+                  child: Transform.translate(
+                    offset: widget.shift,
+                    child: Transform.scale(
+                      scale: widget.scale,
+                      alignment: Alignment.bottomCenter,
+                      child: Padding(padding: const EdgeInsets.only(bottom: 28), child: widget.card),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+}
+
+/// Fotocamera con la card già sovrapposta, nella stessa inquadratura 9:16 della storia.
+/// Restituisce (foto, spostamento, scala) per riaprire il palco com'era.
+class _ShareCameraPage extends StatefulWidget {
+  final Widget card;
+  final Offset shift;
+  final double scale;
+  const _ShareCameraPage({required this.card, required this.shift, required this.scale});
+
+  @override
+  State<_ShareCameraPage> createState() => _ShareCameraPageState();
+}
+
+class _ShareCameraPageState extends State<_ShareCameraPage> {
+  List<CameraDescription> _cams = [];
+  CameraController? _c;
+  late Offset _shift = widget.shift;
+  late double _scale = widget.scale;
+  bool _busy = false, _failed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    availableCameras().then((cams) {
+      _cams = cams;
+      return _open(cams.indexWhere((c) => c.lensDirection == CameraLensDirection.back).clamp(0, cams.length - 1));
+    }).catchError(_fail);
+  }
+
+  void _fail(Object _) {
+    if (mounted) setState(() => _failed = true);
+  }
+
+  Future<void> _open(int i) async {
+    final old = _c;
+    setState(() => _c = null);
+    await old?.dispose();
+    final c = CameraController(_cams[i], ResolutionPreset.veryHigh, enableAudio: false);
+    await c.initialize();
+    if (!mounted) return c.dispose();
+    setState(() => _c = c);
+  }
+
+  Future<void> _shoot() async {
+    final c = _c;
+    if (c == null || _busy) return;
+    setState(() => _busy = true);
+    try {
+      final bytes = await (await c.takePicture()).readAsBytes();
+      if (mounted) Navigator.pop(context, (bytes, _shift, _scale));
+    } catch (_) {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  void dispose() {
+    _c?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = _c;
+    return Scaffold(
+      backgroundColor: Colors.black,
+      body: SafeArea(
         child: Column(
           children: [
-            Container(
-              width: 52,
-              height: 52,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: gradient != null ? null : bg ?? (dark ? Colors.white10 : Colors.black.withAlpha(12)),
-                gradient: gradient,
+            Expanded(
+              child: Center(
+                child: AspectRatio(
+                  aspectRatio: 9 / 16,
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(14),
+                    child: FittedBox(
+                      child: _StoryCanvas(
+                        background: c != null
+                            ? FittedBox(
+                                fit: BoxFit.cover,
+                                clipBehavior: Clip.hardEdge,
+                                child: SizedBox(width: 360, height: 360 * c.value.aspectRatio, child: CameraPreview(c)),
+                              )
+                            : Center(
+                                child: _failed
+                                    ? Padding(
+                                        padding: const EdgeInsets.all(32),
+                                        child: Text(AppL.cameraUnavailable, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white70, fontSize: 15)),
+                                      )
+                                    : const CircularProgressIndicator(color: Colors.white),
+                              ),
+                        card: widget.card,
+                        shift: _shift,
+                        scale: _scale,
+                        onMove: (s, k) => setState(() {
+                          _shift = s;
+                          _scale = k;
+                        }),
+                      ),
+                    ),
+                  ),
+                ),
               ),
-              child: Center(child: icon),
             ),
-            const SizedBox(height: 6),
-            Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: dark ? Colors.white70 : Colors.black87),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 18),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                children: [
+                  IconButton(
+                    onPressed: () => Navigator.pop(context),
+                    icon: const Icon(Icons.close_rounded, color: Colors.white, size: 28),
+                  ),
+                  GestureDetector(
+                    onTap: _shoot,
+                    child: Container(
+                      width: 74,
+                      height: 74,
+                      padding: const EdgeInsets.all(5),
+                      decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 4)),
+                      child: DecoratedBox(decoration: BoxDecoration(shape: BoxShape.circle, color: _busy || c == null ? Colors.white38 : Colors.white)),
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: _cams.length < 2 || c == null
+                        ? null
+                        : () => _open((_cams.indexOf(c.description) + 1) % _cams.length).catchError(_fail),
+                    icon: const Icon(Icons.cameraswitch_rounded, color: Colors.white, size: 28),
+                  ),
+                ],
+              ),
             ),
           ],
         ),
       ),
-    ),
-  );
-  return Row(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      action(AppL.shareCamera, Icon(Icons.photo_camera_rounded, color: fg), () => onPhoto(ImageSource.camera)),
-      action(AppL.shareGallery, Icon(Icons.photo_library_rounded, color: fg), () => onPhoto(ImageSource.gallery)),
-      if (hasPhoto) action(AppL.shareRemovePhoto, Icon(Icons.hide_image_rounded, color: fg), onClearPhoto),
-      if (!kIsWeb && Platform.isAndroid)
-        action(
-          'Instagram',
-          const Icon(Icons.camera_alt_outlined, color: Colors.white),
-          () => onShare(instagram: true),
-          gradient: const LinearGradient(
-            begin: Alignment.bottomLeft,
-            end: Alignment.topRight,
-            colors: [Color(0xFFFEDA75), Color(0xFFFA7E1E), Color(0xFFD62976), Color(0xFF962FBF), Color(0xFF4F5BD5)],
-          ),
-        ),
-      action(
-        AppL.share,
-        busy
-            ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.black))
-            : const Icon(Icons.share_rounded, color: Colors.black),
-        () => onShare(),
-        bg: accent,
-      ),
-    ],
-  );
+    );
+  }
 }
+
+/// Cornice delle card da condividere; [overPhoto] = velo semitrasparente per lasciar vedere la foto.
+Widget _shareCardFrame({required Color accent, bool overPhoto = false, required Widget child}) => Container(
+      width: 360,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: overPhoto ? const Color(0xB80E0E10) : const Color(0xFF0E0E10),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: accent.withAlpha(80)),
+      ),
+      child: child,
+    );
+
+/// Pulsante tonale a pillola dei punti che aprono le sharecard, uguale ovunque.
+Widget _tonalPill(IconData icon, String label, Color color, VoidCallback onTap, {double height = 46}) => FilledButton.icon(
+      onPressed: onTap,
+      icon: Icon(icon, size: 18),
+      label: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w800)),
+      style: FilledButton.styleFrom(
+        backgroundColor: color.withAlpha(40),
+        foregroundColor: color,
+        minimumSize: Size(0, height),
+        shape: const StadiumBorder(),
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+      ),
+    );
 
 /// Pillola dei numeri nelle intestazioni delle card da condividere.
 Widget _shareChip({required IconData icon, required String value, required Color accent, String label = ''}) {
@@ -16087,15 +16316,13 @@ class _StreakShareSheet extends StatefulWidget {
   State<_StreakShareSheet> createState() => _StreakShareSheetState();
 }
 
-class _StreakShareSheetState extends State<_StreakShareSheet> with _SharePhoto {
-  bool _sharing = false;
-  final GlobalKey _cardKey = GlobalKey();
+class _StreakShareSheetState extends State<_StreakShareSheet> with _ShareStudio {
 
-  Widget _buildStoryCard() {
+  Widget _buildStoryCard([bool overPhoto = false]) {
     final names = widget.allSessionNames;
     return _shareCardFrame(
       accent: widget.accent,
-      photo: photo,
+      overPhoto: overPhoto,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -16154,21 +16381,8 @@ class _StreakShareSheetState extends State<_StreakShareSheet> with _SharePhoto {
     );
   }
 
-  Future<void> _share({bool instagram = false}) async {
-    if (_sharing) return;
-    setState(() => _sharing = true);
-    try {
-      await _shareCardPng(
-        _cardKey,
-        'gymapp_streak',
-        instagram: instagram,
-        text: '${AppL.streakFireMsg.replaceAll('{n}', '${widget.streak}')}\n'
-            'https://play.google.com/store/apps/details?id=com.gianmarco.gym_app',
-      );
-    } finally {
-      if (mounted) setState(() => _sharing = false);
-    }
-  }
+  @override
+  Widget shareCard(bool overPhoto) => _buildStoryCard(overPhoto);
 
   @override
   Widget build(BuildContext context) {
@@ -16197,9 +16411,10 @@ class _StreakShareSheetState extends State<_StreakShareSheet> with _SharePhoto {
             style: TextStyle(color: _isDarkCtx(context) ? Colors.white : Colors.black87, fontWeight: FontWeight.w700, fontSize: 16),
           ),
           const SizedBox(height: 14),
-          RepaintBoundary(key: _cardKey, child: _buildStoryCard()),
+          shareStage(context),
           const SizedBox(height: 16),
-          _shareActions(context, accent: widget.accent, busy: _sharing, hasPhoto: photo != null, onPhoto: pickPhoto, onClearPhoto: () => setState(() => photo = null), onShare: _share),
+          shareActions(context, widget.accent, 'gymapp_streak', text: '${AppL.streakFireMsg.replaceAll('{n}', '${widget.streak}')}\n'
+              'https://play.google.com/store/apps/details?id=com.gianmarco.gym_app'),
         ],
       ),
       ),
@@ -16224,25 +16439,16 @@ class _ProgressShareSheet extends StatefulWidget {
   State<_ProgressShareSheet> createState() => _ProgressShareSheetState();
 }
 
-class _ProgressShareSheetState extends State<_ProgressShareSheet> with _SharePhoto {
-  bool _sharing = false;
+class _ProgressShareSheetState extends State<_ProgressShareSheet> with _ShareStudio {
   bool _includeStreak = true;
   bool _includeSessionCount = true;
   bool _includeTrend = true;
   bool _includeTop = true;
-  final GlobalKey _cardKey = GlobalKey();
 
-  Future<void> _share({bool instagram = false}) async {
-    if (_sharing) return;
-    setState(() => _sharing = true);
-    try {
-      await _shareCardPng(_cardKey, 'gymapp_progress', instagram: instagram, text: AppL.myGymProgress);
-    } finally {
-      if (mounted) setState(() => _sharing = false);
-    }
-  }
+  @override
+  Widget shareCard(bool overPhoto) => _buildCard(overPhoto);
 
-  Widget _buildCard() {
+  Widget _buildCard([bool overPhoto = false]) {
     final accent = widget.accent;
     final pts = widget.points;
     final values = pts.map((p) => p.score).toList();
@@ -16258,7 +16464,7 @@ class _ProgressShareSheetState extends State<_ProgressShareSheet> with _SharePho
     final now = DateTime.now();
     return _shareCardFrame(
       accent: accent,
-      photo: photo,
+      overPhoto: overPhoto,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -16390,7 +16596,7 @@ class _ProgressShareSheetState extends State<_ProgressShareSheet> with _SharePho
               ),
             ),
             const SizedBox(height: 14),
-            RepaintBoundary(key: _cardKey, child: _buildCard()),
+            shareStage(context),
             const SizedBox(height: 16),
             Wrap(
               spacing: 8,
@@ -16421,7 +16627,7 @@ class _ProgressShareSheetState extends State<_ProgressShareSheet> with _SharePho
               ],
             ),
             const SizedBox(height: 16),
-            _shareActions(context, accent: widget.accent, busy: _sharing, hasPhoto: photo != null, onPhoto: pickPhoto, onClearPhoto: () => setState(() => photo = null), onShare: _share),
+            shareActions(context, widget.accent, 'gymapp_progress', text: AppL.myGymProgress),
           ],
         ),
       ),
@@ -19279,6 +19485,8 @@ class _OverallProgressPageState extends State<_OverallProgressPage> {
       floatingActionButton: widget.embedded && !kIsWeb && n > 0
           ? FloatingActionButton.small(
               heroTag: 'share_progress',
+              backgroundColor: accent,
+              foregroundColor: Colors.black,
               tooltip: AppL.shareSimple,
               onPressed: () => _shareProgress(context, allPoints, trends),
               child: const Icon(Icons.share_rounded),
@@ -19342,17 +19550,7 @@ class _OverallProgressPageState extends State<_OverallProgressPage> {
                         chart(),
                       ),
                       if (trends.isNotEmpty) section(AppL.exercises, exercises()),
-                      if (!kIsWeb)
-                        OutlinedButton.icon(
-                          icon: const Icon(Icons.share_rounded),
-                          label: Text(AppL.shareProgress),
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: accent,
-                            side: BorderSide(color: accent),
-                            padding: const EdgeInsets.symmetric(vertical: 12),
-                          ),
-                          onPressed: () => _shareProgress(context, allPoints, trends),
-                        ),
+                      if (!kIsWeb) _tonalPill(Icons.share_rounded, AppL.shareProgress, accent, () => _shareProgress(context, allPoints, trends)),
                     ],
                   ),
           ),

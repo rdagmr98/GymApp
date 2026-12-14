@@ -440,6 +440,10 @@ class AppL {
     'warmupNone': {'it': 'Nessuno', 'en': 'None', 'es': 'Ninguno', 'fr': 'Aucun', 'de': 'Keine', 'pt': 'Nenhum'},
     'shareCamera': {'it': 'Fotocamera', 'en': 'Camera', 'es': 'Cámara', 'fr': 'Caméra', 'de': 'Kamera', 'pt': 'Câmera'},
     'shareGallery': {'it': 'Galleria', 'en': 'Gallery', 'es': 'Galería', 'fr': 'Galerie', 'de': 'Galerie', 'pt': 'Galeria'},
+    'shareSave': {'it': 'Salva', 'en': 'Save', 'es': 'Guardar', 'fr': 'Enregistrer', 'de': 'Speichern', 'pt': 'Salvar'},
+    'shareSaved': {'it': 'Salvata', 'en': 'Saved', 'es': 'Guardada', 'fr': 'Enregistrée', 'de': 'Gespeichert', 'pt': 'Salva'},
+    'shareDragHint': {'it': 'Trascina la card, pizzica per ridimensionarla', 'en': 'Drag the card, pinch to resize it', 'es': 'Arrastra la tarjeta, pellizca para cambiar su tamaño', 'fr': 'Fais glisser la carte, pince pour la redimensionner', 'de': 'Karte ziehen, mit zwei Fingern skalieren', 'pt': 'Arraste o cartão, belisque para redimensionar'},
+    'cameraUnavailable': {'it': 'Fotocamera non disponibile: controlla il permesso nelle impostazioni', 'en': 'Camera unavailable: check the permission in settings', 'es': 'Cámara no disponible: revisa el permiso en ajustes', 'fr': 'Caméra indisponible : vérifie l’autorisation dans les réglages', 'de': 'Kamera nicht verfügbar: Berechtigung in den Einstellungen prüfen', 'pt': 'Câmera indisponível: verifique a permissão nas configurações'},
     'shareRemovePhoto': {'it': 'Togli foto', 'en': 'No photo', 'es': 'Sin foto', 'fr': 'Sans photo', 'de': 'Ohne Foto', 'pt': 'Sem foto'},
     'nextSetUpper': {'it': 'PROSSIMA SERIE', 'en': 'NEXT SET', 'es': 'SIGUIENTE SERIE', 'pt': 'PRÓXIMA SÉRIE', 'fr': 'PROCHAIN SET', 'de': 'NÄCHSTER SATZ', 'el': 'ΕΠΟΜΕΝΟ ΣΕΤ', 'ar': 'المجموعة التالية', 'pl': 'NASTĘPNA SERIA', 'ro': 'SETUL URMĂTOR', 'hu': 'KÖVETKEZŐ SOROZAT'},
     'nextExerciseUpper': {'it': 'PROSSIMO ESERCIZIO', 'en': 'NEXT EXERCISE', 'es': 'SIGUIENTE EJERCICIO', 'pt': 'PRÓXIMO EXERCÍCIO', 'fr': 'PROCHAIN EXERCICE', 'de': 'NÄCHSTE ÜBUNG', 'el': 'ΕΠΟΜΕΝΗ ΑΣΚΗΣΗ', 'ar': 'التمرين التالي', 'pl': 'NASTĘPNE ĆWICZENIE', 'ro': 'EXERCIȚIUL URMĂTOR', 'hu': 'KÖVETKEZŐ GYAKORLAT'},
@@ -871,6 +875,10 @@ class AppL {
   static String get shareCamera => _t('shareCamera');
   static String get shareGallery => _t('shareGallery');
   static String get shareRemovePhoto => _t('shareRemovePhoto');
+  static String get shareSave => _t('shareSave');
+  static String get shareSaved => _t('shareSaved');
+  static String get shareDragHint => _t('shareDragHint');
+  static String get cameraUnavailable => _t('cameraUnavailable');
   static String get nextSetUpper => _t('nextSetUpper');
   static String get nextExerciseUpper => _t('nextExerciseUpper');
   static String get targetUpper => _t('targetUpper');
