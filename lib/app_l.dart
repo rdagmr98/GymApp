@@ -438,7 +438,9 @@ class AppL {
     'warmupNoTop': {'it': 'Serve almeno una sessione con un carico per calcolare l\'avvicinamento', 'en': 'Log at least one session with a weight to compute the warm-up'},
     'warmupPickMsg': {'it': 'Ora l\'avvicinamento si propone solo sugli esercizi scelti. Seleziona su quali farlo: lo cambi quando vuoi modificando l\'esercizio, o dall\'icona a scala durante l\'allenamento.', 'en': 'The warm-up ramp is now offered only on the exercises you pick. Choose them here: you can change it by editing the exercise, or from the stairs icon during the workout.'},
     'warmupNone': {'it': 'Nessuno', 'en': 'None', 'es': 'Ninguno', 'fr': 'Aucun', 'de': 'Keine', 'pt': 'Nenhum'},
-    'photo': {'it': 'Foto', 'en': 'Photo', 'es': 'Foto', 'fr': 'Photo', 'de': 'Foto', 'pt': 'Foto'},
+    'shareCamera': {'it': 'Fotocamera', 'en': 'Camera', 'es': 'Cámara', 'fr': 'Caméra', 'de': 'Kamera', 'pt': 'Câmera'},
+    'shareGallery': {'it': 'Galleria', 'en': 'Gallery', 'es': 'Galería', 'fr': 'Galerie', 'de': 'Galerie', 'pt': 'Galeria'},
+    'shareRemovePhoto': {'it': 'Togli foto', 'en': 'No photo', 'es': 'Sin foto', 'fr': 'Sans photo', 'de': 'Ohne Foto', 'pt': 'Sem foto'},
     'nextSetUpper': {'it': 'PROSSIMA SERIE', 'en': 'NEXT SET', 'es': 'SIGUIENTE SERIE', 'pt': 'PRÓXIMA SÉRIE', 'fr': 'PROCHAIN SET', 'de': 'NÄCHSTER SATZ', 'el': 'ΕΠΟΜΕΝΟ ΣΕΤ', 'ar': 'المجموعة التالية', 'pl': 'NASTĘPNA SERIA', 'ro': 'SETUL URMĂTOR', 'hu': 'KÖVETKEZŐ SOROZAT'},
     'nextExerciseUpper': {'it': 'PROSSIMO ESERCIZIO', 'en': 'NEXT EXERCISE', 'es': 'SIGUIENTE EJERCICIO', 'pt': 'PRÓXIMO EXERCÍCIO', 'fr': 'PROCHAIN EXERCICE', 'de': 'NÄCHSTE ÜBUNG', 'el': 'ΕΠΟΜΕΝΗ ΑΣΚΗΣΗ', 'ar': 'التمرين التالي', 'pl': 'NASTĘPNE ĆWICZENIE', 'ro': 'EXERCIȚIUL URMĂTOR', 'hu': 'KÖVETKEZŐ GYAKORLAT'},
     'targetUpper': {'it': 'OBIETTIVO', 'en': 'TARGET', 'es': 'OBJETIVO', 'pt': 'META', 'fr': 'OBJECTIF', 'de': 'ZIEL', 'el': 'ΣΤΟΧΟΣ', 'ar': 'الهدف', 'pl': 'CEL', 'ro': 'ȚINTĂ', 'hu': 'CÉL'},
@@ -866,7 +868,9 @@ class AppL {
   static String get warmupNoTop => _t('warmupNoTop');
   static String get warmupPickMsg => _t('warmupPickMsg');
   static String get warmupNone => _t('warmupNone');
-  static String get photo => _t('photo');
+  static String get shareCamera => _t('shareCamera');
+  static String get shareGallery => _t('shareGallery');
+  static String get shareRemovePhoto => _t('shareRemovePhoto');
   static String get nextSetUpper => _t('nextSetUpper');
   static String get nextExerciseUpper => _t('nextExerciseUpper');
   static String get targetUpper => _t('targetUpper');

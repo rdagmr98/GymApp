@@ -21,6 +21,7 @@ import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:image_picker/image_picker.dart';
 // ignore: deprecated_member_use
 import 'js_stub.dart' if (dart.library.js) 'dart:js' as js;
 import 'gif_exercise_catalog.dart';
@@ -15439,7 +15440,7 @@ class _WorkoutShareSheet extends StatefulWidget {
   State<_WorkoutShareSheet> createState() => _WorkoutShareSheetState();
 }
 
-class _WorkoutShareSheetState extends State<_WorkoutShareSheet> {
+class _WorkoutShareSheetState extends State<_WorkoutShareSheet> with _SharePhoto {
   bool _showStreak = true;
   bool _showWeeklyBadges = true;
   bool _showSessionProgress = true;
@@ -15546,33 +15547,13 @@ class _WorkoutShareSheetState extends State<_WorkoutShareSheet> {
     const green = Color(0xFF4CD97B);
     final pct = widget.progressPercent;
     final names = widget.allSessionNames.isNotEmpty ? widget.allSessionNames : widget.streakDoneNames.toList();
-    return Container(
-      width: 360,
-      decoration: BoxDecoration(
-        color: const Color(0xFF0E0E10),
-        // foto dell'utente sotto i dati, come Strava (2026-12-14)
-        image: _photo == null ? null : DecorationImage(image: FileImage(_photo!), fit: BoxFit.cover),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: accent.withAlpha(80)),
-      ),
-      child: Container(
-      decoration: _photo == null
-          ? null
-          : BoxDecoration(
-              borderRadius: BorderRadius.circular(19),
-              gradient: const LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [Colors.transparent, Color(0xE60E0E10)],
-                stops: [0.35, 0.6],
-              ),
-            ),
-      padding: const EdgeInsets.all(12),
+    return _shareCardFrame(
+      accent: accent,
+      photo: photo,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (_photo != null) const SizedBox(height: 320),
           _shareHeader(
             accent,
             title: widget.dayName,
@@ -15641,7 +15622,6 @@ class _WorkoutShareSheetState extends State<_WorkoutShareSheet> {
           ],
         ],
       ),
-      ),
     );
   }
 
@@ -15702,13 +15682,6 @@ class _WorkoutShareSheetState extends State<_WorkoutShareSheet> {
     }
   }
 
-  File? _photo;
-
-  Future<void> _pickPhoto() async {
-    final p = (await FilePicker.platform.pickFiles(type: FileType.image))?.files.single.path;
-    if (p != null && mounted) setState(() => _photo = File(p));
-  }
-
   @override
   Widget build(BuildContext context) {
     final accent = widget.accent;
@@ -15723,7 +15696,8 @@ class _WorkoutShareSheetState extends State<_WorkoutShareSheet> {
         16,
         _bottomNavInset(context) + MediaQuery.of(context).viewInsets.bottom + 24,
       ),
-      child: Column(
+      child: SingleChildScrollView(
+        child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           Container(
@@ -15744,8 +15718,6 @@ class _WorkoutShareSheetState extends State<_WorkoutShareSheet> {
             runSpacing: 8,
             alignment: WrapAlignment.center,
             children: [
-              if (!kIsWeb)
-                _toggleChip(AppL.photo, _photo != null, _photo != null ? () => setState(() => _photo = null) : _pickPhoto, accent),
               _toggleChip(
                 AppL.exercises,
                 _showExercises,
@@ -15781,22 +15753,9 @@ class _WorkoutShareSheetState extends State<_WorkoutShareSheet> {
             ],
           ),
           const SizedBox(height: 16),
-          _shareButtons(
-            onInstagram: _sharing ? null : () => _share(instagram: true),
-            child: FilledButton.icon(
-              onPressed: _sharing ? null : _share,
-              icon: _sharing
-                  ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.black))
-                  : const Icon(Icons.share_rounded),
-              label: Text(AppL.shareImage),
-              style: FilledButton.styleFrom(
-                backgroundColor: accent,
-                foregroundColor: Colors.black,
-                padding: const EdgeInsets.symmetric(vertical: 14),
-              ),
-            ),
-          ),
+          _shareActions(context, accent: widget.accent, busy: _sharing, hasPhoto: photo != null, onPhoto: pickPhoto, onClearPhoto: () => setState(() => photo = null), onShare: _share),
         ],
+      ),
       ),
     );
   }
@@ -15840,24 +15799,121 @@ Future<void> _shareCardPng(GlobalKey key, String name, {String text = '', bool i
   await Share.shareXFiles([XFile(file.path, mimeType: 'image/png')], text: text);
 }
 
-/// Pulsante condividi delle card con sotto «Instagram» (diretto, solo Android).
-Widget _shareButtons({required Widget child, VoidCallback? onInstagram}) => Column(
-  children: [
-    SizedBox(width: double.infinity, child: child),
-    if (!kIsWeb && Platform.isAndroid) ...[
-      const SizedBox(height: 8),
-      SizedBox(
-        width: double.infinity,
-        child: OutlinedButton.icon(
-          onPressed: onInstagram,
-          icon: const Icon(Icons.camera_alt_rounded),
-          label: const Text('Instagram'),
-          style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 12)),
+/// Foto di sfondo delle card da condividere, scattata o dalla galleria (come Strava).
+mixin _SharePhoto<T extends StatefulWidget> on State<T> {
+  Uint8List? photo;
+
+  Future<void> pickPhoto(ImageSource source) async {
+    final x = await ImagePicker().pickImage(source: source, maxWidth: 1600, imageQuality: 88);
+    final bytes = await x?.readAsBytes();
+    if (bytes != null && mounted) setState(() => photo = bytes);
+  }
+}
+
+/// Cornice delle card da condividere. Con [photo] la foto copre la card: in alto libera, sotto i dati su un velo scuro.
+Widget _shareCardFrame({required Color accent, Uint8List? photo, required Widget child}) {
+  const veil = Color(0xD90E0E10);
+  return Container(
+    width: 360,
+    clipBehavior: Clip.antiAlias,
+    decoration: BoxDecoration(
+      color: const Color(0xFF0E0E10),
+      image: photo == null ? null : DecorationImage(image: MemoryImage(photo), fit: BoxFit.cover),
+      borderRadius: BorderRadius.circular(20),
+      border: Border.all(color: accent.withAlpha(80)),
+    ),
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (photo != null)
+          Container(
+            height: 300,
+            decoration: const BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [Colors.transparent, veil],
+                stops: [0.55, 1],
+              ),
+            ),
+          ),
+        Container(color: photo == null ? null : veil, padding: const EdgeInsets.all(12), child: child),
+      ],
+    ),
+  );
+}
+
+/// Azioni sotto le card da condividere, uguali nei tre fogli: fotocamera, galleria, togli foto, Instagram, condividi.
+Widget _shareActions(
+  BuildContext context, {
+  required Color accent,
+  required bool busy,
+  required bool hasPhoto,
+  required void Function(ImageSource) onPhoto,
+  required VoidCallback onClearPhoto,
+  required Future<void> Function({bool instagram}) onShare,
+}) {
+  final dark = _isDarkCtx(context);
+  final fg = dark ? Colors.white : Colors.black87;
+  Widget action(String label, Widget icon, VoidCallback onTap, {Color? bg, Gradient? gradient}) => Expanded(
+    child: InkWell(
+      onTap: busy ? null : onTap,
+      borderRadius: BorderRadius.circular(16),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: Column(
+          children: [
+            Container(
+              width: 52,
+              height: 52,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: gradient != null ? null : bg ?? (dark ? Colors.white10 : Colors.black.withAlpha(12)),
+                gradient: gradient,
+              ),
+              child: Center(child: icon),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: dark ? Colors.white70 : Colors.black87),
+            ),
+          ],
         ),
       ),
+    ),
+  );
+  return Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      action(AppL.shareCamera, Icon(Icons.photo_camera_rounded, color: fg), () => onPhoto(ImageSource.camera)),
+      action(AppL.shareGallery, Icon(Icons.photo_library_rounded, color: fg), () => onPhoto(ImageSource.gallery)),
+      if (hasPhoto) action(AppL.shareRemovePhoto, Icon(Icons.hide_image_rounded, color: fg), onClearPhoto),
+      if (!kIsWeb && Platform.isAndroid)
+        action(
+          'Instagram',
+          const Icon(Icons.camera_alt_outlined, color: Colors.white),
+          () => onShare(instagram: true),
+          gradient: const LinearGradient(
+            begin: Alignment.bottomLeft,
+            end: Alignment.topRight,
+            colors: [Color(0xFFFEDA75), Color(0xFFFA7E1E), Color(0xFFD62976), Color(0xFF962FBF), Color(0xFF4F5BD5)],
+          ),
+        ),
+      action(
+        AppL.share,
+        busy
+            ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.black))
+            : const Icon(Icons.share_rounded, color: Colors.black),
+        () => onShare(),
+        bg: accent,
+      ),
     ],
-  ],
-);
+  );
+}
 
 /// Pillola dei numeri nelle intestazioni delle card da condividere.
 Widget _shareChip({required IconData icon, required String value, required Color accent, String label = ''}) {
@@ -16031,20 +16087,15 @@ class _StreakShareSheet extends StatefulWidget {
   State<_StreakShareSheet> createState() => _StreakShareSheetState();
 }
 
-class _StreakShareSheetState extends State<_StreakShareSheet> {
+class _StreakShareSheetState extends State<_StreakShareSheet> with _SharePhoto {
   bool _sharing = false;
   final GlobalKey _cardKey = GlobalKey();
 
   Widget _buildStoryCard() {
     final names = widget.allSessionNames;
-    return Container(
-      width: 360,
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(20),
-        color: const Color(0xFF0E0E10),
-        border: Border.all(color: widget.accent.withAlpha(80)),
-      ),
+    return _shareCardFrame(
+      accent: widget.accent,
+      photo: photo,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -16132,7 +16183,8 @@ class _StreakShareSheetState extends State<_StreakShareSheet> {
         16,
         _bottomNavInset(context) + MediaQuery.of(context).viewInsets.bottom + 24,
       ),
-      child: Column(
+      child: SingleChildScrollView(
+        child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           Container(
@@ -16147,22 +16199,9 @@ class _StreakShareSheetState extends State<_StreakShareSheet> {
           const SizedBox(height: 14),
           RepaintBoundary(key: _cardKey, child: _buildStoryCard()),
           const SizedBox(height: 16),
-          _shareButtons(
-            onInstagram: _sharing ? null : () => _share(instagram: true),
-            child: FilledButton.icon(
-              onPressed: _sharing ? null : _share,
-              icon: _sharing
-                  ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.black))
-                  : const Icon(Icons.share_rounded),
-              label: Text(AppL.shareToStories),
-              style: FilledButton.styleFrom(
-                backgroundColor: widget.accent,
-                foregroundColor: Colors.black,
-                padding: const EdgeInsets.symmetric(vertical: 14),
-              ),
-            ),
-          ),
+          _shareActions(context, accent: widget.accent, busy: _sharing, hasPhoto: photo != null, onPhoto: pickPhoto, onClearPhoto: () => setState(() => photo = null), onShare: _share),
         ],
+      ),
       ),
     );
   }
@@ -16185,7 +16224,7 @@ class _ProgressShareSheet extends StatefulWidget {
   State<_ProgressShareSheet> createState() => _ProgressShareSheetState();
 }
 
-class _ProgressShareSheetState extends State<_ProgressShareSheet> {
+class _ProgressShareSheetState extends State<_ProgressShareSheet> with _SharePhoto {
   bool _sharing = false;
   bool _includeStreak = true;
   bool _includeSessionCount = true;
@@ -16217,14 +16256,9 @@ class _ProgressShareSheetState extends State<_ProgressShareSheet> {
     lo = (lo - span * 0.15).clamp(0.0, double.infinity);
     hi += span * 0.15;
     final now = DateTime.now();
-    return Container(
-      width: 360,
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: const Color(0xFF0E0E10),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: accent.withAlpha(80)),
-      ),
+    return _shareCardFrame(
+      accent: accent,
+      photo: photo,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -16387,21 +16421,7 @@ class _ProgressShareSheetState extends State<_ProgressShareSheet> {
               ],
             ),
             const SizedBox(height: 16),
-            _shareButtons(
-              onInstagram: _sharing ? null : () => _share(instagram: true),
-              child: FilledButton.icon(
-                onPressed: _sharing ? null : _share,
-                icon: _sharing
-                    ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.black))
-                    : const Icon(Icons.share_rounded),
-                label: Text(AppL.shareImage),
-                style: FilledButton.styleFrom(
-                  backgroundColor: widget.accent,
-                  foregroundColor: Colors.black,
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                ),
-              ),
-            ),
+            _shareActions(context, accent: widget.accent, busy: _sharing, hasPhoto: photo != null, onPhoto: pickPhoto, onClearPhoto: () => setState(() => photo = null), onShare: _share),
           ],
         ),
       ),
