@@ -252,7 +252,10 @@ class GymWidgetProvider : AppWidgetProvider() {
             val sizes = listOf(80f to 110f, 80f to 250f, 80f to 401f, 165f to 110f, 230f to 110f, 362f to 110f, 424f to 160f,
                 165f to 250f, 200f to 250f, 250f to 250f, 330f to 250f, 424f to 250f,
                 165f to 401f, 225f to 401f, 280f to 401f, 330f to 401f, 424f to 385f,
-                165f to 614f, 330f to 614f, 424f to 614f)
+                165f to 614f, 330f to 614f, 424f to 614f,
+                // Xiaomi a celle piccole (1x1, 1x2, 2x2, 3x1, 3x2), anche senza GIF (esercizi fuori catalogo).
+                57f to 73f, 57f to 165f, 150f to 165f, 242f to 73f, 242f to 165f,
+                -57f to 73f, -57f to 165f, -150f to 165f, -242f to 73f, -242f to 165f)
             val d = context.resources.displayMetrics.density
             val prefs = context.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
             val t0 = System.currentTimeMillis()
@@ -260,14 +263,17 @@ class GymWidgetProvider : AppWidgetProvider() {
             for (i in 0 until anim.size) anim[i]
             Log.i("GymWidget", "decodifica ${anim.size} GIF animate: ${System.currentTimeMillis() - t0} ms, ${(0 until anim.size).sumOf { anim[it].size }} fotogrammi")
             val gifs = gifs(context, prefs, false)
+            val none = Gifs(context, emptyList(), 1, false)
             val g = (24 * d).toInt()
             val maxW = (1100 * d).toInt()
             var x = g
             var y = g
             var rowH = 0
-            val pos = sizes.map { (w, h) ->
+            // Larghezza negativa = stessa misura senza GIF.
+            val pos = sizes.map { (sw, h) ->
+                val w = kotlin.math.abs(sw)
                 if (x + w * d > maxW) { x = g; y += rowH + g; rowH = 0 }
-                Triple(x, y, w to h).also { x += (w * d).toInt() + g; rowH = maxOf(rowH, (h * d).toInt()) }
+                Triple(x, y, sw to h).also { x += (w * d).toInt() + g; rowH = maxOf(rowH, (h * d).toInt()) }
             }
             val strip = anim.takeIf { it.size > 0 }?.get(0).orEmpty()
             val fs = (60 * d).toInt()
@@ -276,13 +282,14 @@ class GymWidgetProvider : AppWidgetProvider() {
             c.drawColor(0xFF3A3F47.toInt())
             val label = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; textSize = 12 * d }
             val parent = FrameLayout(context)
-            for ((px, py, s) in pos) {
-                val view = build(context, prefs, s.first, s.second, gifs).apply(context, parent)
+            for ((px, py, s0) in pos) {
+                val s = kotlin.math.abs(s0.first) to s0.second
+                val view = build(context, prefs, s.first, s.second, if (s0.first < 0) none else gifs).apply(context, parent)
                 val wpx = (s.first * d).toInt()
                 val hpx = (s.second * d).toInt()
                 view.measure(View.MeasureSpec.makeMeasureSpec(wpx, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(hpx, View.MeasureSpec.EXACTLY))
                 view.layout(0, 0, wpx, hpx)
-                c.drawText("${s.first.toInt()}x${s.second.toInt()}", px.toFloat(), py - 6 * d, label)
+                c.drawText("${s.first.toInt()}x${s.second.toInt()}${if (s0.first < 0) " no GIF" else ""}", px.toFloat(), py - 6 * d, label)
                 c.save()
                 c.translate(px.toFloat(), py.toFloat())
                 view.draw(c)
@@ -330,15 +337,17 @@ class GymWidgetProvider : AppWidgetProvider() {
                     R.layout.gym_widget_tiny, R.layout.gym_widget_col -> {
                         // Una colonna: GIF sopra e play sotto; una riga bassa: GIF e play affiancati.
                         val col = layout == R.layout.gym_widget_col
-                        val play = (if (col) minOf(iw * 0.8f, ih * 0.4f) else ih * 0.55f).coerceIn(36f, 64f)
-                        playButton(v, play)
+                        var play = (if (col) minOf(iw * 0.8f, ih * 0.4f) else ih * 0.55f).coerceIn(36f, 64f)
                         val side = if (col) minOf(iw, ih - play - 10f) else minOf(ih, iw - play - 10f)
-                        if (gifs.size > 0) thumb(v, context, R.id.widget_thumb_1, gifs[0], side)
+                        if (side >= 36f) image(v, context, gifs, muscle, side)
                         else {
-                            v.box(R.id.widget_thumb_1, side)
-                            v.removeAllViews(R.id.widget_thumb_1)
-                            v.addView(R.id.widget_thumb_1, RemoteViews(context.packageName, R.layout.widget_frame).apply { setImageViewResource(R.id.widget_frame, muscle) })
+                            // Una cella sola (Xiaomi 1x1): l'immagine verrebbe un francobollo, resta il play al centro.
+                            v.setViewVisibility(R.id.widget_thumb_1, View.GONE)
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
+                                v.setViewLayoutMargin(R.id.widget_start_btn, if (col) RemoteViews.MARGIN_TOP else RemoteViews.MARGIN_START, 0f, TypedValue.COMPLEX_UNIT_DIP)
+                            play = minOf(iw, ih, 64f)
                         }
+                        playButton(v, play)
                         return finish(context, v)
                     }
                     R.layout.gym_widget_tall -> {
@@ -374,25 +383,30 @@ class GymWidgetProvider : AppWidgetProvider() {
                 val labels = jsonList(prefs, "flutter.widget_labels")
                 v.setTextViewText(R.id.widget_workout, prefs.getString("flutter.widget_next_workout", "—") ?: "—")
                 v.setTextColor(R.id.widget_workout, accent)
-                v.setTextViewText(R.id.widget_last, lastLabel(prefs.getString("flutter.widget_next_last", "")?.toLongOrNull(), labels))
+                val last = lastLabel(prefs.getString("flutter.widget_next_last", "")?.toLongOrNull(), labels)
+                v.setTextViewText(R.id.widget_last, last)
+                // Senza etichetta la riga vuota spingerebbe il nome in alto.
+                if (last.isEmpty()) v.setViewVisibility(R.id.widget_last, View.GONE)
 
                 when (layout) {
                     R.layout.gym_widget_row -> {
                         // GIF fra nome e play solo se al nome restano almeno 120 dp.
                         val play = (ih * 0.6f).coerceIn(36f, 72f)
                         if (iw < 280f) {
-                            // Stretto: niente testo né muscolo, le GIF di oggi e il play al centro.
+                            // Stretto: niente testo, le GIF di oggi (senza GIF l'immagine del muscolo, come negli altri formati stretti) e il play al centro.
                             val (k, t) = fit(gifs.size, ih * 0.85f, iw - play - 8f)
-                            if (k > 0) {
-                                showThumbs(v, context, gifs, k, t)
-                                v.setViewVisibility(R.id.widget_text, View.GONE)
-                                v.setViewVisibility(R.id.widget_muscle, View.GONE)
-                                v.setInt(R.id.widget_root, "setGravity", Gravity.CENTER)
-                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
-                                    v.setViewLayoutMargin(R.id.widget_thumbs, RemoteViews.MARGIN_START, 0f, TypedValue.COMPLEX_UNIT_DIP)
-                                playButton(v, play)
-                                return finish(context, v)
+                            showThumbs(v, context, gifs, k, t)
+                            if (k == 0) {
+                                v.setViewVisibility(R.id.widget_thumbs, View.VISIBLE)
+                                image(v, context, gifs, muscle, minOf(ih * 0.85f, iw - play - 8f))
                             }
+                            v.setViewVisibility(R.id.widget_text, View.GONE)
+                            v.setViewVisibility(R.id.widget_muscle, View.GONE)
+                            v.setInt(R.id.widget_root, "setGravity", Gravity.CENTER)
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
+                                v.setViewLayoutMargin(R.id.widget_thumbs, RemoteViews.MARGIN_START, 0f, TypedValue.COMPLEX_UNIT_DIP)
+                            playButton(v, play)
+                            return finish(context, v)
                         }
                         val room = iw - play - 8f - minOf(ih, iw * 0.3f) - 12f - 120f - 8f
                         val (k, t) = fit(gifs.size, ih * 0.85f, room)
@@ -456,6 +470,15 @@ class GymWidgetProvider : AppWidgetProvider() {
                 if (best.third >= 44f) return best
             }
             return Triple(0, 0, 0f)
+        }
+
+        /** Immagine di oggi nel primo riquadro, lato [side] dp: la prima GIF o, senza GIF, il muscolo. */
+        private fun image(v: RemoteViews, context: Context, gifs: Gifs, muscle: Int, side: Float) {
+            if (gifs.size > 0) return thumb(v, context, R.id.widget_thumb_1, gifs[0], side)
+            v.setViewVisibility(R.id.widget_thumb_1, View.VISIBLE)
+            v.box(R.id.widget_thumb_1, side)
+            v.removeAllViews(R.id.widget_thumb_1)
+            v.addView(R.id.widget_thumb_1, RemoteViews(context.packageName, R.layout.widget_frame).apply { setImageViewResource(R.id.widget_frame, muscle) })
         }
 
         private fun playButton(v: RemoteViews, size: Float) {
