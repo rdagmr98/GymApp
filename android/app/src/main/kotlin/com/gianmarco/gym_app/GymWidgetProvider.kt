@@ -309,7 +309,7 @@ class GymWidgetProvider : AppWidgetProvider() {
          * nel formato più piccolo restano la GIF del primo esercizio e il play (largo una colonna: GIF sopra, play sotto).
          * - una riga di celle: muscolo, nome, GIF se la larghezza avanza, play (sotto 300 dp solo GIF e play);
          * - stretto (sotto 300 dp, da due righe, o più alto che largo): solo immagini impilate, streak (da tre righe), muscolo col play sopra, griglia di GIF;
-         * - circa due righe: riga principale e GIF, con lo streak accanto alle GIF se c'è larghezza;
+         * - circa due righe (anche le due righe basse delle celle piccole Xiaomi): riga principale e GIF, con lo streak accanto alle GIF se c'è larghezza;
          * - da circa tre righe: streak grande con i badge distribuiti, riga principale, GIF.
          * Tutti i lati crescono con lo spazio, così nei formati grandi niente resta minuscolo.
          */
@@ -319,7 +319,12 @@ class GymWidgetProvider : AppWidgetProvider() {
             val ih = h - 2 * pad
             val layout = when {
                 w < 110f -> R.layout.gym_widget_col
-                h < 170f -> if (w < 230f) R.layout.gym_widget_tiny else R.layout.gym_widget_row
+                h < 170f -> when {
+                    w < 230f -> R.layout.gym_widget_tiny
+                    // Due righe di celle piccole (Xiaomi 3x2, 242x165): la riga stretta lascerebbe solo GIF e play, qui stanno nome e GIF.
+                    ih >= 120f && iw < 280f -> R.layout.gym_widget
+                    else -> R.layout.gym_widget_row
+                }
                 // Anche i formati più alti che larghi: il layout a righe lascerebbe bande vuote (la riga principale non supera il 30% della larghezza).
                 w < 300f || ih >= 300f && iw < ih * 0.9f -> R.layout.gym_widget_tall
                 ih >= 300f -> R.layout.gym_widget_large
