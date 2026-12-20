@@ -5330,6 +5330,7 @@ class _ClientMainPageState extends State<ClientMainPage>
     WidgetsBinding.instance.addObserver(this);
     _loadData();
     coachSyncResume();
+    coachPlanPull(_applyCoachPlan);
     _loadMainSettings();
     _loadLanguage();
     _loadBannerAd();
@@ -5361,7 +5362,25 @@ class _ClientMainPageState extends State<ClientMainPage>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) _applyWakelock(_stWakelock);
+    if (state == AppLifecycleState.resumed) {
+      _applyWakelock(_stWakelock);
+      coachPlanPull(_applyCoachPlan);
+    }
+  }
+
+  /// Scheda modificata dal coach: sostituisce la attuale tenendo lo storico. Solo con la home
+  /// in primo piano, mai durante un allenamento o con la scheda aperta in modifica.
+  Future<bool> _applyCoachPlan(String json) async {
+    if (!mounted || ModalRoute.of(context)?.isCurrent != true) return false;
+    final days = parseSchedaCoach(json).map(dayFromTemplate).toList();
+    if (days.isEmpty) return true;
+    final prefs = await SharedPreferences.getInstance();
+    await saveRoutineKeepingHistory(prefs, jsonEncode(days.map((d) => d.toJson()).toList()));
+    await _loadData();
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(AppL.coachPlanUpdated)));
+    }
+    return true;
   }
 
   @override
@@ -8964,36 +8983,6 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
   }
 
   /// Giorno di template/scheda coach → WorkoutDay con nomi esercizio normalizzati sul catalogo.
-  WorkoutDay _dayFromTemplate(dynamic dayData) {
-    final rawDay = Map<String, dynamic>.from(dayData as Map);
-    rawDay['dayName'] = localizeMixedLabel(
-      rawDay['dayName'] as String? ?? 'Giorno',
-    );
-    final exercises =
-        ((rawDay['exercises'] ?? rawDay['esercizi']) as List? ?? <dynamic>[])
-            .map((e) {
-              final rawEx = Map<String, dynamic>.from(e as Map);
-              final rawName = rawEx['name'] as String? ?? 'Exercise';
-              final resolved = resolveExerciseInfo(rawName);
-              rawEx['name'] = resolved?.nameEn ?? rawName.trim();
-              rawEx['gifFilename'] ??=
-                  resolved?.gifFilename ?? resolved?.gifSlug;
-              return rawEx;
-            })
-            .toList();
-    rawDay['exercises'] = exercises;
-    // template e schede coach senza scelta: avvicinamento solo sul primo esercizio a serie (utente 2026-12-14)
-    if (!exercises.any((e) => e.containsKey('warmup'))) {
-      for (final e in exercises) {
-        if (((e['cardioSeconds'] as num?) ?? 0) == 0 && ((e['supersetGroup'] as num?) ?? 0) == 0) {
-          e['warmup'] = true;
-          break;
-        }
-      }
-    }
-    // senza muscleImage resta automatica: segue gli esercizi anche dopo le modifiche
-    return WorkoutDay.fromJson(rawDay);
-  }
 
   Future<void> _importaSchedaDaFile() async {
     try {
@@ -9060,7 +9049,7 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
       Navigator.pop(context);
       setState(() {
         if (sostituisci) _days = [];
-        _days.addAll(days.map(_dayFromTemplate));
+        _days.addAll(days.map(dayFromTemplate));
       });
       await _save();
       if (!mounted) return;
@@ -9394,7 +9383,7 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
             onPressed: () async {
               Navigator.pop(c);
               setState(() {
-                _days.addAll(_templateDays(template).map(_dayFromTemplate));
+                _days.addAll(_templateDays(template).map(dayFromTemplate));
               });
               await _save();
               if (mounted) {
@@ -10847,6 +10836,38 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
 }
 
 
+
+/// Giorno di una scheda coach/template → WorkoutDay (nomi esercizi risolti, avvicinamento sul primo).
+WorkoutDay dayFromTemplate(dynamic dayData) {
+  final rawDay = Map<String, dynamic>.from(dayData as Map);
+  rawDay['dayName'] = localizeMixedLabel(
+    rawDay['dayName'] as String? ?? 'Giorno',
+  );
+  final exercises =
+      ((rawDay['exercises'] ?? rawDay['esercizi']) as List? ?? <dynamic>[])
+          .map((e) {
+            final rawEx = Map<String, dynamic>.from(e as Map);
+            final rawName = rawEx['name'] as String? ?? 'Exercise';
+            final resolved = resolveExerciseInfo(rawName);
+            rawEx['name'] = resolved?.nameEn ?? rawName.trim();
+            rawEx['gifFilename'] ??=
+                resolved?.gifFilename ?? resolved?.gifSlug;
+            return rawEx;
+          })
+          .toList();
+  rawDay['exercises'] = exercises;
+  // template e schede coach senza scelta: avvicinamento solo sul primo esercizio a serie (utente 2026-12-14)
+  if (!exercises.any((e) => e.containsKey('warmup'))) {
+    for (final e in exercises) {
+      if (((e['cardioSeconds'] as num?) ?? 0) == 0 && ((e['supersetGroup'] as num?) ?? 0) == 0) {
+        e['warmup'] = true;
+        break;
+      }
+    }
+  }
+  // senza muscleImage resta automatica: segue gli esercizi anche dopo le modifiche
+  return WorkoutDay.fromJson(rawDay);
+}
 
 // --- MOTORE ALLENAMENTO ---
 /// Salva la scheda [routineJson] al posto di quella attuale. Se un giorno ha solo cambiato nome

@@ -36,7 +36,9 @@ Map<String, String> _headers(Map<String, String> l) => {
 Future<void> coachLinkSave(Map<String, String> link) async {
   final p = await SharedPreferences.getInstance();
   await p.setString(kCoachSyncKey, jsonEncode(link));
-  await p.remove('coach_sync_sha');
+  for (final k in ['coach_sync_sha', 'coach_plan_at', 'coach_plan_etag']) {
+    await p.remove(k);
+  }
   await p.setBool('coach_sync_dirty', true);
   unawaited(coachSyncPush());
 }
@@ -45,7 +47,7 @@ Future<void> coachLinkSave(Map<String, String> link) async {
 Future<void> coachLinkRemove() async {
   final p = await SharedPreferences.getInstance();
   final l = await coachLinkSaved();
-  for (final k in [kCoachSyncKey, 'coach_sync_sha', 'coach_sync_dirty']) {
+  for (final k in [kCoachSyncKey, 'coach_sync_sha', 'coach_sync_dirty', 'coach_plan_at', 'coach_plan_etag']) {
     await p.remove(k);
   }
   if (l == null) return;
@@ -119,5 +121,30 @@ Future<void> coachSyncPush() async {
       _again = false;
       unawaited(coachSyncPush());
     }
+  }
+}
+
+/// Scheda aggiornata dal coach (schede/<id>.json, la scrive GymCoach): se è cambiata dall'ultima
+/// applicata la passa ad [apply], che ritorna false per rimandare (es. allenamento in corso).
+/// Con l'ETag la risposta 304 non consuma quota GitHub.
+Future<void> coachPlanPull(Future<bool> Function(String json) apply) async {
+  final l = await coachLinkSaved();
+  if (l == null) return;
+  final p = await SharedPreferences.getInstance();
+  try {
+    final etag = p.getString('coach_plan_etag');
+    final r = await http.get(
+      Uri.https('api.github.com', '/repos/${l['repo']}/contents/schede/${l['id']}.json'),
+      headers: {..._headers(l), 'Accept': 'application/vnd.github.raw', if (etag != null) 'If-None-Match': etag},
+    );
+    if (r.statusCode != 200) return; // 304 invariata, 404 il coach non l'ha ancora inviata
+    final body = utf8.decode(r.bodyBytes);
+    final at = '${(jsonDecode(body) as Map)['updatedAt']}';
+    if (at != p.getString('coach_plan_at') && !await apply(body)) return;
+    await p.setString('coach_plan_at', at);
+    final newTag = r.headers['etag'];
+    if (newTag != null) await p.setString('coach_plan_etag', newTag);
+  } catch (_) {
+    // offline: riprova alla prossima apertura
   }
 }
