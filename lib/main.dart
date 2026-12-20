@@ -13,7 +13,6 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:math' as scala;
 import 'package:url_launcher/url_launcher.dart';
-import 'package:webview_flutter/webview_flutter.dart';
 import 'package:flutter/foundation.dart' show kIsWeb, visibleForTesting;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/timezone.dart' as tz;
@@ -233,45 +232,6 @@ Future<void> cercaEsercizioSuYoutube(String nomeEsercizio) async {
     if (!await launchUrl(url, mode: LaunchMode.externalApplication)) {
       throw Exception('Errore apertura YouTube');
     }
-  }
-}
-
-class YouTubeSearchView extends StatefulWidget {
-  final String esercizio;
-  const YouTubeSearchView({super.key, required this.esercizio});
-
-  @override
-  State<YouTubeSearchView> createState() => _YouTubeSearchViewState();
-}
-
-class _YouTubeSearchViewState extends State<YouTubeSearchView> {
-  late final WebViewController controller;
-
-  @override
-  void initState() {
-    super.initState();
-    // Creiamo il link di ricerca
-    final String query = Uri.encodeComponent("esecuzione ${widget.esercizio}");
-    final String url = "https://www.youtube.com/results?search_query=$query";
-
-    controller = WebViewController()
-      ..setJavaScriptMode(JavaScriptMode.unrestricted)
-      ..loadRequest(Uri.parse(url));
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: Text("Video: ${widget.esercizio}"),
-        backgroundColor: Colors.black,
-      ),
-      body: Column(
-        children: [
-          Expanded(child: WebViewWidget(controller: controller)),
-        ],
-      ),
-    );
   }
 }
 
@@ -4453,8 +4413,46 @@ String localizedExerciseName(String rawName) {
 
 const String kExerciseAnimationExtension = 'webp';
 
+/// Animazioni identiche tenute una volta sola (-6,6 MB): lo slug duplicato punta al file rimasto.
+/// Serve anche per gli slug italiani delle vecchie schede salvate (es. panca_piana).
+const Map<String, String> _kGifAlias = {
+  'affondi': 'dumbbell-lunge', 'alzate_di_spalle': 'barbell-shrug',
+  'alzate_frontali': 'dumbbell-front-raise', 'alzate_laterali': 'dumbbell-lateral-raise',
+  'arnold_press': 'arnold-press', 'back_extension': 'hyperextension',
+  'barbell-glute-bridge-two-legs-on-bench': 'barbell-glute-bridge-on-bench',
+  'bulgarian_split_squat': 'split-squat', 'calf_raise': 'calf-raise', 'calf_raises': 'calf-raise',
+  'chest_press_macchina': 'chest-press-machine', 'concentration_curl': 'concentration-curl',
+  'croci_ai_cavi': 'cable-crossover', 'croci_con_manubri': 'dumbbell-fly',
+  'curl_con_bilanciere': 'barbell-curl', 'curl_con_manubri': 'dumbbell-curl',
+  'curl_con_manubri_alternati': 'dumbbell-curl', 'curl_martello': 'hammer-curl', 'dip': 'parallel-bar-dips',
+  'dip_alle_parallele': 'parallel-bar-dips', 'distensioni_con_manubri': 'dumbbell-press',
+  'donkey_kick': 'donkey-kick-on-smith-machine', 'face_pull': 'face-pull',
+  'french_press': 'barbell-reverse-grip-skullcrusher', 'goblet_squat': 'dumbbell-goblet-squat',
+  'good_morning': 'good-morning', 'handstand-push-up': 'adho-mukha-vrksasana-yoga-handstand-pose',
+  'hip_abductor': 'side-hip-abduction', 'hip_thrust': 'glute-bridge', 'isometric-pull-up': 'dead-hang',
+  'kneeling-hip-flexor-stretch': 'anjaneyasana-low-lunge-pose', 'lat_machine': 'lat-pulldown',
+  'leg_curl': 'leg-curl', 'leg_extension': 'leg-extension', 'leg_press': 'leg-press',
+  'leg_raise': 'leg-raise', 'lento_avanti': 'barbell-military-press',
+  'makarasana-crocodile-pose': 'floor-hyperextension', 'mountain_climber': 'mountain-climber',
+  'overhead_tricep_extension': 'cable-one-arm-overhead-triceps-extension',
+  'panca_declinata': 'decline-barbell-bench-press', 'panca_inclinata': 'smith-machine-incline-bench-press',
+  'panca_piana': 'bench-press', 'parsva-balasana-thread-the-needle-pose': 'kneeling-t-spine-rotation',
+  'peck_deck': 'pec-deck-fly', 'plank_laterale': 'side-plank-hip-adduction', 'pull_over': 'barbell-pullover',
+  'pulley_basso': 'seated-cable-row', 'push_up': 'push-up', 'push_up_diamante': 'diamond-push-up',
+  'rematore_con_bilanciere': 'barbell-bent-over-row', 'rematore_con_manubrio': 'dumbbell-row',
+  'romanian_deadlift': 'romanian-deadlift', 'russian_twist': 'russian-twist',
+  'scott_curl': 'z-bar-preacher-curl', 'smith-machine-shoulder-press': 'shoulder_press_macchina',
+  'spider-plank': 'plank-knee-to-elbow', 'squat_con_bilanciere': 'squat', 'stacchi_da_terra': 'deadlift',
+  'stacchi_rumeni': 'romanian-deadlift',
+  'standing-cross-leg-hamstring-stretch': 'pada-hastasana-hands-to-feet-pose', 'step_up': 'dumbbell-step-up',
+  'sumo_deadlift': 'sumo-deadlift', 't-bar-row': 'landmine-t-bar-row',
+  'titli-asana-butterfly-pose': 'butterfly-stretch', 'trazioni': 'pull-up',
+  'trazioni_alla_sbarra': 'pull-up', 'trazioni_presa_neutra': 'neutral-grip-pull-up',
+  'tricipiti_ai_cavi': 'one-arm-triceps-pushdown', 'tricipiti_alla_fune': 'rope-pushdown',
+};
+
 String exerciseAnimationAssetPath(String slug) =>
-    'assets/gif/$slug.$kExerciseAnimationExtension';
+    'assets/gif/${_kGifAlias[slug] ?? slug}.$kExerciseAnimationExtension';
 
 String muscleAssetPath(String? fileName) =>
     'assets/muscle/${fileName!.replaceAll(RegExp(r"\.png$", caseSensitive: false), ".webp")}';
@@ -4632,11 +4630,7 @@ void showExerciseDetail(BuildContext context, {required String name, String? gif
             onPressed: () {
               Navigator.pop(c);
               final q = info?.nameEn ?? name;
-              if (kIsWeb) {
-                cercaEsercizioSuYoutube(q);
-              } else {
-                Navigator.push(context, MaterialPageRoute(builder: (_) => YouTubeSearchView(esercizio: q)));
-              }
+              cercaEsercizioSuYoutube(q); // app YouTube o browser: niente webview interna
             },
             icon: const Icon(Icons.play_circle_outline_rounded, color: Colors.red),
             label: Text(AppL.watchOnYoutube, style: const TextStyle(color: Colors.red)),

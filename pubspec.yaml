@@ -2,7 +2,7 @@ name: gym_app
 description: "GymApp - Track your workouts, build your own schedule"
 publish_to: 'none'
 
-version: 2.0.0+110
+version: 2.0.0+111
 
 environment:
   sdk: ^3.10.4
@@ -10,19 +10,16 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
-  cupertino_icons: ^1.0.8
   shared_preferences: ^2.3.2
   http: ^1.6.0
   archive: ^4.0.9
   vibration: ^2.0.1
   wakelock_plus: ^1.2.11
   url_launcher: ^6.3.1
-  webview_flutter: ^4.10.0
   flutter_local_notifications: ^17.2.3
   timezone: ^0.9.4
   path_provider: ^2.1.5
   file_picker: ^10.3.10
-  google_fonts: ^6.2.1
   google_mobile_ads: ^9.2.0
   share_plus: ^10.1.4
   image_picker: ^1.2.3
