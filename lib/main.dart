@@ -32,6 +32,7 @@ import 'workout_templates.dart';
 import 'app_l.dart';
 import 'progression.dart';
 import 'progress_analysis.dart';
+import 'coach_sync.dart';
 
 // Colore accento globale (tema)
 /// Returns true if dark mode is active
@@ -4976,14 +4977,7 @@ List<dynamic> _templateDays(Map<String, dynamic> template) {
   if (directDays is List) return directDays;
   final payload = template['payload'] as String?;
   if (payload == null || payload.isEmpty) return const [];
-  var raw = payload.trim();
-  if (raw.startsWith('GYM1:')) {
-    final b64 = raw.substring(5).replaceAll(RegExp(r'\s'), '');
-    final padded = b64.padRight(b64.length + (4 - b64.length % 4) % 4, '=');
-    final bytes = base64Url.decode(padded);
-    raw = utf8.decode(arc.GZipDecoder().decodeBytes(bytes));
-  }
-  final decoded = jsonDecode(raw);
+  final decoded = _decodeSchedaJson(payload);
   if (decoded is Map<String, dynamic>) {
     final routine = decoded['routine'];
     if (routine is List) return routine;
@@ -4991,14 +4985,40 @@ List<dynamic> _templateDays(Map<String, dynamic> template) {
   return decoded is List ? decoded : const [];
 }
 
-/// Giorni di una scheda GymCoach (.workout = "TIPO:SCHEDA_GYM" + JSON, codice GYM1:, o lista).
-/// Lancia un'eccezione se il testo non è una scheda (es. file progressi .gymlog).
-List<dynamic> parseSchedaCoach(String text) {
-  var t = text.replaceFirst('﻿', '').trim();
+/// JSON di una scheda: in chiaro o codice GYM1: (gzip + base64url).
+dynamic _decodeSchedaJson(String payload) {
+  var raw = payload.trim();
+  if (raw.startsWith('GYM1:')) {
+    final b64 = raw.substring(5).replaceAll(RegExp(r'\s'), '');
+    final padded = b64.padRight(b64.length + (4 - b64.length % 4) % 4, '=');
+    raw = utf8.decode(arc.GZipDecoder().decodeBytes(base64Url.decode(padded)));
+  }
+  return jsonDecode(raw);
+}
+
+/// Testo incollato/file → payload della scheda (senza BOM, intestazione .workout e testo prima del GYM1:).
+String _schedaPayload(String text) {
+  var t = text.replaceFirst('\uFEFF', '').trim();
   // messaggio intero di «Condividi scheda» incollato: il codice sta in fondo
   final g = t.indexOf('GYM1:');
   if (g > 0) t = t.substring(g);
   if (t.startsWith('TIPO:SCHEDA_GYM')) t = t.substring(15).trim();
+  return t;
+}
+
+/// Collegamento in tempo reale messo dal coach nella scheda, null se assente.
+Map<String, String>? coachLinkDaScheda(String text) {
+  try {
+    return coachLinkFrom(_decodeSchedaJson(_schedaPayload(text)));
+  } catch (_) {
+    return null;
+  }
+}
+
+/// Giorni di una scheda GymCoach (.workout = "TIPO:SCHEDA_GYM" + JSON, codice GYM1:, o lista).
+/// Lancia un'eccezione se il testo non è una scheda (es. file progressi .gymlog).
+List<dynamic> parseSchedaCoach(String text) {
+  final t = _schedaPayload(text);
   if (t.startsWith('TIPO:')) throw const FormatException('non è una scheda');
   final days = _templateDays({'payload': t});
   if (days.isEmpty ||
@@ -5309,6 +5329,7 @@ class _ClientMainPageState extends State<ClientMainPage>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _loadData();
+    coachSyncResume();
     _loadMainSettings();
     _loadLanguage();
     _loadBannerAd();
@@ -5876,6 +5897,26 @@ class _ClientMainPageState extends State<ClientMainPage>
                 ),
             ]),
             _settingsGroup(AppL.dataSection, [
+              FutureBuilder(
+                future: coachLinkSaved(),
+                builder: (c, snap) => snap.data == null
+                    ? const SizedBox.shrink()
+                    : _navSettingRow(Icons.sync_rounded, AppL.coachUnlink, () async {
+                        final ok = await showDialog<bool>(
+                          context: context,
+                          builder: (d) => AlertDialog(
+                            content: Text('${AppL.coachUnlink}?'),
+                            actions: [
+                              TextButton(onPressed: () => Navigator.pop(d, false), child: Text(AppL.cancel)),
+                              TextButton(onPressed: () => Navigator.pop(d, true), child: Text(AppL.coachUnlink)),
+                            ],
+                          ),
+                        );
+                        if (ok != true) return;
+                        await coachLinkRemove();
+                        if (mounted) setState(() {});
+                      }, sub: AppL.coachLinked),
+              ),
               _navSettingRow(
                 Icons.send_rounded,
                 AppL.sendProgressToCoach,
@@ -5985,6 +6026,7 @@ class _ClientMainPageState extends State<ClientMainPage>
           onSave: (newHistory) async {
             final prefs = await SharedPreferences.getInstance();
             await prefs.setString('client_history', jsonEncode(newHistory));
+            coachSyncSchedule();
             if (mounted) {
               setState(() {
                 history = newHistory;
@@ -6085,6 +6127,7 @@ class _ClientMainPageState extends State<ClientMainPage>
               final n = mergeProgressi(history, voci);
               final prefs = await SharedPreferences.getInstance();
               await prefs.setString('client_history', jsonEncode(history));
+              coachSyncSchedule();
               await importaStreakDaGymlog(text);
               final sd = await getStreakData();
               _streak = sd.count;
@@ -7838,12 +7881,14 @@ class _ClientMainPageState extends State<ClientMainPage>
             history.add(session);
             final prefs2 = await SharedPreferences.getInstance();
             await prefs2.setString('client_history', jsonEncode(history));
+            coachSyncSchedule();
             _loadData();
           },
           onEditEntry: (sessionId, exercise, series) async {
             if (updateHistoryEntrySeries(history, sessionId, exercise, series)) {
               final prefs2 = await SharedPreferences.getInstance();
               await prefs2.setString('client_history', jsonEncode(history));
+              coachSyncSchedule();
               _loadData();
             }
           },
@@ -8968,6 +9013,32 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
 
   /// Scheda creata con GymCoach: chiede se sostituire la scheda attuale o aggiungerne i giorni.
   /// Lo storico resta intatto (è indicizzato per nome esercizio, non per scheda).
+  /// Scheda del coach con collegamento: chiede il consenso una volta per coach/cliente.
+  Future<void> _chiediCollegamentoCoach(Map<String, String> link) async {
+    final cur = await coachLinkSaved();
+    if (cur != null && cur['repo'] == link['repo'] && cur['id'] == link['id']) {
+      if (cur['token'] != link['token']) await coachLinkSave(link); // token rinnovato dal coach
+      return;
+    }
+    if (!mounted) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text(AppL.coachLinkTitle, style: const TextStyle(fontSize: 17)),
+        content: Text(AppL.coachLinkBody),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: Text(AppL.coachLinkNo)),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(c, true),
+            style: ElevatedButton.styleFrom(backgroundColor: appAccentNotifier.value, foregroundColor: Colors.black),
+            child: Text(AppL.coachLinkYes),
+          ),
+        ],
+      ),
+    );
+    if (ok == true) await coachLinkSave(link);
+  }
+
   void _importaScheda(String text) {
     final List<dynamic> days;
     try {
@@ -8999,6 +9070,8 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
           backgroundColor: Colors.green.shade700,
         ),
       );
+      final link = coachLinkDaScheda(text);
+      if (link != null) await _chiediCollegamentoCoach(link);
     }
 
     showDialog(
@@ -10789,7 +10862,10 @@ Future<void> saveRoutineKeepingHistory(SharedPreferences prefs, String routineJs
     final ren = renamedDays(names(oldDays), names(newDays));
     if (ren.isNotEmpty) {
       final hist = jsonDecode(prefs.getString('client_history') ?? '[]') as List;
-      if (renameDaysInHistory(hist, ren) > 0) await prefs.setString('client_history', jsonEncode(hist));
+      if (renameDaysInHistory(hist, ren) > 0) {
+        await prefs.setString('client_history', jsonEncode(hist));
+        coachSyncSchedule();
+      }
       final micro = (jsonDecode(prefs.getString('microcycle_done') ?? '[]') as List).map((d) => ren[d] ?? d).toList();
       await prefs.setString('microcycle_done', jsonEncode(micro));
     }

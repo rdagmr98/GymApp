@@ -12,6 +12,8 @@ dependencies:
     sdk: flutter
   cupertino_icons: ^1.0.8
   shared_preferences: ^2.3.2
+  http: ^1.6.0
+  archive: ^4.0.9
   vibration: ^2.0.1
   wakelock_plus: ^1.2.11
   url_launcher: ^6.3.1
