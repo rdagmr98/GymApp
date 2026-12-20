@@ -31,6 +31,7 @@ import 'exercise_catalog.dart';
 import 'workout_templates.dart';
 import 'app_l.dart';
 import 'progression.dart';
+import 'progress_analysis.dart';
 
 // Colore accento globale (tema)
 /// Returns true if dark mode is active
@@ -4894,6 +4895,82 @@ const List<Map<String, String>> kMuscleImages = [
 
 
 
+/// Selettore immagine del giorno: «Automatica» (null) segue gli esercizi. true se cambiata.
+Future<bool> pickMuscleImage(BuildContext context, WorkoutDay day) async {
+  final auto = autoMuscleImage(day.exercises);
+  final accent = appAccentNotifier.value;
+  final picked = await showModalBottomSheet<String>(
+    context: context,
+    useSafeArea: true,
+    isScrollControlled: true,
+    builder: (c) => SafeArea(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(16),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(AppL.workoutImage, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 12),
+          GridView.count(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            crossAxisCount: 4,
+            mainAxisSpacing: 10,
+            crossAxisSpacing: 10,
+            childAspectRatio: 0.78,
+            children: [
+              for (final m in [{'file': '', 'label': AppL.automaticImage}, ...kMuscleImages])
+                Builder(builder: (_) {
+                  final file = m['file']!;
+                  final img = file.isEmpty ? auto : file;
+                  final sel = (day.chosenMuscleImage ?? '') == file;
+                  return InkWell(
+                    borderRadius: BorderRadius.circular(12),
+                    onTap: () => Navigator.pop(c, file),
+                    child: Column(children: [
+                      Expanded(
+                        child: Container(
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: sel ? accent : Colors.transparent, width: 2.5),
+                          ),
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(10),
+                            child: img == null
+                                ? const Center(child: Icon(Icons.auto_awesome_rounded))
+                                : Stack(fit: StackFit.expand, children: [
+                                    Image.asset(muscleAssetPath(img), fit: BoxFit.cover),
+                                    if (file.isEmpty)
+                                      const Align(
+                                        alignment: Alignment.topRight,
+                                        child: Padding(
+                                          padding: EdgeInsets.all(4),
+                                          child: Icon(Icons.auto_awesome_rounded, size: 16, color: Colors.white),
+                                        ),
+                                      ),
+                                  ]),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        file.isEmpty ? m['label']! : muscleImageLabel(m),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 11, fontWeight: sel ? FontWeight.w800 : FontWeight.w500),
+                      ),
+                    ]),
+                  );
+                }),
+            ],
+          ),
+        ]),
+      ),
+    ),
+  );
+  if (picked == null || picked == (day.chosenMuscleImage ?? '')) return false;
+  day.chosenMuscleImage = picked.isEmpty ? null : picked;
+  return true;
+}
+
 List<dynamic> _templateDays(Map<String, dynamic> template) {
   final directDays = template['days'];
   if (directDays is List) return directDays;
@@ -6640,6 +6717,7 @@ class _ClientMainPageState extends State<ClientMainPage>
                     usePounds: _stUsePounds,
                     buildAd: _buildOverallProgressNativeAd,
                     embedded: true,
+                    onOpenSession: kIsWeb ? null : (c, dayName, sid) => _shareSession(c, dayName, sid: sid),
                   ),
                   _ => const _CatalogoEsercizi(),
                 },
@@ -7002,7 +7080,7 @@ class _ClientMainPageState extends State<ClientMainPage>
                     const SizedBox(height: 12),
                     Row(
                       children: [
-                        Expanded(child: _tonalPill(Icons.share_rounded, AppL.share, accent, () => _shareLastSession(context, day))),
+                        Expanded(child: _tonalPill(Icons.share_rounded, AppL.share, accent, () => _shareSession(context, day.dayName))),
                         const SizedBox(width: 8),
                         Expanded(
                           child: _tonalPill(Icons.bar_chart_rounded, AppL.progress, accent, () {
@@ -7790,11 +7868,12 @@ class _ClientMainPageState extends State<ClientMainPage>
     });
   }
 
-  void _shareLastSession(BuildContext ctx, WorkoutDay day) {
+  /// Card di fine allenamento: dell'ultima sessione di [dayName] o della sessione [sid] (calendario).
+  void _shareSession(BuildContext ctx, String dayName, {String? sid}) {
     final Map<String, List<Map<String, dynamic>>> bySid = {};
     final Map<String, DateTime> sidDate = {};
     for (final h in history) {
-      if ((h['dayName'] as String?) != day.dayName) continue;
+      if ((h['dayName'] as String?) != dayName) continue;
       final rawDate = (h['date'] as String?) ?? '';
       final sid = (h['session_id'] as String?)?.isNotEmpty == true
           ? h['session_id'] as String
@@ -7802,8 +7881,8 @@ class _ClientMainPageState extends State<ClientMainPage>
       bySid.putIfAbsent(sid, () => []).add(Map<String, dynamic>.from(h));
       sidDate.putIfAbsent(sid, () => DateTime.tryParse(rawDate) ?? DateTime(2000));
     }
-    if (bySid.isEmpty) return;
-    final lastSid = sidDate.entries.reduce((a, b) => a.value.isAfter(b.value) ? a : b).key;
+    if (bySid.isEmpty || (sid != null && !bySid.containsKey(sid))) return;
+    final lastSid = sid ?? sidDate.entries.reduce((a, b) => a.value.isAfter(b.value) ? a : b).key;
     final lastDate = sidDate[lastSid] ?? DateTime.now();
     final exercises = bySid[lastSid]!
         .map((h) => <String, dynamic>{
@@ -7865,7 +7944,7 @@ class _ClientMainPageState extends State<ClientMainPage>
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (_) => _WorkoutShareSheet(
-        dayName: day.dayName,
+        dayName: dayName,
         todayLabel: todayLabel,
         exercises: exercises,
         previousResults: prevResults,
@@ -8363,6 +8442,17 @@ class _ClientMainPageState extends State<ClientMainPage>
               },
             ),
             ListTile(
+              leading: const Icon(Icons.image_outlined),
+              title: Text(AppL.changeImage),
+              onTap: () async {
+                Navigator.pop(c);
+                if (await pickMuscleImage(context, myRoutine[i])) {
+                  await _saveMyRoutine();
+                  _loadData();
+                }
+              },
+            ),
+            ListTile(
               leading: const Icon(Icons.edit_rounded),
               title: Text(AppL.renameSession),
               onTap: () {
@@ -8856,13 +8946,7 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
         }
       }
     }
-    // Infer muscleImage for curated templates that don't have it
-    if (rawDay['muscleImage'] == null) {
-      rawDay['muscleImage'] = _inferMuscleImage(
-        rawDay['dayName'] as String? ?? '',
-        exercises,
-      );
-    }
+    // senza muscleImage resta automatica: segue gli esercizi anche dopo le modifiche
     return WorkoutDay.fromJson(rawDay);
   }
 
@@ -10453,8 +10537,14 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
                       horizontal: 16,
                       vertical: 4,
                     ),
-                    leading:
-                        day.muscleImage != null && day.muscleImage!.isNotEmpty
+                    leading: GestureDetector(
+                      onTap: () async {
+                        if (await pickMuscleImage(context, day)) {
+                          setState(() {});
+                          _save();
+                        }
+                      },
+                      child: day.muscleImage != null && day.muscleImage!.isNotEmpty
                         ? ClipRRect(
                             borderRadius: BorderRadius.circular(8),
                             child: Image.asset(
@@ -10470,6 +10560,7 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
                             Icons.fitness_center,
                             color: _isDarkCtx(context) ? Colors.white38 : Colors.black38,
                           ),
+                    ),
                     title: Text(
                       localizeMixedLabel(day.dayName),
                       style: TextStyle(
@@ -19209,6 +19300,8 @@ class _OverallProgressPage extends StatefulWidget {
   final Widget Function() buildAd;
   /// Dentro la tab Progressi della home: senza AppBar, condividi come pulsante flottante.
   final bool embedded;
+  /// Tocco su un giorno del calendario: apre la card di quella sessione.
+  final void Function(BuildContext context, String dayName, String sid)? onOpenSession;
 
   const _OverallProgressPage({
     required this.history,
@@ -19218,6 +19311,7 @@ class _OverallProgressPage extends StatefulWidget {
     this.usePounds = false,
     required this.buildAd,
     this.embedded = false,
+    this.onOpenSession,
   });
 
   @override
@@ -19232,7 +19326,17 @@ class _ExTrend {
   final double lastW; // serie migliore dell'ultima sessione
   final int lastR;
   const _ExTrend(this.name, this.values, this.delta, this.bodyweight, this.lastW, this.lastR);
+  List<ExSignal> get signals => exerciseSignals(values);
 }
+
+String _sigLabel(ExSignal s) => switch (s) {
+  ExSignal.record => AppL.sigRecord,
+  ExSignal.drop => AppL.sigDrop,
+  ExSignal.decline => AppL.sigDecline,
+  ExSignal.stall => AppL.sigStall,
+  ExSignal.irregular => AppL.sigIrregular,
+  ExSignal.outlier => AppL.sigOutlier,
+};
 
 const _kUp = Color(0xFF4CD97B);
 const _kDown = Color(0xFFFF6B6B);
@@ -19240,6 +19344,7 @@ const _kDown = Color(0xFFFF6B6B);
 class _OverallProgressPageState extends State<_OverallProgressPage> {
   String? _filterDay;
   int? _sel;
+  DateTime _calMonth = DateTime(DateTime.now().year, DateTime.now().month);
   final ScrollController _chartScrollCtrl = ScrollController();
 
   @override
@@ -19452,6 +19557,26 @@ class _OverallProgressPageState extends State<_OverallProgressPage> {
                             : '${_PTGraphWidgetState._fmt(widget.usePounds ? kgToLb(t.lastW) : t.lastW)} $unit × ${t.lastR}',
                         style: TextStyle(color: muted, fontSize: 12),
                       ),
+                      if (t.signals.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 4),
+                          child: Wrap(spacing: 4, runSpacing: 4, children: [
+                            for (final x in t.signals)
+                              Builder(builder: (_) {
+                                final c = x == ExSignal.record
+                                    ? _kUp
+                                    : (x == ExSignal.irregular || x == ExSignal.outlier ? Colors.orange : _kDown);
+                                return Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                                  decoration: BoxDecoration(
+                                    color: c.withAlpha(30),
+                                    borderRadius: BorderRadius.circular(20),
+                                  ),
+                                  child: Text(_sigLabel(x), style: TextStyle(color: c, fontSize: 10.5, fontWeight: FontWeight.w700)),
+                                );
+                              }),
+                          ]),
+                        ),
                     ],
                   ),
                 ),
@@ -19479,6 +19604,119 @@ class _OverallProgressPageState extends State<_OverallProgressPage> {
           ),
       ],
     );
+
+    // Calendario: giorni con almeno una sessione (stessa chiave sessione di _shareSession).
+    Widget calendar() {
+      final sessions = <DateTime, List<(String, String)>>{};
+      final seen = <String>{};
+      for (final h in widget.history) {
+        if (h is! Map) continue;
+        if (_filterDay != null && h['dayName'] != _filterDay) continue;
+        final raw = '${h['date'] ?? ''}';
+        final d = DateTime.tryParse(raw);
+        if (d == null) continue;
+        final sidRaw = '${h['session_id'] ?? ''}';
+        final sid = sidRaw.isNotEmpty ? sidRaw : raw.substring(0, scala.min(10, raw.length));
+        final dayName = '${h['dayName'] ?? ''}';
+        if (seen.add('$sid|$dayName')) (sessions[DateTime(d.year, d.month, d.day)] ??= []).add((sid, dayName));
+      }
+      final m = _calMonth;
+      final now = DateTime.now();
+      final today = DateTime(now.year, now.month, now.day);
+      final isCurrent = m.year == now.year && m.month == now.month;
+      const it = ['Gennaio', 'Febbraio', 'Marzo', 'Aprile', 'Maggio', 'Giugno', 'Luglio', 'Agosto', 'Settembre', 'Ottobre', 'Novembre', 'Dicembre'];
+      const en = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+      final itLang = AppL.lang == 'it';
+      void open(List<(String, String)> s) {
+        final cb = widget.onOpenSession;
+        if (cb == null) return;
+        if (s.length == 1) return cb(context, s.first.$2, s.first.$1);
+        showModalBottomSheet(
+          context: context,
+          useSafeArea: true,
+          builder: (c) => SafeArea(
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              for (final x in s)
+                ListTile(
+                  leading: Icon(Icons.fitness_center_rounded, color: accent),
+                  title: Text(localizeMixedLabel(x.$2)),
+                  onTap: () {
+                    Navigator.pop(c);
+                    cb(context, x.$2, x.$1);
+                  },
+                ),
+            ]),
+          ),
+        );
+      }
+
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(children: [
+            IconButton(
+              icon: const Icon(Icons.chevron_left_rounded),
+              onPressed: () => setState(() => _calMonth = DateTime(m.year, m.month - 1)),
+            ),
+            Expanded(
+              child: Text(
+                '${(itLang ? it : en)[m.month - 1]} ${m.year}',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: fg, fontSize: 15, fontWeight: FontWeight.w800),
+              ),
+            ),
+            IconButton(
+              icon: const Icon(Icons.chevron_right_rounded),
+              onPressed: isCurrent ? null : () => setState(() => _calMonth = DateTime(m.year, m.month + 1)),
+            ),
+          ]),
+          Row(children: [
+            for (final c in (itLang ? 'LMMGVSD' : 'MTWTFSS').split(''))
+              Expanded(child: Text(c, textAlign: TextAlign.center, style: TextStyle(color: muted, fontSize: 11))),
+          ]),
+          const SizedBox(height: 6),
+          GridView.count(
+            crossAxisCount: 7,
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            mainAxisSpacing: 4,
+            crossAxisSpacing: 4,
+            children: [
+              for (var i = 1; i < DateTime(m.year, m.month).weekday; i++) const SizedBox(),
+              for (var d = 1; d <= DateTime(m.year, m.month + 1, 0).day; d++)
+                Builder(builder: (_) {
+                  final date = DateTime(m.year, m.month, d);
+                  final s = sessions[date];
+                  return InkWell(
+                    borderRadius: BorderRadius.circular(10),
+                    onTap: s == null ? null : () => open(s),
+                    child: Container(
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: s != null ? accent : null,
+                        borderRadius: BorderRadius.circular(10),
+                        border: date == today ? Border.all(color: accent, width: 1.5) : null,
+                      ),
+                      child: Text(
+                        s != null && s.length > 1 ? '$d·${s.length}' : '$d',
+                        style: TextStyle(
+                          color: s != null ? Colors.black : fg,
+                          fontSize: 13,
+                          fontWeight: s != null ? FontWeight.w800 : FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                  );
+                }),
+            ],
+          ),
+          if (widget.onOpenSession != null) ...[
+            const SizedBox(height: 8),
+            Text(AppL.calendarTapHint, textAlign: TextAlign.center, style: TextStyle(color: muted, fontSize: 11)),
+          ],
+        ],
+      );
+    }
 
     return Scaffold(
       backgroundColor: bg,
@@ -19549,6 +19787,7 @@ class _OverallProgressPageState extends State<_OverallProgressPage> {
                             : AppL.progressPerSession,
                         chart(),
                       ),
+                      section(AppL.trainingCalendar, calendar()),
                       if (trends.isNotEmpty) section(AppL.exercises, exercises()),
                       if (!kIsWeb) _tonalPill(Icons.share_rounded, AppL.shareProgress, accent, () => _shareProgress(context, allPoints, trends)),
                     ],
