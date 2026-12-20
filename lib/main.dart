@@ -5223,6 +5223,17 @@ Map<String, int> setsPerGroup(List<WorkoutDay> days) {
   return n;
 }
 
+/// In quanti giorni della scheda compare il gruppo.
+int groupFrequency(List<WorkoutDay> days, String group) => days.where((d) => setsPerGroup([d]).containsKey(group)).length;
+
+/// Colore per fascia di serie a settimana: sotto 10 poche, 10-20 fascia tipica per la crescita, oltre 20 tante.
+// ponytail: soglie fisse da letteratura ipertrofia, assume un giro di scheda a settimana
+Color volumeColor(int sets, bool dark) => sets < 10
+    ? (dark ? Colors.white60 : Colors.black54)
+    : sets <= 20
+        ? (dark ? Colors.greenAccent : Colors.green.shade700)
+        : (dark ? Colors.orangeAccent : Colors.deepOrange);
+
 /// Immagine muscoli del giorno dagli esercizi (categoria del catalogo): petto+spalle+tricipiti = push,
 /// dorso+bicipiti = pull, gambe+glutei = gambe, altrimenti il muscolo più presente.
 String? autoMuscleImage(List<ExerciseConfig> ex) {
@@ -10450,6 +10461,8 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
           children: [
             Text(AppL.setsPerGroup.toUpperCase(),
                 style: TextStyle(color: dark ? Colors.white54 : Colors.black54, fontSize: 11, fontWeight: FontWeight.bold, letterSpacing: 0.5)),
+            const SizedBox(height: 2),
+            Text(AppL.volumeHint, style: TextStyle(color: dark ? Colors.white38 : Colors.black45, fontSize: 11)),
             const SizedBox(height: 8),
             Wrap(
               spacing: 6,
@@ -10467,7 +10480,8 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
                       Icon(kBodyPartIcons[e.key] ?? Icons.fitness_center_rounded, size: 14, color: accent),
                       const SizedBox(width: 6),
                       Text('${bodyPartName(e.key)} ', style: TextStyle(color: dark ? Colors.white70 : Colors.black87, fontSize: 12)),
-                      Text('${e.value}', style: TextStyle(color: accent, fontSize: 12, fontWeight: FontWeight.bold)),
+                      Text('${e.value}', style: TextStyle(color: volumeColor(e.value, dark), fontSize: 12, fontWeight: FontWeight.bold)),
+                      Text(' ×${groupFrequency(_days, e.key)}', style: TextStyle(color: dark ? Colors.white38 : Colors.black45, fontSize: 11)),
                     ]),
                   ),
               ],

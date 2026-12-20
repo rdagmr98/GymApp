@@ -489,6 +489,7 @@ class AppL {
     'removedLabel': {'it': 'rimosso', 'en': 'removed', 'es': 'eliminado', 'pt': 'removido', 'fr': 'supprimé', 'de': 'entfernt', 'el': 'αφαιρέθηκε', 'ar': 'تمت الإزالة', 'pl': 'usunięto', 'ro': 'eliminat', 'hu': 'eltávolítva'},
     'duplicateDay': {'it': 'Duplica giorno', 'en': 'Duplicate day', 'es': 'Duplicar día', 'pt': 'Duplicar dia', 'fr': 'Dupliquer le jour', 'de': 'Tag duplizieren', 'el': 'Αντιγραφή ημέρας', 'ar': 'تكرار اليوم', 'pl': 'Duplikuj dzień', 'ro': 'Duplică ziua', 'hu': 'Nap másolása'},
     'setsPerGroup': {'it': 'Serie per gruppo muscolare', 'en': 'Sets per muscle group', 'es': 'Series por grupo muscular', 'pt': 'Séries por grupo muscular', 'fr': 'Séries par groupe musculaire', 'de': 'Sätze pro Muskelgruppe', 'el': 'Σετ ανά μυϊκή ομάδα', 'ar': 'مجموعات لكل عضلة', 'pl': 'Serie na partię mięśniową', 'ro': 'Seturi pe grupă musculară', 'hu': 'Sorozatok izomcsoportonként'},
+    'volumeHint': {'it': '×N = giorni in cui compare · verde: 10-20 serie, fascia tipica a settimana', 'en': '×N = days it appears · green: 10-20 sets, typical weekly range', 'es': '×N = días en que aparece · verde: 10-20 series, rango semanal típico', 'pt': '×N = dias em que aparece · verde: 10-20 séries, faixa semanal típica', 'fr': '×N = jours où il apparaît · vert : 10-20 séries, fourchette hebdomadaire typique', 'de': '×N = Tage, an denen sie vorkommt · grün: 10-20 Sätze, typischer Wochenbereich', 'el': '×N = ημέρες που εμφανίζεται · πράσινο: 10-20 σετ, τυπικό εβδομαδιαίο εύρος', 'ar': '×N = الأيام التي تظهر فيها · أخضر: 10-20 مجموعة، النطاق الأسبوعي المعتاد', 'pl': '×N = dni, w których występuje · zielony: 10-20 serii, typowy zakres tygodniowy', 'ro': '×N = zile în care apare · verde: 10-20 seturi, interval săptămânal tipic', 'hu': '×N = napok, amikor szerepel · zöld: 10-20 sorozat, tipikus heti tartomány'},
   };
 
   static String get mySchedule => _t('mySchedule');
@@ -945,4 +946,5 @@ class AppL {
   static String get removedLabel => _t('removedLabel');
   static String get duplicateDay => _t('duplicateDay');
   static String get setsPerGroup => _t('setsPerGroup');
+  static String get volumeHint => _t('volumeHint');
 }
