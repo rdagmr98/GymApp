@@ -485,6 +485,10 @@ class AppL {
     'coachLinked': {'it': 'Coach collegato: vede i tuoi allenamenti', 'en': 'Coach linked: sees your workouts', 'es': 'Coach vinculado: ve tus entrenamientos', 'pt': 'Coach ligado: vê os teus treinos', 'fr': 'Coach lié : voit vos séances', 'de': 'Coach verbunden: sieht deine Trainings', 'el': 'Συνδεδεμένος προπονητής: βλέπει τις προπονήσεις σου', 'ar': 'المدرب مرتبط: يرى تمارينك', 'pl': 'Trener połączony: widzi treningi', 'ro': 'Antrenor conectat: vede antrenamentele', 'hu': 'Edző csatlakoztatva: látja az edzéseidet'},
     'coachUnlink': {'it': 'Scollega coach', 'en': 'Unlink coach', 'es': 'Desvincular coach', 'pt': 'Desligar coach', 'fr': 'Dissocier le coach', 'de': 'Coach trennen', 'el': 'Αποσύνδεση προπονητή', 'ar': 'إلغاء ربط المدرب', 'pl': 'Odłącz trenera', 'ro': 'Deconectează antrenorul', 'hu': 'Edző leválasztása'},
     'coachPlanUpdated': {'it': 'Scheda aggiornata dal coach', 'en': 'Plan updated by your coach', 'es': 'Plan actualizado por tu coach', 'pt': 'Plano atualizado pelo coach', 'fr': 'Programme mis à jour par votre coach', 'de': 'Plan vom Coach aktualisiert', 'el': 'Το πρόγραμμα ενημερώθηκε από τον προπονητή', 'ar': 'حدّث المدرب برنامجك', 'pl': 'Plan zaktualizowany przez trenera', 'ro': 'Program actualizat de antrenor', 'hu': 'Az edző frissítette a tervet'},
+    'undoAction': {'it': 'Annulla', 'en': 'Undo', 'es': 'Deshacer', 'pt': 'Desfazer', 'fr': 'Annuler', 'de': 'Rückgängig', 'el': 'Αναίρεση', 'ar': 'تراجع', 'pl': 'Cofnij', 'ro': 'Anulează', 'hu': 'Visszavonás'},
+    'removedLabel': {'it': 'rimosso', 'en': 'removed', 'es': 'eliminado', 'pt': 'removido', 'fr': 'supprimé', 'de': 'entfernt', 'el': 'αφαιρέθηκε', 'ar': 'تمت الإزالة', 'pl': 'usunięto', 'ro': 'eliminat', 'hu': 'eltávolítva'},
+    'duplicateDay': {'it': 'Duplica giorno', 'en': 'Duplicate day', 'es': 'Duplicar día', 'pt': 'Duplicar dia', 'fr': 'Dupliquer le jour', 'de': 'Tag duplizieren', 'el': 'Αντιγραφή ημέρας', 'ar': 'تكرار اليوم', 'pl': 'Duplikuj dzień', 'ro': 'Duplică ziua', 'hu': 'Nap másolása'},
+    'setsPerGroup': {'it': 'Serie per gruppo muscolare', 'en': 'Sets per muscle group', 'es': 'Series por grupo muscular', 'pt': 'Séries por grupo muscular', 'fr': 'Séries par groupe musculaire', 'de': 'Sätze pro Muskelgruppe', 'el': 'Σετ ανά μυϊκή ομάδα', 'ar': 'مجموعات لكل عضلة', 'pl': 'Serie na partię mięśniową', 'ro': 'Seturi pe grupă musculară', 'hu': 'Sorozatok izomcsoportonként'},
   };
 
   static String get mySchedule => _t('mySchedule');
@@ -937,4 +941,8 @@ class AppL {
   static String get coachLinked => _t('coachLinked');
   static String get coachUnlink => _t('coachUnlink');
   static String get coachPlanUpdated => _t('coachPlanUpdated');
+  static String get undoAction => _t('undoAction');
+  static String get removedLabel => _t('removedLabel');
+  static String get duplicateDay => _t('duplicateDay');
+  static String get setsPerGroup => _t('setsPerGroup');
 }

@@ -5205,6 +5205,24 @@ bool updateHistoryEntrySeries(
 
 final Map<String, String?> _autoImgCache = {};
 
+/// Durata stimata della sessione: ~40 s a serie + recupero + cambio esercizio, cardio a tempo.
+// ponytail: stima grezza (ignora superserie e avvicinamento), basta per l'ordine di grandezza
+int sessionMinutes(WorkoutDay d) => (d.exercises.fold<int>(0, (s, e) =>
+    s + (e.isCardio ? e.cardioSeconds : e.targetSets * (40 + e.recoveryTime)) + e.interExercisePause) / 60).round();
+
+int sessionSets(WorkoutDay d) => d.exercises.fold(0, (s, e) => s + (e.isCardio ? 0 : e.targetSets));
+
+/// Serie per gruppo muscolare (categoria del catalogo) su tutta la scheda, cardio e "altro" esclusi.
+Map<String, int> setsPerGroup(List<WorkoutDay> days) {
+  final n = <String, int>{};
+  for (final e in days.expand((d) => d.exercises)) {
+    final c = e.isCardio ? null : exerciseInfoFor(e.name, e.gifFilename)?.category;
+    if (c == null || c == 'cardio' || c == 'altro') continue;
+    n[c] = (n[c] ?? 0) + e.targetSets;
+  }
+  return n;
+}
+
 /// Immagine muscoli del giorno dagli esercizi (categoria del catalogo): petto+spalle+tricipiti = push,
 /// dorso+bicipiti = pull, gambe+glutei = gambe, altrimenti il muscolo più presente.
 String? autoMuscleImage(List<ExerciseConfig> ex) {
@@ -8838,7 +8856,8 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
       padding: const EdgeInsets.only(left: 16),
       child: Row(
         children: [
-          TextButton.icon(
+          Flexible(
+            child: TextButton.icon(
             onPressed: () => _collega(dayIdx, i),
             style: TextButton.styleFrom(
               foregroundColor: linked ? Colors.deepPurpleAccent : muted,
@@ -8849,8 +8868,10 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
               linked
                   ? '${size > 2 ? AppL.circuitUpper : AppL.supersetPrefix} · ${AppL.unlinkLabel}'
                   : AppL.linkAsSuperset,
+              overflow: TextOverflow.ellipsis,
               style: TextStyle(fontSize: 12, fontWeight: linked ? FontWeight.w800 : FontWeight.w500),
             ),
+          ),
           ),
           IconButton(
             visualDensity: VisualDensity.compact,
@@ -10382,8 +10403,79 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
   }
 
   void _eliminaEsercizio(int dayIdx, int exIdx) {
-    setState(() => _days[dayIdx].exercises.removeAt(exIdx));
+    final day = _days[dayIdx];
+    final ex = day.exercises.removeAt(exIdx);
+    setState(() {});
     _save();
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        content: Text('${localizeMixedLabel(ex.name)} ${AppL.removedLabel}'),
+        action: SnackBarAction(
+          label: AppL.undoAction.toUpperCase(),
+          onPressed: () {
+            if (!mounted) return;
+            setState(() => day.exercises.insert(exIdx.clamp(0, day.exercises.length), ex));
+            _save();
+          },
+        ),
+      ));
+  }
+
+  void _duplicaGiorno(int dayIdx) {
+    final d = _days[dayIdx];
+    // nome unico: lo storico segue il nome del giorno
+    var n = 2;
+    while (_days.any((x) => x.dayName == '${d.dayName} ($n)')) {
+      n++;
+    }
+    final copia = WorkoutDay.fromJson(jsonDecode(jsonEncode(d.toJson())))..dayName = '${d.dayName} ($n)';
+    setState(() => _days.insert(dayIdx + 1, copia));
+    _save();
+  }
+
+  /// Serie per gruppo muscolare su tutta la scheda.
+  Widget _volumeCard(Color accent) {
+    final g = setsPerGroup(_days).entries.toList()..sort((a, b) => b.value - a.value);
+    if (g.isEmpty) return const SizedBox.shrink();
+    final dark = _isDarkCtx(context);
+    return Card(
+      color: dark ? const Color(0xFF1C1C1E) : Colors.white,
+      margin: const EdgeInsets.only(bottom: 16),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(AppL.setsPerGroup.toUpperCase(),
+                style: TextStyle(color: dark ? Colors.white54 : Colors.black54, fontSize: 11, fontWeight: FontWeight.bold, letterSpacing: 0.5)),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final e in g)
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                    decoration: BoxDecoration(
+                      color: accent.withAlpha(20),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: accent.withAlpha(60)),
+                    ),
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      Icon(kBodyPartIcons[e.key] ?? Icons.fitness_center_rounded, size: 14, color: accent),
+                      const SizedBox(width: 6),
+                      Text('${bodyPartName(e.key)} ', style: TextStyle(color: dark ? Colors.white70 : Colors.black87, fontSize: 12)),
+                      Text('${e.value}', style: TextStyle(color: accent, fontSize: 12, fontWeight: FontWeight.bold)),
+                    ]),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   void _riordinaGiorni(int oldIndex, int newIndex) {
@@ -10480,7 +10572,10 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
           ),
         ],
       ),
-      floatingActionButton: Row(
+      // FittedBox: sul display esterno del Fold (344 dp) i due pulsanti non sforano
+      floatingActionButton: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           FloatingActionButton.extended(
@@ -10501,6 +10596,7 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
             label: Text(AppL.day),
           ),
         ],
+      ),
       ),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
@@ -10576,6 +10672,7 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
           : ReorderableListView.builder(
               buildDefaultDragHandles: false,
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 100),
+              header: _volumeCard(accent),
               itemCount: _days.length,
               proxyDecorator: _dragProxy,
               onReorder: _riordinaGiorni,
@@ -10625,7 +10722,9 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
                       ),
                     ),
                     subtitle: Text(
-                      '${day.exercises.length} ${AppL.exercises.toLowerCase()}',
+                      day.exercises.isEmpty
+                          ? '0 ${AppL.exercises.toLowerCase()}'
+                          : '${day.exercises.length} ${AppL.exercises.toLowerCase()} · ${sessionSets(day)} ${AppL.sets.toLowerCase()} · ~${sessionMinutes(day)} min',
                       style: TextStyle(
                         color: _isDarkCtx(context) ? Colors.white38 : Colors.black38,
                         fontSize: 12,
@@ -10715,11 +10814,15 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
                                 final exInfo = findAnyExercise(ex.name);
                                 return Row(
                                   children: [
-                                    Text(
-                                      '${ex.targetSets}x${ex.repsList.isNotEmpty ? ex.repsList.first : "?"} | ${ex.recoveryTime}s',
-                                      style: TextStyle(
-                                        color: _isDarkCtx(context) ? Colors.white38 : Colors.black38,
-                                        fontSize: 12,
+                                    Flexible(
+                                      child: Text(
+                                        '${ex.targetSets}x${ex.repsList.isNotEmpty ? ex.repsList.first : "?"} | ${ex.recoveryTime}s',
+                                        overflow: TextOverflow.ellipsis,
+                                        maxLines: 1,
+                                        style: TextStyle(
+                                          color: _isDarkCtx(context) ? Colors.white38 : Colors.black38,
+                                          fontSize: 12,
+                                        ),
                                       ),
                                     ),
                                     if (exInfo != null &&
@@ -10800,19 +10903,29 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
                       ),
                       Padding(
                         padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
-                        child: SizedBox(
-                          width: double.infinity,
-                          child: OutlinedButton.icon(
-                            onPressed: () => _aggiungiDalCatalogo(dayIdx),
-                            icon: Icon(Icons.add, color: accent, size: 18),
-                            label: Text(
-                              '${AppL.add} ${AppL.exercises.toLowerCase()}',
-                              style: TextStyle(color: accent),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: OutlinedButton.icon(
+                                onPressed: () => _aggiungiDalCatalogo(dayIdx),
+                                icon: Icon(Icons.add, color: accent, size: 18),
+                                label: Text(
+                                  '${AppL.add} ${AppL.exercises.toLowerCase()}',
+                                  style: TextStyle(color: accent),
+                                ),
+                                style: OutlinedButton.styleFrom(
+                                  side: BorderSide(color: accent.withAlpha(80)),
+                                ),
+                              ),
                             ),
-                            style: OutlinedButton.styleFrom(
-                              side: BorderSide(color: accent.withAlpha(80)),
+                            const SizedBox(width: 8),
+                            IconButton.outlined(
+                              tooltip: AppL.duplicateDay,
+                              onPressed: () => _duplicaGiorno(dayIdx),
+                              icon: Icon(Icons.copy_rounded, color: accent, size: 18),
+                              style: IconButton.styleFrom(side: BorderSide(color: accent.withAlpha(80))),
                             ),
-                          ),
+                          ],
                         ),
                       ),
                     ],
