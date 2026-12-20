@@ -17404,7 +17404,8 @@ class _DrumPickersState extends State<_DrumPickers>
             ),
           ),
           const SizedBox(height: 4),
-          SizedBox(
+          // Flexible: se l'etichetta è più alta dei 30 px stimati (testo grande) la ruota si accorcia invece di sforare
+          Flexible(child: SizedBox(
             height: wheelH,
             child: AnimatedBuilder(
               animation: _arrowAnim,
@@ -17452,7 +17453,7 @@ class _DrumPickersState extends State<_DrumPickers>
                 ],
               ),
             ),
-          ),
+          )),
         ],
       );
       }),
