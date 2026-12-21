@@ -34,6 +34,24 @@ import 'progress_analysis.dart';
 import 'coach_sync.dart';
 
 // Colore accento globale (tema)
+/// Superserie coerenti: ogni gruppo è una fila di almeno 2 esercizi consecutivi, numerati 1, 2, 3… in ordine.
+/// Dopo elimina e riordina non restano gruppi da un esercizio solo (il runner li tratterebbe da superserie).
+void sistemaSuperserie(List<ExerciseConfig> ex) {
+  var n = 0;
+  for (var i = 0; i < ex.length;) {
+    final g = ex[i].supersetGroup;
+    var j = i + 1;
+    while (g > 0 && j < ex.length && ex[j].supersetGroup == g) {
+      j++;
+    }
+    final nuovo = j - i >= 2 ? ++n : 0;
+    for (var k = i; k < j; k++) {
+      ex[k].supersetGroup = nuovo;
+    }
+    i = j;
+  }
+}
+
 /// Returns true if dark mode is active
 bool _isDarkCtx(BuildContext context) =>
     Theme.of(context).brightness == Brightness.dark;
@@ -10415,8 +10433,9 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
 
   void _eliminaEsercizio(int dayIdx, int exIdx) {
     final day = _days[dayIdx];
+    final gruppi = [for (final e in day.exercises) e.supersetGroup];
     final ex = day.exercises.removeAt(exIdx);
-    setState(() {});
+    setState(() => sistemaSuperserie(day.exercises));
     _save();
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
@@ -10426,7 +10445,14 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
           label: AppL.undoAction.toUpperCase(),
           onPressed: () {
             if (!mounted) return;
-            setState(() => day.exercises.insert(exIdx.clamp(0, day.exercises.length), ex));
+            setState(() {
+              day.exercises.insert(exIdx.clamp(0, day.exercises.length), ex);
+              if (day.exercises.length == gruppi.length) {
+                for (var k = 0; k < gruppi.length; k++) {
+                  day.exercises[k].supersetGroup = gruppi[k];
+                }
+              }
+            });
             _save();
           },
         ),
@@ -10506,6 +10532,7 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
     setState(() {
       final ex = _days[dayIdx].exercises.removeAt(oldIndex);
       _days[dayIdx].exercises.insert(newIndex, ex);
+      sistemaSuperserie(_days[dayIdx].exercises);
     });
     _save();
   }
