@@ -186,6 +186,44 @@ void main() {
     });
   }
 
+  // Due bug del 21/12: un cardio interrotto cambiando esercizio bloccava il pulsante, e lo stesso
+  // esercizio messo due volte nel giorno risultava già fatto (l'allenamento non finiva mai).
+  testWidgets('stesso cardio due volte, il primo interrotto: si arriva in fondo', (tester) async {
+    ExerciseConfig cardio() => ExerciseConfig(name: 'Corsa', targetSets: 1, repsList: [1], recoveryTime: 60, cardioSeconds: 1);
+    final day = WorkoutDay(dayName: 'Cardio', bodyParts: const [], exercises: [cardio(), cardio()]);
+    final done = <Map<String, dynamic>>[];
+    await pumpAt(tester, const Size(400, 900),
+        _app(WorkoutEngine(day: day, history: const [], onDone: done.add, allSessionNames: const ['Cardio'])));
+    Future<void> tap(Finder f) async {
+      await tester.tap(f.first);
+      await tester.pump(const Duration(milliseconds: 400));
+    }
+
+    Future<void> run() async {
+      await tap(find.text(AppL.startCardio));
+      expect(find.text(AppL.startCardio), findsNothing);
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 1100)));
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump(const Duration(milliseconds: 400));
+    }
+
+    await tap(find.text(AppL.startFirstEx));
+    await tap(find.text(AppL.startCardio));
+    await tap(find.byIcon(Icons.chevron_right_rounded)); // via a metà
+    expect(done, isEmpty);
+    await run();
+    expect(done.length, 1);
+    await tap(find.text(AppL.skip.toUpperCase()));
+    await run();
+    expect(done.map((d) => d['slot'] ?? d['exercise']).toSet(), {'Corsa', 'Corsa#2'});
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text(AppL.workoutNotDone), findsNothing);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getInt('streak_count'), 1, reason: 'allenamento chiuso');
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 5));
+  });
+
   testWidgets('Fold interno e chiaro', (tester) async {
     await pumpAt(tester, const Size(690, 829), _app(_recap(), b: Brightness.light));
     await tester.pumpAndSettle();

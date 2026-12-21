@@ -1241,15 +1241,6 @@ class _OnboardingPage {
 
 // --- STREAK SYSTEM ---
 
-/// Restituisce la stringa ISO-week "YYYY-Www" per la data fornita.
-String _isoWeek(DateTime d) {
-  final thursday = d.add(Duration(days: 4 - (d.weekday == 7 ? 0 : d.weekday)));
-  final year = thursday.year;
-  final startOfYear = DateTime(year, 1, 1);
-  final weekNum = ((thursday.difference(startOfYear).inDays) / 7).ceil() + 1;
-  return '$year-W${weekNum.toString().padLeft(2, '0')}';
-}
-
 /// Aggiorna la streak dopo aver completato una sessione.
 /// [dayName] = nome del giorno completato
 /// [totalSessionNames] = nomi di tutti i giorni nella scheda
@@ -1308,9 +1299,6 @@ Future<int> updateStreak(String dayName, List<String> totalSessionNames) async {
   await prefs.setString('last_session_date_$dayName', now.toIso8601String());
   await prefs.setString('last_workout_date', now.toIso8601String());
 
-  // Gestisci il reset dei badge
-  await manageBadgeReset();
-
   return streak;
 }
 
@@ -1339,44 +1327,6 @@ Future<({int count, Set<String> done})> getStreakData() async {
     }
   }
   return (count: count, done: done);
-}
-
-/// Gestisce il reset dei badge se 1 settimana dal primo conquistato OR nuovo microciclo
-Future<void> manageBadgeReset() async {
-  final prefs = await SharedPreferences.getInstance();
-  final now = DateTime.now();
-  final thisWeek = _isoWeek(now);
-  
-  // Data di quando è stato conquistato il primo badge
-  final badgesStartStr = prefs.getString('badges_start_date');
-  if (badgesStartStr == null) {
-    // Primo accesso, salva la data
-    await prefs.setString('badges_start_date', now.toIso8601String());
-    return;
-  }
-  
-  final badgesStart = DateTime.tryParse(badgesStartStr);
-  if (badgesStart == null) return;
-  
-  // Controlla se è passata 1 settimana
-  final daysPassed = now.difference(badgesStart).inDays;
-  final shouldResetByTime = daysPassed >= 7;
-  
-  // Controlla se è iniziato un nuovo microciclo
-  final lastBadgeMicrocycleWeek = prefs.getString('last_badge_microcycle_week') ?? '';
-  final currentMicrocycleWeek = prefs.getString('current_microcycle_week') ?? thisWeek;
-  final shouldResetByMicrocycle = lastBadgeMicrocycleWeek.isNotEmpty && lastBadgeMicrocycleWeek != currentMicrocycleWeek;
-  
-  if (shouldResetByTime || shouldResetByMicrocycle) {
-    // Reset badge
-    await prefs.remove('badges_start_date');
-    if (shouldResetByTime) {
-      await prefs.setString('last_badge_reset_week', thisWeek);
-    }
-  } else {
-    // Aggiorna il microciclo corrente
-    await prefs.setString('current_microcycle_week', thisWeek);
-  }
 }
 
 /// Controlla se l'utente non si allena da più di 2 giorni e mostra notifica giornaliera.
@@ -5109,6 +5059,8 @@ List<Map<String, dynamic>> parseProgressiGym(String text) {
     if (item is! Map) continue;
     final ex = item['exercise'];
     if (ex is! String || ex.trim().isEmpty || item['series'] is! List) continue;
+    final date = '${item['date']}'; // senza data le schermate dei progressi non saprebbero dove metterla
+    if (date.length < 10 || DateTime.tryParse(date) == null) continue;
     final m = Map<String, dynamic>.from(item);
     m['exercise'] = resolveExerciseInfo(ex)?.nameEn ?? ex.trim();
     out.add(m);
@@ -5197,7 +5149,7 @@ int mergeProgressi(List<dynamic> history, List<Map<String, dynamic>> incoming) {
   return added;
 }
 
-/// Aggiorna in-place la voce di storico con stesso [sessionId] ed [exercise] sostituendo 'series'.
+/// Aggiorna in-place la voce di storico con stesso [sessionId] ed [exercise] (o `slot`, se ripetuto) sostituendo 'series'.
 bool updateHistoryEntrySeries(
   List<dynamic> history,
   String sessionId,
@@ -5208,7 +5160,7 @@ bool updateHistoryEntrySeries(
     final h = history[i];
     if (h is Map &&
         h['session_id']?.toString() == sessionId &&
-        h['exercise']?.toString() == exercise) {
+        (h['slot'] ?? h['exercise'])?.toString() == exercise) {
       final copy = [for (final s in series) Map<String, dynamic>.from(s)];
       if (h is Map<String, dynamic>) {
         h['series'] = copy;
@@ -11136,6 +11088,23 @@ class _WorkoutEngineState extends State<WorkoutEngine>
   final Set<String> _warmupAsked = {};
   /// Ordine della scheda. La sessione può cambiarlo (Occupato, parti da un altro), il disco no.
   late final List<ExerciseConfig> _origExercises;
+
+  /// Che cosa identifica un esercizio nella sessione: il nome, o nome#2, #3… se la scheda lo ripete
+  /// nello stesso giorno (prima il secondo risultava già fatto e l'allenamento non finiva mai).
+  String _slot(ExerciseConfig ex) {
+    final n = _origExercises
+        .take(_origExercises.indexOf(ex) + 1)
+        .where((e) => e.name == ex.name)
+        .length;
+    return n > 1 ? '${ex.name}#$n' : ex.name;
+  }
+
+  /// Voce di un esercizio finito; `slot` c'è solo per le ripetizioni.
+  Map<String, dynamic> _voceFatta(ExerciseConfig ex, List<Map<String, dynamic>> series) => {
+    'exercise': ex.name,
+    if (_slot(ex) != ex.name) 'slot': _slot(ex),
+    'series': List<Map<String, dynamic>>.from(series),
+  };
   // ponytail: un nativo caricato per posizione; visto e uscito di scena se ne carica uno nuovo
   static const Map<String, String> _workoutAdUnits = {
     'inline': kWorkoutInlineNativeAdUnitId,
@@ -11374,10 +11343,10 @@ class _WorkoutEngineState extends State<WorkoutEngine>
         _awaitingFirstExerciseStart = false;
         // Ripristina i risultati degli esercizi completati nel modello
         for (final done in savedAllDone) {
-          final name = done['exercise'] as String;
+          final name = done['slot'] ?? done['exercise'];
           final series = (done['series'] as List).cast<Map<String, dynamic>>();
           final ex = widget.day.exercises.firstWhere(
-            (e) => e.name == name,
+            (e) => _slot(e) == name,
             orElse: () => widget.day.exercises.first,
           );
           ex.results = series;
@@ -13059,7 +13028,7 @@ class _WorkoutEngineState extends State<WorkoutEngine>
     if (!mounted || isRestingFullScreen) return;
     final ex = widget.day.exercises[exI];
     if (setN < ex.targetSets) return;
-    if (eserciziCompletati.contains(ex.name)) return;
+    if (eserciziCompletati.contains(_slot(ex))) return;
     if (ex.supersetGroup > 0) return; // le superserie gestiscono il timer in modo diverso
     final pause = ex.interExercisePause > 0 ? ex.interExercisePause : 120;
     _avviaTimerConTempo(pause);
@@ -13070,7 +13039,7 @@ class _WorkoutEngineState extends State<WorkoutEngine>
   /// Avvicinamento possibile: esercizio a serie non ancora iniziato, fuori dalle superserie.
   bool _puoAvvicinamento(ExerciseConfig ex) =>
       !widget.demoMode && !ex.isCardio && ex.supersetGroup == 0 && setN == 1 &&
-      currentExSeries.isEmpty && _warmup.isEmpty && !eserciziCompletati.contains(ex.name);
+      currentExSeries.isEmpty && _warmup.isEmpty && !eserciziCompletati.contains(_slot(ex));
 
   /// Propone l'avvicinamento al top set: da solo sugli esercizi scelti nella scheda (una volta), a mano dall'icona.
   void _forseProponiAvvicinamento({bool manuale = false}) {
@@ -13169,7 +13138,7 @@ class _WorkoutEngineState extends State<WorkoutEngine>
       exI = nuovoIndice;
       var nuovoEx = widget.day.exercises[exI];
       currentExSeries = List.from(nuovoEx.results);
-      if (eserciziCompletati.contains(nuovoEx.name)) {
+      if (eserciziCompletati.contains(_slot(nuovoEx))) {
         setN = nuovoEx.targetSets;
       } else {
         setN = currentExSeries.length + 1;
@@ -13279,6 +13248,7 @@ class _WorkoutEngineState extends State<WorkoutEngine>
   void _stopCardioTimer() {
     _cardioCountdownTimer?.cancel();
     _cardioCountdownTimer = null;
+    _cardioTimerRunning = false; // altrimenti il pulsante resta bloccato al cardio dopo
   }
 
   void _startCardioCountdown() {
@@ -13289,22 +13259,23 @@ class _WorkoutEngineState extends State<WorkoutEngine>
       _cardioCountdownRemaining = secs;
       _cardioTimerRunning = true;
     });
+    // sull'orario di fine: a schermo spento il timer può fermarsi, il tempo no
+    final end = DateTime.now().add(Duration(seconds: secs));
     _cardioCountdownTimer = Timer.periodic(const Duration(seconds: 1), (t) {
       if (!mounted) { t.cancel(); return; }
+      final left = (end.difference(DateTime.now()).inMilliseconds / 1000).round();
+      if (left > 0) {
+        setState(() => _cardioCountdownRemaining = left);
+        return;
+      }
       setState(() {
-        if (_cardioCountdownRemaining > 1) {
-          _cardioCountdownRemaining--;
-        } else {
-          _cardioCountdownRemaining = 0;
-          _cardioTimerRunning = false;
-          t.cancel();
-          _eseguiFeedbackFineTimer();
-          // auto-save cardio set
-          wC.text = '0';
-          rC.text = '${ex.cardioSeconds}';
-          _saveSet();
-        }
+        _cardioCountdownRemaining = 0;
+        _stopCardioTimer();
       });
+      _eseguiFeedbackFineTimer();
+      wC.text = '0';
+      rC.text = '${ex.cardioSeconds}';
+      _saveSet();
     });
   }
 
@@ -13596,7 +13567,7 @@ class _WorkoutEngineState extends State<WorkoutEngine>
       setN == 1 &&
       currentExSeries.isEmpty &&
       widget.day.exercises.isNotEmpty &&
-      !eserciziCompletati.contains(widget.day.exercises[exI].name);
+      !eserciziCompletati.contains(_slot(widget.day.exercises[exI]));
 
 
   void _saveSet() async {
@@ -13607,6 +13578,8 @@ class _WorkoutEngineState extends State<WorkoutEngine>
     _demoReps = false; // prova guidata: alla serie dopo si rigirano le reps
 
     final currentEx = widget.day.exercises[exI];
+    // secondo tocco mentre l'ultima serie si sta chiudendo: l'esercizio finirebbe due volte nello storico
+    if (eserciziCompletati.contains(_slot(currentEx))) return;
     _lastExecutedExI = exI;
 
     // Controlla record personale rispetto all'ultima sessione
@@ -13700,19 +13673,15 @@ class _WorkoutEngineState extends State<WorkoutEngine>
           );
           if (s.isNotEmpty) {
             widget.day.exercises[i].results = List<Map<String, dynamic>>.from(s);
-            _allCompletedExercises.add({
-              'exercise': widget.day.exercises[i].name,
-              'series': s,
-            });
+            _allCompletedExercises.add(_voceFatta(widget.day.exercises[i], s));
             widget.onDone({
-              'exercise': widget.day.exercises[i].name,
-              'series': s,
+              ..._voceFatta(widget.day.exercises[i], s),
               'date': DateTime.now().toIso8601String(),
               'dayName': widget.day.dayName,
               'session_id': _sessionId,
             });
-            if (!eserciziCompletati.contains(widget.day.exercises[i].name))
-              eserciziCompletati.add(widget.day.exercises[i].name);
+            if (!eserciziCompletati.contains(_slot(widget.day.exercises[i])))
+              eserciziCompletati.add(_slot(widget.day.exercises[i]));
           }
         }
         _supersetAccumulated.clear();
@@ -13795,19 +13764,15 @@ class _WorkoutEngineState extends State<WorkoutEngine>
       _setDrumValues(exI, setN);
       _avviaTimerSeNonAttivo(currentEx.recoveryTime);
     } else {
-      _allCompletedExercises.add({
-        'exercise': currentEx.name,
-        'series': List.from(currentExSeries),
-      });
+      _allCompletedExercises.add(_voceFatta(currentEx, currentExSeries));
       widget.onDone({
-        'exercise': currentEx.name,
-        'series': List.from(currentExSeries),
+        ..._voceFatta(currentEx, currentExSeries),
         'date': DateTime.now().toIso8601String(),
         'dayName': widget.day.dayName,
         'session_id': _sessionId,
       });
-      if (!eserciziCompletati.contains(currentEx.name)) {
-        eserciziCompletati.add(currentEx.name);
+      if (!eserciziCompletati.contains(_slot(currentEx))) {
+        eserciziCompletati.add(_slot(currentEx));
       }
 
       final bool tuttoFinito =
@@ -13991,7 +13956,7 @@ class _WorkoutEngineState extends State<WorkoutEngine>
     final Color accent = Theme.of(context).colorScheme.primary;
 
     // CONTROLLO CRUCIALE: L'esercizio attuale è nella lista dei completati?
-    bool giaFatto = eserciziCompletati.contains(ex.name);
+    bool giaFatto = eserciziCompletati.contains(_slot(ex));
     if (ex.warmup && !_warmupAsked.contains(ex.name)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _forseProponiAvvicinamento();
@@ -14312,14 +14277,14 @@ class _WorkoutEngineState extends State<WorkoutEngine>
 
   int? _nextPendingExerciseIndex({int fromExclusive = -1}) {
     for (int i = fromExclusive + 1; i < widget.day.exercises.length; i++) {
-      if (!eserciziCompletati.contains(widget.day.exercises[i].name)) return i;
+      if (!eserciziCompletati.contains(_slot(widget.day.exercises[i]))) return i;
     }
     for (
       int i = 0;
       i <= fromExclusive && i < widget.day.exercises.length;
       i++
     ) {
-      if (!eserciziCompletati.contains(widget.day.exercises[i].name)) return i;
+      if (!eserciziCompletati.contains(_slot(widget.day.exercises[i]))) return i;
     }
     return null;
   }
@@ -14332,7 +14297,7 @@ class _WorkoutEngineState extends State<WorkoutEngine>
     final sup = _supersetAccumulated[targetExI];
     if (sup != null && sup.isNotEmpty) return sup;
     for (int i = _allCompletedExercises.length - 1; i >= 0; i--) {
-      if (_allCompletedExercises[i]['exercise'] == ex.name) {
+      if ((_allCompletedExercises[i]['slot'] ?? _allCompletedExercises[i]['exercise']) == _slot(ex)) {
         return (_allCompletedExercises[i]['series'] as List)
             .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
@@ -14364,7 +14329,7 @@ class _WorkoutEngineState extends State<WorkoutEngine>
       latestSeries ??= [for (final s in sup) Map<String, dynamic>.from(s)];
     }
     for (int i = _allCompletedExercises.length - 1; i >= 0; i--) {
-      if (_allCompletedExercises[i]['exercise'] == ex.name) {
+      if ((_allCompletedExercises[i]['slot'] ?? _allCompletedExercises[i]['exercise']) == _slot(ex)) {
         final rawList = _allCompletedExercises[i]['series'] as List;
         if (serieIdx < rawList.length) {
           rawList[serieIdx] = updatedEntry(Map<String, dynamic>.from(rawList[serieIdx] as Map));
@@ -14388,15 +14353,15 @@ class _WorkoutEngineState extends State<WorkoutEngine>
     setState(() {
       _isNewRecord = (lastW > 0 || lastR > 0) && (newW > lastW || newR > lastR);
     });
-    if (targetExI == exI && !eserciziCompletati.contains(ex.name)) {
+    if (targetExI == exI && !eserciziCompletati.contains(_slot(ex))) {
       _setDrumValues(exI, setN);
     }
 
     if (latestSeries != null &&
-        (eserciziCompletati.contains(ex.name) ||
-            _allCompletedExercises.any((e) => e['exercise'] == ex.name))) {
-      updateHistoryEntrySeries(widget.history, _sessionId, ex.name, latestSeries);
-      widget.onEditEntry?.call(_sessionId, ex.name, latestSeries);
+        (eserciziCompletati.contains(_slot(ex)) ||
+            _allCompletedExercises.any((e) => (e['slot'] ?? e['exercise']) == _slot(ex)))) {
+      updateHistoryEntrySeries(widget.history, _sessionId, _slot(ex), latestSeries);
+      widget.onEditEntry?.call(_sessionId, _slot(ex), latestSeries);
     }
     _persistInProgress();
     _aggiornaJsonSuDisco();
@@ -14961,7 +14926,7 @@ class _WorkoutEngineState extends State<WorkoutEngine>
                                           final total = widget.day.exercises.length;
                                           int c = (exI - 1 + total) % total;
                                           for (int i = 0; i < total - 1; i++) {
-                                            if (!eserciziCompletati.contains(widget.day.exercises[c].name)) break;
+                                            if (!eserciziCompletati.contains(_slot(widget.day.exercises[c]))) break;
                                             c = (c - 1 + total) % total;
                                           }
                                           if (c != exI) _cambiaEsercizioMethod(c);
@@ -14981,7 +14946,7 @@ class _WorkoutEngineState extends State<WorkoutEngine>
                                           final total = widget.day.exercises.length;
                                           int c = (exI + 1) % total;
                                           for (int i = 0; i < total - 1; i++) {
-                                            if (!eserciziCompletati.contains(widget.day.exercises[c].name)) break;
+                                            if (!eserciziCompletati.contains(_slot(widget.day.exercises[c]))) break;
                                             c = (c + 1) % total;
                                           }
                                           if (c != exI) _cambiaEsercizioMethod(c);

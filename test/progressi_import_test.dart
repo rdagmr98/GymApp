@@ -21,6 +21,23 @@ void main() {
     expect(fromList.first['exercise'], 'Cable Curl');
   });
 
+  test('parseProgressiGym scarta le voci senza una data valida', () {
+    const voce = '"exercise":"Panca","series":[{"w":60,"r":10}]';
+    final h = parseProgressiGym('TIPO:PROGRESSI_GYM\n[{$voce},{$voce,"date":"ieri"},{$voce,"date":"2026-09-05T20:00:00"}]');
+    expect(h.map((e) => e['date']), ['2026-09-05T20:00:00']);
+  });
+
+  test('esercizio ripetuto nel giorno: la correzione tocca solo la sua voce', () {
+    final h = <dynamic>[
+      {'session_id': 's', 'exercise': 'Panca', 'series': [{'w': 1}]},
+      {'session_id': 's', 'exercise': 'Panca', 'slot': 'Panca#2', 'series': [{'w': 2}]},
+    ];
+    updateHistoryEntrySeries(h, 's', 'Panca', [{'w': 9}]);
+    expect([for (final e in h) (e['series'] as List).first['w']], [9, 2]);
+    updateHistoryEntrySeries(h, 's', 'Panca#2', [{'w': 8}]);
+    expect([for (final e in h) (e['series'] as List).first['w']], [9, 8]);
+  });
+
   test('parseProgressiGym lancia FormatException su scheda o JSON rotto', () {
     expect(
       () => parseProgressiGym('TIPO:SCHEDA_GYM\n[{"dayName":"Push","exercises":[]}]'),
