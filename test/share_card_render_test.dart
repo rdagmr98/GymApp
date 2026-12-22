@@ -61,6 +61,9 @@ void _expectJustified(WidgetTester tester, Finder left, Finder right) {
   expect(tester.getRect(right).right, closeTo(tester.getRect(_card()).right - 13, 1.5));
 }
 
+// la riga di un esercizio: miniatura a sinistra, numeri a destra
+Finder _row(String name) => find.ancestor(of: find.text(name), matching: find.byType(Row)).first;
+
 // [a] e [b] sulla stessa riga
 void _expectInline(WidgetTester tester, Finder a, Finder b) {
   expect(tester.getCenter(a).dy, closeTo(tester.getCenter(b).dy, 2));
@@ -72,7 +75,9 @@ Future<void> _captureStoryPng(
 ) async {
   await tester.runAsync(() async {
     final ctx = tester.element(find.byType(Scaffold));
-    await precacheImage(const AssetImage('assets/icon_client.png'), ctx);
+    for (final i in tester.widgetList<Image>(find.byType(Image))) {
+      await precacheImage(i.image, ctx, onError: (_, __) {}).timeout(const Duration(seconds: 1), onTimeout: () {});
+    }
   });
   await tester.pump();
 
@@ -207,13 +212,13 @@ void main() {
     expect(find.text('3/4'), findsNothing);
     expect(find.byIcon(Icons.lock_open_rounded), findsNothing);
     expect(find.text('Upper'), findsOneWidget);
-    expect(tester.getSize(_card()).height, lessThanOrEqualTo(240));
+    expect(tester.getSize(_card()).height, lessThanOrEqualTo(275));
     _expectInline(tester, find.text('GymApp'), find.text('58 min'));
     _expectInline(tester, find.text('GymApp'), find.text('6 ${AppL.microAbbr}'));
     _expectInline(tester, find.text(' · 16 nov 2026'), find.text('+4.8%'));
     expect(tester.getRect(find.text('Push · Petto & Spalle')).left,
         closeTo(tester.getRect(find.text('GymApp')).left, 1));
-    _expectJustified(tester, find.text('French press bilanciere EZ'), find.text('35 kg × 10'));
+    _expectJustified(tester, _row('French press bilanciere EZ'), find.text('35 kg × 10'));
     _expectCentered(tester, find.text('Push'), find.text('Upper'));
 
     // Verify toggling chips cleanly updates the card without layout errors
@@ -438,8 +443,8 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
-    expect(tester.getSize(_card()).height, lessThanOrEqualTo(230));
-    _expectJustified(tester, find.text('Squat bilanciere'), find.text('+12%'));
+    expect(tester.getSize(_card()).height, lessThanOrEqualTo(260));
+    _expectJustified(tester, _row('Squat bilanciere'), find.text('+12%'));
     _expectInline(tester, find.text('GymApp'), find.text('Streak').first);
     await _captureStoryPng(tester, 'build/share_previews/progress_share_card.png');
 

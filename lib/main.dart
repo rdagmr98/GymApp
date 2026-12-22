@@ -235,6 +235,7 @@ const Map<String, String> _kBackup = {
   'timer_sound_enabled': 'b', 'vibration_enabled': 'b', 'wakelock_enabled': 'b', 'auto_start_timer': 'b',
   'confirm_series_enabled': 'b', 'show_weight_suggestion': 'b', 'progression_preset': 'b', 'use_pounds': 'b',
   'disable_weight_keyboard': 'b', 'dark_mode': 'b', 'weight_first_seen': 'b', 'warmup_scelto': 'b',
+  'progression_asked': 'b',
 };
 String? _tipoBackup(String k) => k.startsWith('last_session_date_') ? 's' : _kBackup[k];
 
@@ -304,12 +305,12 @@ String scriviPesi(List<PesoCorporeo> l) =>
 /// Miniatura dell'esercizio su fondo bianco, come nelle liste della scheda.
 Widget _exThumb(String name, String? gif, {double size = 44}) {
   final g = exerciseGifPath(name, gif);
-  const icon = Icon(Icons.fitness_center, size: 20, color: Colors.black26);
+  final icon = Icon(Icons.fitness_center, size: scala.min(20.0, size * 0.6), color: Colors.black26);
   return Container(
     width: size,
     height: size,
     clipBehavior: Clip.antiAlias,
-    decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12)),
+    decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(scala.min(12.0, size * 0.27))),
     child: g == null
         ? icon
         : Image.asset(g, fit: BoxFit.contain, cacheWidth: (size * 3).round(), errorBuilder: (_, __, ___) => icon),
@@ -5875,31 +5876,6 @@ class _ClientMainPageState extends State<ClientMainPage>
                 sub: AppL.inviteFriendSub,
               ),
             ]),
-            _settingsGroup(AppL.sectionTutorial, [
-              _navSettingRow(
-                Icons.school_outlined,
-                AppL.watchTutorial,
-                _openTutorialFromSettings,
-                sub: AppL.interactiveGuidedWorkout,
-              ),
-            ]),
-            _settingsGroup(AppL.dataSection, [
-              _navSettingRow(Icons.save_alt_rounded, AppL.backupSave, _salvaBackup, sub: AppL.backupSaveSub),
-              _navSettingRow(Icons.settings_backup_restore_rounded, AppL.backupRestore, _ripristinaBackup),
-              _navSettingRow(
-                Icons.file_open_rounded,
-                AppL.importProgressGymlog,
-                _importaProgressiDaFile,
-                sub: AppL.importProgressGymlogSub,
-              ),
-              _navSettingRow(
-                Icons.storage_rounded,
-                AppL.dataManagement,
-                _openDataManagement,
-                sub: AppL.dataManagementSub,
-                color: Colors.redAccent,
-              ),
-            ]),
             _settingsGroup(AppL.sets, [
               _mainSegmentSettingRow(
                 Icons.straighten_rounded,
@@ -5942,13 +5918,6 @@ class _ClientMainPageState extends State<ClientMainPage>
                 setState(() => _stAutoTimer = v);
                 _saveMainSettings();
               }),
-              _mainSettingRow(Icons.screen_lock_portrait_outlined, AppL.screenAlwaysOn, _stWakelock, (v) {
-                setState(() => _stWakelock = v);
-                _saveMainSettings();
-                _applyWakelock(v);
-              }),
-            ]),
-            _settingsGroup(AppL.sectionFeedback, [
               _mainSettingRow(Icons.notifications_active_outlined, AppL.timerSound, _stTimerSound, (v) {
                 setState(() => _stTimerSound = v);
                 _saveMainSettings();
@@ -5957,6 +5926,11 @@ class _ClientMainPageState extends State<ClientMainPage>
               _mainSettingRow(Icons.vibration_rounded, AppL.timerVibration, _stVibration, (v) {
                 setState(() => _stVibration = v);
                 _saveMainSettings();
+              }),
+              _mainSettingRow(Icons.screen_lock_portrait_outlined, AppL.screenAlwaysOn, _stWakelock, (v) {
+                setState(() => _stWakelock = v);
+                _saveMainSettings();
+                _applyWakelock(v);
               }),
             ]),
             _settingsGroup(AppL.sectionAppearance, [
@@ -6049,7 +6023,14 @@ class _ClientMainPageState extends State<ClientMainPage>
                 ]),
               ),
             ]),
-            _settingsGroup(AppL.sectionPro, [
+            _settingsGroup(AppL.dataSection, [
+              _navSettingRow(Icons.save_alt_rounded, AppL.backupSave, _salvaBackup),
+              _navSettingRow(Icons.settings_backup_restore_rounded, AppL.backupRestore, _ripristinaBackup),
+              _navSettingRow(Icons.file_open_rounded, AppL.importProgressGymlog, _importaProgressiDaFile),
+              _navSettingRow(Icons.storage_rounded, AppL.dataManagement, _openDataManagement, color: Colors.redAccent),
+            ]),
+            _settingsGroup('GymApp', [
+              _navSettingRow(Icons.school_outlined, AppL.watchTutorial, _openTutorialFromSettings),
               _navSettingRow(
                 Icons.workspace_premium_outlined,
                 AppL.gymAppPro,
@@ -6080,7 +6061,7 @@ class _ClientMainPageState extends State<ClientMainPage>
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(14, 22, 14, 8),
+          padding: const EdgeInsets.fromLTRB(14, 16, 14, 6),
           child: Text(
             title.toUpperCase(),
             style: TextStyle(
@@ -6113,7 +6094,7 @@ class _ClientMainPageState extends State<ClientMainPage>
       return InkWell(
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
           child: Row(children: [
             Icon(icon, color: color ?? appAccentNotifier.value, size: 20),
             const SizedBox(width: 14),
@@ -6493,6 +6474,7 @@ class _ClientMainPageState extends State<ClientMainPage>
             const SizedBox(width: 8),
             Switch(
               value: value,
+              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
               onChanged: onChanged,
               activeTrackColor: appAccentNotifier.value,
             ),
@@ -8050,6 +8032,70 @@ class _ClientMainPageState extends State<ClientMainPage>
     ),
   );
 
+  /// true = Impostata, false = Suggerita, null = chiuso senza scegliere (resta com'è).
+  Future<bool?> _askProgressionMode() {
+    final unit = _stUsePounds ? 'lb' : 'kg';
+    return showDialog<bool>(
+      context: context,
+      builder: (c) {
+        final accent = appAccentNotifier.value;
+        final dark = _isDarkCtx(c);
+        final muted = dark ? Colors.white60 : Colors.black54;
+        // esempio a numeri: la volta scorsa 80, oggi si propone 82.5
+        Widget scelta(bool preset, String titolo, String sub) => Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: Material(
+            color: accent.withAlpha(24),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+              side: BorderSide(color: accent.withAlpha(110)),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: () => Navigator.pop(c, preset),
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(titolo, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+                          const SizedBox(height: 3),
+                          Text(sub, style: TextStyle(fontSize: 12.5, color: muted, height: 1.25)),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    _pill(c, preset ? '82.5 $unit' : '80 $unit', icon: preset ? Icons.check_rounded : Icons.arrow_upward_rounded),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+        return AlertDialog(
+          insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+          title: Text(AppL.wheelAskTitle, textAlign: TextAlign.center, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
+          content: SizedBox(
+            width: 400,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  scelta(true, AppL.progPreset, AppL.wheelAskPreset),
+                  scelta(false, AppL.progNudge, AppL.wheelAskNudge),
+                  Text(AppL.wheelAskLater, textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: muted)),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   void _startWorkout(WorkoutDay d, {bool resume = false}) async {
     if (d.exercises.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
@@ -8070,6 +8116,17 @@ class _ClientMainPageState extends State<ClientMainPage>
       final demo = history.isEmpty ? !kIsWeb : await _weightFirstNotice() == true;
       if (demo && mounted) await runWorkoutDemo(context);
       if (!mounted) return;
+    }
+    // Una volta sola, dopo la prova. Chi è già su Suggerita l'ha scelta: non si richiede
+    if (!(prefs.getBool('progression_asked') ?? false)) {
+      await prefs.setBool('progression_asked', true);
+      if (prefs.getBool('progression_preset') ?? true) {
+        if (!mounted) return;
+        final preset = await _askProgressionMode();
+        if (preset != null) await prefs.setBool('progression_preset', preset);
+        if (!mounted) return;
+        if (preset != null) setState(() => _stProgPreset = preset);
+      }
     }
     
     // Cancella SEMPRE lo snapshot precedente: ogni tap su "Allena ora" è una nuova sessione.
@@ -8213,6 +8270,7 @@ class _ClientMainPageState extends State<ClientMainPage>
         streakDoneNames: Set<String>.from(_streakDone),
         progressPercent: progressPct,
         allSessionNames: allNames,
+        gifs: {for (final d in myRoutine) for (final e in d.exercises) e.name: e.gifFilename},
       ),
     );
   }
@@ -13363,6 +13421,7 @@ class _WorkoutEngineState extends State<WorkoutEngine>
           streakDoneNames: Set<String>.from(_streakDoneNames),
           progressPercent: progressPct,
           allSessionNames: List<String>.from(widget.allSessionNames),
+          gifs: {for (final e in widget.day.exercises) e.name: e.gifFilename},
         );
       },
     );
@@ -16059,6 +16118,7 @@ class _WorkoutShareSheet extends StatefulWidget {
   final Set<String> streakDoneNames;
   final double? progressPercent;
   final List<String> allSessionNames;
+  final Map<String, String?> gifs; // GIF scelte nella scheda; le altre si cercano per nome
   const _WorkoutShareSheet({
     required this.dayName,
     required this.todayLabel,
@@ -16072,6 +16132,7 @@ class _WorkoutShareSheet extends StatefulWidget {
     this.streakDoneNames = const {},
     this.progressPercent,
     this.allSessionNames = const [],
+    this.gifs = const {},
   });
   @override
   State<_WorkoutShareSheet> createState() => _WorkoutShareSheetState();
@@ -16220,15 +16281,17 @@ class _WorkoutShareSheetState extends State<_WorkoutShareSheet> with _ShareStudi
                 padding: const EdgeInsets.symmetric(vertical: 1),
                 child: Row(
                   children: [
+                    _exThumb(r.name, widget.gifs[r.name], size: 24),
+                    const SizedBox(width: 7),
                     if (r.isRecord || r.improved) ...[
                       Icon(r.isRecord ? Icons.emoji_events_rounded : Icons.trending_up_rounded,
-                          size: 12, color: r.isRecord ? Colors.amber : green),
+                          size: 13, color: r.isRecord ? Colors.amber : green),
                       const SizedBox(width: 4),
                     ],
                     Expanded(
                       child: Text(
                         localizedExerciseName(r.name),
-                        style: const TextStyle(color: Colors.white70, fontSize: 11),
+                        style: const TextStyle(color: Colors.white, fontSize: 11.5, fontWeight: FontWeight.w600),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
@@ -16236,7 +16299,7 @@ class _WorkoutShareSheetState extends State<_WorkoutShareSheet> with _ShareStudi
                     const SizedBox(width: 6),
                     Text(
                       r.displaySet,
-                      style: TextStyle(color: accent, fontSize: 11, fontWeight: FontWeight.w700),
+                      style: TextStyle(color: accent, fontSize: 11.5, fontWeight: FontWeight.w800),
                     ),
                     if (r.deltaLabel != null) ...[
                       const SizedBox(width: 6),
@@ -16814,9 +16877,17 @@ Widget _shareCardFrame({required Color accent, bool overPhoto = false, required 
       width: 360,
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: overPhoto ? const Color(0xB80E0E10) : const Color(0xFF0E0E10),
+        color: overPhoto ? const Color(0xB80E0E10) : null,
+        gradient: overPhoto
+            ? null
+            : LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                stops: const [0, 0.6],
+                colors: [Color.alphaBlend(accent.withAlpha(48), const Color(0xFF0E0E10)), const Color(0xFF0E0E10)],
+              ),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: accent.withAlpha(80)),
+        border: Border.all(color: accent.withAlpha(110)),
       ),
       child: child,
     );
@@ -17051,9 +17122,17 @@ class _StreakShareSheetState extends State<_StreakShareSheet> with _ShareStudio 
               children: [
                 const Icon(Icons.local_fire_department_rounded, size: 30, color: Colors.orange),
                 const SizedBox(width: 2),
-                Text(
-                  '${widget.streak}',
-                  style: const TextStyle(color: Colors.orange, fontSize: 40, fontWeight: FontWeight.w900, height: 1.0),
+                Column(
+                  children: [
+                    Text(
+                      '${widget.streak}',
+                      style: const TextStyle(color: Colors.orange, fontSize: 40, fontWeight: FontWeight.w900, height: 1.0),
+                    ),
+                    const Text(
+                      'STREAK',
+                      style: TextStyle(color: Colors.orange, fontSize: 9, fontWeight: FontWeight.w800, letterSpacing: 1.5, height: 1.1),
+                    ),
+                  ],
                 ),
                 if (names.isNotEmpty) ...[
                   const SizedBox(width: 10),
@@ -17120,11 +17199,15 @@ class _ProgressShareSheet extends StatefulWidget {
   final List<_SessionPoint> points;
   final List<_ExTrend> top;
   final Color accent;
+  final bool usePounds;
+  final Map<String, String?> gifs;
   const _ProgressShareSheet({
     required this.streak,
     required this.points,
     required this.top,
     required this.accent,
+    this.usePounds = false,
+    this.gifs = const {},
   });
   @override
   State<_ProgressShareSheet> createState() => _ProgressShareSheetState();
@@ -17152,6 +17235,7 @@ class _ProgressShareSheetState extends State<_ProgressShareSheet> with _ShareStu
     final span = (hi - lo).abs() < 1 ? 1.0 : hi - lo;
     lo = (lo - span * 0.15).clamp(0.0, double.infinity);
     hi += span * 0.15;
+    String giorno(DateTime d) => '${d.day}/${d.month}';
     final now = DateTime.now();
     return _shareCardFrame(
       accent: accent,
@@ -17162,8 +17246,9 @@ class _ProgressShareSheetState extends State<_ProgressShareSheet> with _ShareStu
         children: [
           _shareHeader(
             accent,
-            title: AppL.overallProgress,
-            date: '${now.day}/${now.month}/${now.year}',
+            title: AppL.progress,
+            // il periodo del grafico: un aumento senza durata non dice niente
+            date: pts.length < 2 ? giorno(now) : '${giorno(pts.first.date)} – ${giorno(pts.last.date)}',
             chips: [
               if (_includeSessionCount)
                 _shareChip(
@@ -17209,20 +17294,31 @@ class _ProgressShareSheetState extends State<_ProgressShareSheet> with _ShareStu
           ],
           if (_includeTop && widget.top.isNotEmpty) ...[
             const SizedBox(height: 6),
-            ...widget.top.take(3).map((t) => Padding(
-              padding: const EdgeInsets.symmetric(vertical: 1),
-              child: Row(children: [
-                Expanded(
-                  child: Text(t.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: Colors.white70, fontSize: 11)),
-                ),
-                const SizedBox(width: 6),
-                Text('+${t.delta.toStringAsFixed(0)}%',
-                    style: const TextStyle(color: _kUp, fontWeight: FontWeight.w800, fontSize: 11)),
-              ]),
-            )),
+            for (final t in widget.top.take(3))
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 1.5),
+                child: Row(children: [
+                  _exThumb(t.name, widget.gifs[t.name], size: 24),
+                  const SizedBox(width: 7),
+                  Expanded(
+                    child: Text(localizedExerciseName(t.name),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: Colors.white, fontSize: 11.5, fontWeight: FontWeight.w600)),
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    t.lastW > 0 ? '${_shareWeightLabel(t.lastW, widget.usePounds)} × ${t.lastR}' : '${t.lastR} reps',
+                    style: TextStyle(color: accent, fontSize: 11.5, fontWeight: FontWeight.w800),
+                  ),
+                  SizedBox(
+                    width: 42,
+                    child: Text('+${t.delta.toStringAsFixed(0)}%',
+                        textAlign: TextAlign.end,
+                        style: const TextStyle(color: _kUp, fontWeight: FontWeight.w800, fontSize: 11.5)),
+                  ),
+                ]),
+              ),
           ],
         ],
       ),
@@ -20217,6 +20313,8 @@ class _OverallProgressPageState extends State<_OverallProgressPage> {
         points: points,
         top: trends.where((t) => t.values.length >= 2 && t.delta > 0).toList(),
         accent: widget.accent,
+        usePounds: widget.usePounds,
+        gifs: {for (final d in widget.routine) for (final e in d.exercises) e.name: e.gifFilename},
       ),
     );
   }
@@ -20247,17 +20345,14 @@ class _OverallProgressPageState extends State<_OverallProgressPage> {
     final sel = n == 0 ? 0 : (_sel ?? n - 1).clamp(0, n - 1);
 
     final gifs = {for (final d in widget.routine) for (final e in d.exercises) e.name: e.gifFilename};
-    Widget section(String title, Widget child, {Widget? trailing}) => Container(
+    Widget section(String title, Widget child) => Container(
       margin: const EdgeInsets.only(bottom: 14),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(color: card, borderRadius: BorderRadius.circular(16)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(children: [
-            Expanded(child: Text(title, style: TextStyle(color: fg, fontSize: 13, fontWeight: FontWeight.w700))),
-            ?trailing,
-          ]),
+          Text(title, style: TextStyle(color: fg, fontSize: 13, fontWeight: FontWeight.w700)),
           const SizedBox(height: 14),
           child,
         ],
@@ -20610,27 +20705,6 @@ class _OverallProgressPageState extends State<_OverallProgressPage> {
                               ? AppL.progressPerMicrocycle
                               : AppL.progressPerSession,
                           chart(),
-                          trailing: kIsWeb
-                              ? null
-                              : Material(
-                                  color: accent.withAlpha(36),
-                                  borderRadius: BorderRadius.circular(100),
-                                  clipBehavior: Clip.antiAlias,
-                                  child: InkWell(
-                                    onTap: () => _shareProgress(context, allPoints, trends),
-                                    child: Padding(
-                                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-                                      child: Row(mainAxisSize: MainAxisSize.min, children: [
-                                        Icon(Icons.ios_share_rounded, size: 16, color: accent),
-                                        const SizedBox(width: 6),
-                                        Text(
-                                          AppL.share,
-                                          style: TextStyle(color: accent, fontSize: 13, fontWeight: FontWeight.w800),
-                                        ),
-                                      ]),
-                                    ),
-                                  ),
-                                ),
                         ),
                         if (up.isNotEmpty)
                           section(
@@ -20646,6 +20720,23 @@ class _OverallProgressPageState extends State<_OverallProgressPage> {
                     },
                   ),
           ),
+          // sopra il banner e staccato: attaccato all'annuncio porterebbe tocchi per sbaglio (regole AdMob)
+          if (!kIsWeb && n > 0 && _tab <= 1)
+            Padding(
+              padding: EdgeInsets.fromLTRB(16, 10, 16, 14 + _bottomNavInset(context)),
+              child: FilledButton.icon(
+                onPressed: () => _shareProgress(context, allPoints, trends),
+                icon: const Icon(Icons.share_rounded, size: 22),
+                label: Text(AppL.shareProgress, maxLines: 1, overflow: TextOverflow.ellipsis),
+                style: FilledButton.styleFrom(
+                  backgroundColor: accent,
+                  foregroundColor: Colors.black,
+                  minimumSize: const Size.fromHeight(56),
+                  shape: const StadiumBorder(),
+                  textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+                ),
+              ),
+            ),
         ],
       ),
     );
