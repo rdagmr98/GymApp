@@ -8,7 +8,7 @@ const _accent = Color(0xFFFF0000);
 /// ripassa al widget a ogni onWeightModeChanged, come _setExerciseWeightMode.
 class _Harness extends StatefulWidget {
   final double initialKg;
-  final bool q, e, s, lb, propagate;
+  final bool q, e, s, lb, propagate, keyboard;
   const _Harness({
     super.key,
     required this.initialKg,
@@ -17,6 +17,7 @@ class _Harness extends StatefulWidget {
     this.s = false,
     this.lb = false,
     this.propagate = true,
+    this.keyboard = true,
   });
   @override
   State<_Harness> createState() => HarnessState();
@@ -41,6 +42,7 @@ class HarnessState extends State<_Harness> {
             useEvenStep: e,
             useSingleStep: s,
             displayInPounds: widget.lb,
+            allowKeyboardInput: widget.keyboard,
             accent: _accent,
             onKgChanged: kgCalls.add,
             onRepsChanged: (_) {},
@@ -264,6 +266,38 @@ void main() {
     expect(h.modeCalls.last, [false, false, false]);
     await _drag(t, -112);
     expect(_selected(t), '115');
+  });
+
+  // ---------- RUOTE CHILI + DECIMALI ----------
+  for (final keyboard in [true, false]) {
+    testWidgets('8) 20 -> 21.1 con le ruote fini, tastiera $keyboard', (t) async {
+      final h = await _pump(t, _Harness(initialKg: 20, keyboard: keyboard));
+      await t.tap(find.text('20').first);
+      await _settle(t);
+      expect(t.testTextInput.isVisible, false);
+      await t.drag(find.byKey(const ValueKey('fine_int')), const Offset(0, -44));
+      await _settle(t);
+      await t.drag(find.byKey(const ValueKey('fine_dec')), const Offset(0, -44));
+      await _settle(t);
+      expect(t.widget<TextField>(find.byType(TextField)).controller!.text, '21.1');
+      await t.tap(find.text('OK'));
+      await _settle(t);
+      expect(_selected(t), '21.1');
+      expect(h.kgCalls.last, 21.1);
+      // girando la ruota grande si riparte da un valore vicino
+      await _drag(t, -112);
+      expect(h.kgCalls.last, inInclusiveRange(21.2, 23));
+      expect(t.takeException(), isNull);
+    });
+  }
+
+  testWidgets('8b) riaprendo su 23.75 le ruote partono da lì', (t) async {
+    await _pump(t, const _Harness(initialKg: 23.75, q: true));
+    await t.tap(find.text('23.75').first);
+    await _settle(t);
+    await t.drag(find.byKey(const ValueKey('fine_int')), const Offset(0, -44));
+    await _settle(t);
+    expect(t.widget<TextField>(find.byType(TextField)).controller!.text, '24.75');
   });
 
   // ---------- LIBBRE ----------

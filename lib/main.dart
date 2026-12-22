@@ -5771,8 +5771,10 @@ class _ClientMainPageState extends State<ClientMainPage>
     return Drawer(
       backgroundColor: Theme.of(context).colorScheme.surface,
       child: SafeArea(
-        child: ListView(
+        // stesso nativo del menu di destra: i due non sono mai aperti insieme
+        child: _belowFold(
           padding: const EdgeInsets.fromLTRB(16, 20, 16, 24),
+          ad: const _SelfNativeAd(kTutorialNativeAdUnitId),
           children: [
             FutureBuilder<SharedPreferences>(
               future: SharedPreferences.getInstance(),
@@ -17614,6 +17616,7 @@ Widget testDrumPickers({
   bool useEvenStep = false,
   bool useSingleStep = false,
   bool displayInPounds = false,
+  bool allowKeyboardInput = true,
   required Color accent,
   required ValueChanged<double> onKgChanged,
   required ValueChanged<int> onRepsChanged,
@@ -17626,6 +17629,7 @@ Widget testDrumPickers({
   useEvenStep: useEvenStep,
   useSingleStep: useSingleStep,
   displayInPounds: displayInPounds,
+  allowKeyboardInput: allowKeyboardInput,
   accent: accent,
   onKgChanged: onKgChanged,
   onRepsChanged: onRepsChanged,
@@ -17894,7 +17898,7 @@ class _DrumPickersState extends State<_DrumPickers>
   }
 
   void _editValue({required bool isKg}) {
-    if (!widget.allowKeyboardInput) return;
+    if (!isKg && !widget.allowKeyboardInput) return;
     final initialText = isKg
         ? _formatDisplayedWeight(_selectedDisplayedWeight())
         : _repsValues[_selReps].toString();
@@ -17909,9 +17913,11 @@ class _DrumPickersState extends State<_DrumPickers>
           isKg ? AppL.insertKg : AppL.insertReps,
           style: TextStyle(color: _isDarkCtx(context) ? Colors.white : Colors.black87),
         ),
-        content: TextField(
+        content: _FineWeight.wrap(isKg ? textCtrl : null, child: TextField(
           controller: textCtrl,
-          autofocus: true,
+          autofocus: !isKg, // il peso parte dalle ruote: la tastiera si apre toccando il numero
+          readOnly: !widget.allowKeyboardInput,
+          canRequestFocus: widget.allowKeyboardInput,
           keyboardType: TextInputType.numberWithOptions(decimal: isKg),
           textInputAction: TextInputAction.done,
           style: TextStyle(color: _isDarkCtx(context) ? Colors.white : Colors.black87, fontSize: 28),
@@ -17928,7 +17934,7 @@ class _DrumPickersState extends State<_DrumPickers>
             Navigator.pop(ctx);
             _applyTextInput(textCtrl.text, isKg: isKg);
           },
-        ),
+        )),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
@@ -17973,33 +17979,18 @@ class _DrumPickersState extends State<_DrumPickers>
           : (!useQuarterStep &&
                 !useEvenStep &&
                 usesSingleStepIncrement(normalizedKg));
-      final best = _nearestIndex(
-        widget.displayInPounds
-            ? (useSingleStep
-                  ? _lbSingleValues
-                  : useQuarterStep
-                  ? _lbQuarterValues
-                  : _lbValues)
-            : (useQuarterStep
-                  ? _kgQuarterValues
-                  : useEvenStep
-                  ? _kgEvenValues
-                  : useSingleStep
-                  ? _kgSingleValues
-                  : _kgValues),
-        widget.displayInPounds ? v : normalizedKg,
-      );
       setState(() {
         _manualUseQuarterStep = useQuarterStep;
         _manualUseEvenStep = useEvenStep;
         _manualUseSingleStep = useSingleStep;
-        _selKg = best;
+        // dopo i flag: _weightValues è già la lista che la ruota mostrerà
+        _selKg = _nearestIndex(_weightValues, widget.displayInPounds ? v : normalizedKg);
         _customKgValue = normalizedKg;
       });
       // ponytail: salto secco dopo il rebuild (la lista step può essere cambiata);
       // animateToItem passava per i valori intermedi e azzerava _customKgValue.
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _jumpKgSilently(best);
+        if (mounted) _jumpKgSilently(_selKg);
       });
       _triggerInteraction(isKg: true);
       widget.onKgChanged(_customKgValue!);
@@ -18248,7 +18239,7 @@ class _DrumPickersState extends State<_DrumPickers>
       );
       return isSel
           ? GestureDetector(
-              onTap: widget.allowKeyboardInput
+              onTap: isKg || widget.allowKeyboardInput
                   ? () => _editValue(isKg: isKg)
                   : null,
               child: centeredText,
@@ -18359,6 +18350,95 @@ class _DrumPickersState extends State<_DrumPickers>
       ),
     );
   }
+}
+
+/// Peso fine nel popup: ruota dei chili interi e ruota dei decimali, che scrivono in [ctrl].
+class _FineWeight extends StatefulWidget {
+  final TextEditingController ctrl;
+  const _FineWeight(this.ctrl);
+
+  /// Le ruote sotto il campo; con la tastiera aperta spariscono e poi ripartono dal valore scritto.
+  static Widget wrap(TextEditingController? ctrl, {required Widget child}) => ctrl == null
+      ? child
+      : Builder(
+          builder: (c) => SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              child,
+              if (MediaQuery.viewInsetsOf(c).bottom == 0) _FineWeight(ctrl),
+            ]),
+          ),
+        );
+
+  @override
+  State<_FineWeight> createState() => _FineWeightState();
+}
+
+class _FineWeightState extends State<_FineWeight> {
+  // decimi per le macchine, quarti per i dischi piccoli
+  static const _cents = [0, 10, 20, 25, 30, 40, 50, 60, 70, 75, 80, 90];
+  late int _int, _dec;
+  late final FixedExtentScrollController _intCtrl, _decCtrl;
+
+  @override
+  void initState() {
+    super.initState();
+    final v = (double.tryParse(widget.ctrl.text.replaceAll(',', '.')) ?? 0).clamp(0.0, 1000.0);
+    final cents = (v * 100).round();
+    _int = cents ~/ 100;
+    _dec = 0;
+    for (var i = 1; i < _cents.length; i++) {
+      if ((_cents[i] - cents % 100).abs() < (_cents[_dec] - cents % 100).abs()) _dec = i;
+    }
+    _intCtrl = FixedExtentScrollController(initialItem: _int);
+    _decCtrl = FixedExtentScrollController(initialItem: _dec);
+  }
+
+  @override
+  void dispose() {
+    _intCtrl.dispose();
+    _decCtrl.dispose();
+    super.dispose();
+  }
+
+  void _write() {
+    final c = _cents[_dec];
+    widget.ctrl.text = c == 0 ? '$_int' : '$_int.${c % 10 == 0 ? c ~/ 10 : c}';
+  }
+
+  Widget _wheel(Key key, FixedExtentScrollController ctrl, int count, String Function(int) text, void Function(int) set) =>
+      Expanded(
+        child: CupertinoPicker.builder(
+          key: key,
+          scrollController: ctrl,
+          itemExtent: 44,
+          childCount: count,
+          onSelectedItemChanged: (i) {
+            set(i);
+            _write();
+          },
+          itemBuilder: (c, i) => Center(
+            child: Text(
+              text(i),
+              style: TextStyle(
+                color: _isDarkCtx(c) ? Colors.white : Colors.black87,
+                fontSize: 26,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    height: 170,
+    width: 240,
+    child: Row(children: [
+      _wheel(const ValueKey('fine_int'), _intCtrl, 1001, (i) => '$i', (i) => _int = i),
+      _wheel(const ValueKey('fine_dec'), _decCtrl, _cents.length,
+          (i) => '.${_cents[i] % 10 == 0 ? _cents[i] ~/ 10 : _cents[i]}', (i) => _dec = i),
+    ]),
+  );
 }
 
 // Prova guidata: anello pulsante attorno a ciò che va toccato, gesto (ruote) o freccia (tasti) e testo lì vicino.
