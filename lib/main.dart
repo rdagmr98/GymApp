@@ -18613,13 +18613,6 @@ class _PTGraphWidgetState extends State<PTGraphWidget> {
       ),
     );
 
-    final selSeries = (logs[sel]['series'] as List)
-        .map((s) {
-          final w = ((s['w'] ?? 0) as num).toDouble();
-          final r = ((s['r'] ?? 0) as num).toInt();
-          return allBodyweight || w <= 0 ? '$r' : '${_fmt(conv(w))}×$r';
-        })
-        .join('  ·  ');
     final d = dates[sel];
 
     return Column(
@@ -18699,7 +18692,16 @@ class _PTGraphWidgetState extends State<PTGraphWidget> {
                 Padding(padding: const EdgeInsets.only(left: 6), child: _pill(context, v, color: accent, fontSize: 12)),
             ]),
             const SizedBox(height: 6),
-            Text(selSeries, style: TextStyle(color: muted, fontSize: 13)),
+            Wrap(spacing: 14, runSpacing: 6, children: [
+              for (final s in logs[sel]['series'] as List)
+                Row(mainAxisSize: MainAxisSize.min, children: [
+                  if (!allBodyweight && ((s['w'] ?? 0) as num) > 0) ...[
+                    _pill(context, '${_fmt(conv(((s['w'] ?? 0) as num).toDouble()))} $unit', fontSize: 11),
+                    const SizedBox(width: 4),
+                  ],
+                  _pill(context, '${((s['r'] ?? 0) as num).toInt()} reps', fontSize: 11),
+                ]),
+            ]),
           ]),
         ),
       ],
