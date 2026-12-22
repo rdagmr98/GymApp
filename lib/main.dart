@@ -5760,43 +5760,19 @@ class _ClientMainPageState extends State<ClientMainPage>
     AdManager.instance.showStartInterstitialThenRun(() => _startWorkout(day));
   }
 
-  Widget _buildMainSettingsDrawer() {
-    final Color accent = appAccentNotifier.value;
-    final List<Color> presets = [
-      const Color(0xFF00F2FF), // ciano originale
-      const Color(0xFF00E676), // verde lime
-      const Color(0xFFFFD740), // giallo ambra
-      const Color(0xFFFF6D00), // arancione
-      const Color(0xFFEA80FC), // viola chiaro
-      const Color(0xFFFF4081), // rosa
-      const Color(0xFF448AFF), // blu elettrico
-      const Color(0xFF69FF47), // verde neon
-      const Color(0xFFFF6E40), // corallo
-      const Color(0xFFE040FB), // viola neon
-    ];
-    const langs = {
-      'it': 'Italiano',
-      'en': 'English',
-      'es': 'Español',
-      'pt': 'Português',
-      'fr': 'Français',
-      'de': 'Deutsch',
-      'el': 'Ελληνικά',
-      'ar': 'العربية',
-      'pl': 'Polski',
-      'ro': 'Română',
-      'hu': 'Magyar',
-    };
-    final bool isDark = _isDarkCtx(context);
-    final Color textColor = isDark ? Colors.white : Colors.black87;
-    final Color subColor = isDark ? Colors.white60 : Colors.black54;
+  double _menuDrag = 0;
+
+  /// Menu di sinistra: la persona e gli altri. Le impostazioni stanno in quello di destra.
+  Widget _buildProfileDrawer() {
+    final accent = appAccentNotifier.value;
+    final isDark = _isDarkCtx(context);
+    final textColor = isDark ? Colors.white : Colors.black87;
+    final subColor = isDark ? Colors.white60 : Colors.black54;
     return Drawer(
       backgroundColor: Theme.of(context).colorScheme.surface,
       child: SafeArea(
-        // ponytail: unit id del vecchio nativo del video YouTube, tolto il 2026-11-21
-        child: _belowFold(
+        child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 20, 16, 24),
-          ad: const _SelfNativeAd(kTutorialNativeAdUnitId),
           children: [
             FutureBuilder<SharedPreferences>(
               future: SharedPreferences.getInstance(),
@@ -5827,7 +5803,6 @@ class _ClientMainPageState extends State<ClientMainPage>
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(color: textColor, fontSize: 18, fontWeight: FontWeight.w800),
                         ),
-                        Text(AppL.settings, style: TextStyle(color: subColor, fontSize: 12)),
                       ],
                     ),
                   ),
@@ -5876,6 +5851,79 @@ class _ClientMainPageState extends State<ClientMainPage>
                 sub: AppL.inviteFriendSub,
               ),
             ]),
+            _settingsGroup(AppL.dataSection, [
+              _navSettingRow(Icons.save_alt_rounded, AppL.backupSave, _salvaBackup),
+              _navSettingRow(Icons.settings_backup_restore_rounded, AppL.backupRestore, _ripristinaBackup),
+              _navSettingRow(Icons.file_open_rounded, AppL.importProgressGymlog, _importaProgressiDaFile),
+              _navSettingRow(Icons.storage_rounded, AppL.dataManagement, _openDataManagement, color: Colors.redAccent),
+            ]),
+            _settingsGroup('GymApp', [
+              _navSettingRow(Icons.school_outlined, AppL.watchTutorial, _openTutorialFromSettings),
+              _navSettingRow(
+                Icons.workspace_premium_outlined,
+                AppL.gymAppPro,
+                () {
+                  Navigator.pop(context);
+                  _mostraPromoScreen();
+                },
+                sub: AppL.proTrainer,
+              ),
+              // web (iPhone): offerta libera sempre a portata, mai blocchi
+              if (kIsWeb)
+                _navSettingRow(
+                  Icons.favorite_rounded,
+                  AppL.supportGymApp,
+                  openPaypalDonationPage,
+                  sub: AppL.supportGymAppSub,
+                ),
+            ]),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMainSettingsDrawer() {
+    final Color accent = appAccentNotifier.value;
+    final List<Color> presets = [
+      const Color(0xFF00F2FF), // ciano originale
+      const Color(0xFF00E676), // verde lime
+      const Color(0xFFFFD740), // giallo ambra
+      const Color(0xFFFF6D00), // arancione
+      const Color(0xFFEA80FC), // viola chiaro
+      const Color(0xFFFF4081), // rosa
+      const Color(0xFF448AFF), // blu elettrico
+      const Color(0xFF69FF47), // verde neon
+      const Color(0xFFFF6E40), // corallo
+      const Color(0xFFE040FB), // viola neon
+    ];
+    const langs = {
+      'it': 'Italiano',
+      'en': 'English',
+      'es': 'Español',
+      'pt': 'Português',
+      'fr': 'Français',
+      'de': 'Deutsch',
+      'el': 'Ελληνικά',
+      'ar': 'العربية',
+      'pl': 'Polski',
+      'ro': 'Română',
+      'hu': 'Magyar',
+    };
+    final bool isDark = _isDarkCtx(context);
+    final Color textColor = isDark ? Colors.white : Colors.black87;
+    return Drawer(
+      backgroundColor: Theme.of(context).colorScheme.surface,
+      child: SafeArea(
+        // ponytail: unit id del vecchio nativo del video YouTube, tolto il 2026-11-21
+        child: _belowFold(
+          padding: const EdgeInsets.fromLTRB(16, 20, 16, 24),
+          ad: const _SelfNativeAd(kTutorialNativeAdUnitId),
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              child: Text(AppL.settings, style: TextStyle(color: textColor, fontSize: 20, fontWeight: FontWeight.w800)),
+            ),
             _settingsGroup(AppL.sets, [
               _mainSegmentSettingRow(
                 Icons.straighten_rounded,
@@ -6022,32 +6070,6 @@ class _ClientMainPageState extends State<ClientMainPage>
                   ),
                 ]),
               ),
-            ]),
-            _settingsGroup(AppL.dataSection, [
-              _navSettingRow(Icons.save_alt_rounded, AppL.backupSave, _salvaBackup),
-              _navSettingRow(Icons.settings_backup_restore_rounded, AppL.backupRestore, _ripristinaBackup),
-              _navSettingRow(Icons.file_open_rounded, AppL.importProgressGymlog, _importaProgressiDaFile),
-              _navSettingRow(Icons.storage_rounded, AppL.dataManagement, _openDataManagement, color: Colors.redAccent),
-            ]),
-            _settingsGroup('GymApp', [
-              _navSettingRow(Icons.school_outlined, AppL.watchTutorial, _openTutorialFromSettings),
-              _navSettingRow(
-                Icons.workspace_premium_outlined,
-                AppL.gymAppPro,
-                () {
-                  Navigator.pop(context);
-                  _mostraPromoScreen();
-                },
-                sub: AppL.proTrainer,
-              ),
-              // web (iPhone): offerta libera sempre a portata, mai blocchi
-              if (kIsWeb)
-                _navSettingRow(
-                  Icons.favorite_rounded,
-                  AppL.supportGymApp,
-                  openPaypalDonationPage,
-                  sub: AppL.supportGymAppSub,
-                ),
             ]),
           ],
         ),
@@ -6901,12 +6923,16 @@ class _ClientMainPageState extends State<ClientMainPage>
         if (!didPop) setState(() => _currentIndex = 0);
       },
       child: Scaffold(
+      drawer: _currentIndex == 0 ? _buildProfileDrawer() : null, // nelle sezioni a sinistra c'è indietro
       endDrawer: _buildMainSettingsDrawer(),
-      // Home: il menu segue il dito da qualunque punto (il bordo è del gesto indietro di Android)
-      drawerEdgeDragWidth: _currentIndex == 0 ? MediaQuery.sizeOf(context).width : null,
       appBar: AppBar(
         leading: _currentIndex == 0
-            ? null
+            ? Builder(
+                builder: (ctx) => IconButton(
+                  icon: const Icon(Icons.account_circle_outlined, size: 24),
+                  onPressed: () => Scaffold.of(ctx).openDrawer(),
+                ),
+              )
             : IconButton(
                 icon: const Icon(Icons.arrow_back_rounded),
                 onPressed: () => setState(() => _currentIndex = 0),
@@ -6935,11 +6961,15 @@ class _ClientMainPageState extends State<ClientMainPage>
               if (myRoutine.isNotEmpty && _currentIndex <= 2)
                 Padding(padding: const EdgeInsets.fromLTRB(16, 10, 16, 0), child: _buildStreakBanner()),
               Expanded(
-                // nelle sezioni grafici e filtri scorrono di lato e hanno la precedenza sullo swipe
+                // Swipe da qualunque punto (il bordo è del gesto indietro di Android); grafici e filtri che
+                // scorrono di lato hanno la precedenza. Non drawerEdgeDragWidth: con due menu si rubano il gesto
                 child: Builder(builder: (ctx) => GestureDetector(
-                  onHorizontalDragEnd: (d) {
-                    final v = d.primaryVelocity ?? 0;
-                    if ((Directionality.of(ctx) == TextDirection.rtl ? v : -v) > 250) Scaffold.of(ctx).openEndDrawer();
+                  onHorizontalDragStart: (_) => _menuDrag = 0,
+                  onHorizontalDragUpdate: (d) {
+                    final prima = _menuDrag;
+                    _menuDrag += Directionality.of(ctx) == TextDirection.rtl ? -d.delta.dx : d.delta.dx;
+                    if (prima > -40 && _menuDrag <= -40) Scaffold.of(ctx).openEndDrawer();
+                    if (prima < 40 && _menuDrag >= 40 && _currentIndex == 0) Scaffold.of(ctx).openDrawer();
                   },
                   child: switch (_currentIndex) {
                   0 => _buildHomePage(),

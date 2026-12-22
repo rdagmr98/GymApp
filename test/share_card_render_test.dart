@@ -611,6 +611,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
     }
     expect(find.text(AppL.progressionMode), findsOneWidget);
+    expect(find.text(AppL.dataManagement), findsNothing); // sta nel menu di sinistra
     expect(tester.takeException(), isNull);
     RenderObject? ro = tester.renderObject(find.byType(Drawer));
     while (ro != null && ro is! RenderRepaintBoundary) {
@@ -625,5 +626,26 @@ void main() {
     final outFile = File('build/share_previews/menu_laterale.png');
     outFile.parent.createSync(recursive: true);
     outFile.writeAsBytesSync(bytes!);
+
+    // swipe in Home: verso destra il menu di sinistra, verso sinistra le impostazioni
+    final sc = tester.state<ScaffoldState>(find.byWidgetPredicate((w) => w is Scaffold && w.endDrawer != null).first);
+    sc.closeEndDrawer();
+    Future<void> attendi() async {
+      for (int i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+    }
+
+    await attendi();
+    await tester.dragFrom(const Offset(120, 400), const Offset(120, 0));
+    await attendi();
+    expect(sc.isDrawerOpen, isTrue);
+    expect(find.text(AppL.trainWithFriend), findsOneWidget);
+    sc.closeDrawer();
+    await attendi();
+    await tester.dragFrom(const Offset(240, 400), const Offset(-120, 0));
+    await attendi();
+    expect(sc.isEndDrawerOpen, isTrue);
+    expect(sc.isDrawerOpen, isFalse);
   });
 }
