@@ -310,7 +310,9 @@ Widget _exThumb(String name, String? gif, {double size = 44}) {
     height: size,
     clipBehavior: Clip.antiAlias,
     decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12)),
-    child: g == null ? icon : Image.asset(g, fit: BoxFit.contain, errorBuilder: (_, __, ___) => icon),
+    child: g == null
+        ? icon
+        : Image.asset(g, fit: BoxFit.contain, cacheWidth: (size * 3).round(), errorBuilder: (_, __, ___) => icon),
   );
 }
 
@@ -6918,6 +6920,8 @@ class _ClientMainPageState extends State<ClientMainPage>
       },
       child: Scaffold(
       endDrawer: _buildMainSettingsDrawer(),
+      // Home: il menu segue il dito da qualunque punto (il bordo è del gesto indietro di Android)
+      drawerEdgeDragWidth: _currentIndex == 0 ? MediaQuery.sizeOf(context).width : null,
       appBar: AppBar(
         leading: _currentIndex == 0
             ? null
@@ -6949,7 +6953,13 @@ class _ClientMainPageState extends State<ClientMainPage>
               if (myRoutine.isNotEmpty && _currentIndex <= 2)
                 Padding(padding: const EdgeInsets.fromLTRB(16, 10, 16, 0), child: _buildStreakBanner()),
               Expanded(
-                child: switch (_currentIndex) {
+                // nelle sezioni grafici e filtri scorrono di lato e hanno la precedenza sullo swipe
+                child: Builder(builder: (ctx) => GestureDetector(
+                  onHorizontalDragEnd: (d) {
+                    final v = d.primaryVelocity ?? 0;
+                    if ((Directionality.of(ctx) == TextDirection.rtl ? v : -v) > 250) Scaffold.of(ctx).openEndDrawer();
+                  },
+                  child: switch (_currentIndex) {
                   0 => _buildHomePage(),
                   1 || 2 => _buildTrainPage(),
                   3 => _OverallProgressPage(
@@ -6965,6 +6975,7 @@ class _ClientMainPageState extends State<ClientMainPage>
                   ),
                   _ => const _CatalogoEsercizi(),
                 },
+                )),
               ),
               if (_bannerAdLoaded && _bannerAd != null && !kIsWeb)
                 SizedBox(
@@ -20225,18 +20236,28 @@ class _OverallProgressPageState extends State<_OverallProgressPage> {
     final up = trends.where((t) => t.values.length >= 2 && t.delta > 0 && !inCalo(t)).toList();
     final down = trends.where((t) => t.values.length >= 2 && (t.delta <= 0 || inCalo(t))).toList();
     final once = trends.where((t) => t.values.length < 2).toList();
+    // righe della scheda Esercizi: titolo del gruppo (String) o esercizio
+    final righe = <Object>[
+      if (up.isNotEmpty) ...[AppL.grpUp, ...up],
+      if (down.isNotEmpty) ...[AppL.grpDown, ...down],
+      if (once.isNotEmpty) ...[AppL.grpNew, ...once],
+    ];
     final dayNames = widget.routine.map((d) => d.dayName).toList();
     final n = allPoints.length;
     final sel = n == 0 ? 0 : (_sel ?? n - 1).clamp(0, n - 1);
 
-    Widget section(String title, Widget child) => Container(
+    final gifs = {for (final d in widget.routine) for (final e in d.exercises) e.name: e.gifFilename};
+    Widget section(String title, Widget child, {Widget? trailing}) => Container(
       margin: const EdgeInsets.only(bottom: 14),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(color: card, borderRadius: BorderRadius.circular(16)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(title, style: TextStyle(color: fg, fontSize: 13, fontWeight: FontWeight.w700)),
+          Row(children: [
+            Expanded(child: Text(title, style: TextStyle(color: fg, fontSize: 13, fontWeight: FontWeight.w700))),
+            ?trailing,
+          ]),
           const SizedBox(height: 14),
           child,
         ],
@@ -20301,6 +20322,8 @@ class _OverallProgressPageState extends State<_OverallProgressPage> {
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 9),
               child: Row(children: [
+                _exThumb(t.name, gifs[t.name], size: 60),
+                const SizedBox(width: 12),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -20339,14 +20362,17 @@ class _OverallProgressPageState extends State<_OverallProgressPage> {
                     ],
                   ),
                 ),
-                const SizedBox(width: 10),
+                // sullo schermo esterno del Fold lo spazio serve alle pillole
+                if (MediaQuery.sizeOf(context).width >= 360) ...[
+                  const SizedBox(width: 10),
+                  SizedBox(
+                    width: 44,
+                    height: 26,
+                    child: CustomPaint(painter: _SparkPainter(t.values, accent)),
+                  ),
+                ],
                 SizedBox(
-                  width: 64,
-                  height: 26,
-                  child: CustomPaint(painter: _SparkPainter(t.values, accent)),
-                ),
-                SizedBox(
-                  width: 56,
+                  width: 50,
                   child: Text(
                     t.values.length < 2 ? '—' : '${t.delta >= 0 ? '+' : ''}${t.delta.toStringAsFixed(0)}%',
                     textAlign: TextAlign.end,
@@ -20541,20 +20567,36 @@ class _OverallProgressPageState extends State<_OverallProgressPage> {
                   ),
                 ),
               ),
-              if (!kIsWeb && n > 0)
-                Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: IconButton(
-                    icon: Icon(Icons.share_rounded, color: accent, size: 20),
-                    tooltip: AppL.shareProgress,
-                    onPressed: () => _shareProgress(context, allPoints, trends),
-                  ),
-                ),
             ]),
           Expanded(
             child: n == 0 && _tab != 3
                 ? Center(
                     child: Text(AppL.noData, style: TextStyle(color: muted, fontSize: 16)),
+                  )
+                : _tab == 1
+                ? _listBelowFold(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                    ad: widget.buildAd(),
+                    itemCount: righe.length,
+                    // ponytail: card a fette, così la lista resta pigra e si animano solo le GIF in vista
+                    itemBuilder: (_, i) {
+                      final r = righe[i];
+                      final last = i == righe.length - 1 || righe[i + 1] is String;
+                      return Container(
+                        margin: EdgeInsets.only(bottom: last ? 14 : 0),
+                        padding: EdgeInsets.fromLTRB(16, r is String ? 16 : 0, 16, last ? 8 : 0),
+                        decoration: BoxDecoration(
+                          color: card,
+                          borderRadius: BorderRadius.vertical(
+                            top: Radius.circular(r is String ? 16 : 0),
+                            bottom: Radius.circular(last ? 16 : 0),
+                          ),
+                        ),
+                        child: r is _ExTrend
+                            ? exercises([r])
+                            : Text('$r', style: TextStyle(color: fg, fontSize: 13, fontWeight: FontWeight.w700)),
+                      );
+                    },
                   )
                 : _belowFold(
                     padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
@@ -20568,6 +20610,27 @@ class _OverallProgressPageState extends State<_OverallProgressPage> {
                               ? AppL.progressPerMicrocycle
                               : AppL.progressPerSession,
                           chart(),
+                          trailing: kIsWeb
+                              ? null
+                              : Material(
+                                  color: accent.withAlpha(36),
+                                  borderRadius: BorderRadius.circular(100),
+                                  clipBehavior: Clip.antiAlias,
+                                  child: InkWell(
+                                    onTap: () => _shareProgress(context, allPoints, trends),
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+                                      child: Row(mainAxisSize: MainAxisSize.min, children: [
+                                        Icon(Icons.ios_share_rounded, size: 16, color: accent),
+                                        const SizedBox(width: 6),
+                                        Text(
+                                          AppL.share,
+                                          style: TextStyle(color: accent, fontSize: 13, fontWeight: FontWeight.w800),
+                                        ),
+                                      ]),
+                                    ),
+                                  ),
+                                ),
                         ),
                         if (up.isNotEmpty)
                           section(
@@ -20577,11 +20640,6 @@ class _OverallProgressPageState extends State<_OverallProgressPage> {
                               if (trends.length > 3) TextButton(onPressed: () => _setTab(1), child: Text(AppL.seeAll)),
                             ]),
                           ),
-                      ],
-                      1 => [
-                        if (up.isNotEmpty) section(AppL.grpUp, exercises(up)),
-                        if (down.isNotEmpty) section(AppL.grpDown, exercises(down)),
-                        if (once.isNotEmpty) section(AppL.grpNew, exercises(once)),
                       ],
                       2 => [section(AppL.trainingCalendar, calendar())],
                       _ => _pesoCorporeo(accent, muted, fg, section),
