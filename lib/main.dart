@@ -13,7 +13,7 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:math' as scala;
 import 'package:url_launcher/url_launcher.dart';
-import 'package:flutter/foundation.dart' show kIsWeb, visibleForTesting;
+import 'package:flutter/foundation.dart' show SynchronousFuture, kIsWeb, visibleForTesting;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/timezone.dart' as tz;
 import 'package:timezone/data/latest.dart' as tz_data;
@@ -235,7 +235,7 @@ const Map<String, String> _kBackup = {
   'timer_sound_enabled': 'b', 'vibration_enabled': 'b', 'wakelock_enabled': 'b', 'auto_start_timer': 'b',
   'confirm_series_enabled': 'b', 'show_weight_suggestion': 'b', 'progression_preset': 'b', 'use_pounds': 'b',
   'disable_weight_keyboard': 'b', 'dark_mode': 'b', 'weight_first_seen': 'b', 'warmup_scelto': 'b',
-  'progression_asked': 'b',
+  'progression_asked': 'b', 'share_layout': 'i',
 };
 String? _tipoBackup(String k) => k.startsWith('last_session_date_') ? 's' : _kBackup[k];
 
@@ -8280,16 +8280,12 @@ class _ClientMainPageState extends State<ClientMainPage>
     final records = sessionRecords(history, exercises, lastSid);
 
     final allNames = myRoutine.map((r) => r.dayName).toList();
-    const months = ['gen', 'feb', 'mar', 'apr', 'mag', 'giu', 'lug', 'ago', 'set', 'ott', 'nov', 'dic'];
-    final todayLabel = '${lastDate.day} ${months[lastDate.month - 1]} ${lastDate.year}';
     showModalBottomSheet(
       useSafeArea: true,
       context: ctx,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (_) => _WorkoutShareSheet(
-        dayName: dayName,
-        todayLabel: todayLabel,
         exercises: exercises,
         previousResults: prevResults,
         durationMinutes: durationMinutes,
@@ -13439,8 +13435,6 @@ class _WorkoutEngineState extends State<WorkoutEngine>
         // stessa % del riepilogo e del grafico Andamento
         final progressPct = _sessionProgressPct();
         return _WorkoutShareSheet(
-          dayName: widget.day.dayName,
-          todayLabel: _todayLabel(),
           exercises: List.from(_allCompletedExercises),
           previousResults: Map<String, List<Map<String, dynamic>>>.from(_previousResults),
           durationMinutes: durationMinutes,
@@ -13455,11 +13449,6 @@ class _WorkoutEngineState extends State<WorkoutEngine>
         );
       },
     );
-  }
-
-  String _todayLabel() {
-    final now = DateTime.now();
-    return '${now.day}/${now.month}/${now.year}';
   }
 
   // Avvia il timer al primo tocco — se è già attivo non fa nulla
@@ -16136,8 +16125,6 @@ class _WorkoutExShareRow {
 }
 
 class _WorkoutShareSheet extends StatefulWidget {
-  final String dayName;
-  final String todayLabel;
   final List<Map<String, dynamic>> exercises;
   final Map<String, List<Map<String, dynamic>>> previousResults;
   final int? durationMinutes;
@@ -16150,8 +16137,6 @@ class _WorkoutShareSheet extends StatefulWidget {
   final List<String> allSessionNames;
   final Map<String, String?> gifs; // GIF scelte nella scheda; le altre si cercano per nome
   const _WorkoutShareSheet({
-    required this.dayName,
-    required this.todayLabel,
     required this.exercises,
     required this.streak,
     required this.accent,
@@ -16270,133 +16255,28 @@ class _WorkoutShareSheetState extends State<_WorkoutShareSheet> with _ShareStudi
   Widget _buildCard(Color accent, [bool overPhoto = false]) {
     final rows = _analyzeExercises();
     final dur = _showDuration ? _shareDurationLabel(widget.durationMinutes) : '';
-    const green = Color(0xFF4CD97B);
-    final pct = widget.progressPercent;
+    final pct = _showSessionProgress ? widget.progressPercent : null;
     final names = widget.allSessionNames.isNotEmpty ? widget.allSessionNames : widget.streakDoneNames.toList();
-    return _shareCardFrame(
+    return _shareExerciseCard(
       accent: accent,
       overPhoto: overPhoto,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _shareHeader(
-            accent,
-            title: widget.dayName,
-            date: widget.todayLabel,
-            chips: [
-              if (dur.isNotEmpty) _shareChip(icon: Icons.timer_outlined, value: dur, accent: accent),
-              if (_showStreak)
-                _shareChip(
-                  icon: Icons.local_fire_department_rounded,
-                  value: '${widget.streak} ${AppL.microAbbr}',
-                  accent: accent,
-                ),
-            ],
-            change: _showSessionProgress && pct != null
-                ? _shareChip(
-                    icon: pct >= 0 ? Icons.trending_up_rounded : Icons.trending_down_rounded,
-                    label: AppL.vsPrev,
-                    value: '${pct >= 0 ? '+' : ''}${pct.toStringAsFixed(1)}%',
-                    accent: pct >= 0 ? green : const Color(0xFFFF6B6B),
-                  )
-                : null,
+      layout: _shareLayout,
+      rings: [
+        if (dur.isNotEmpty) _ShareRing(icon: Icons.timer_outlined, value: dur, color: accent),
+        if (_showStreak || _showWeeklyBadges)
+          _ShareRing(
+            icon: Icons.local_fire_department_rounded,
+            value: _showStreak ? '${widget.streak}' : '',
+            color: Colors.orange,
+            parts: [if (_showWeeklyBadges) for (final n in names) widget.streakDoneNames.contains(n)],
           ),
-          if (_showExercises && rows.isNotEmpty) ...[
-            const Divider(color: Colors.white12, height: 10),
-            // record e migliorati in cima, con il delta rispetto alla volta scorsa
-            // ponytail: massimo 8 righe (record e migliorati sono già in cima), il resto in un «+N»
-            for (final r in rows.take(8))
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 1),
-                child: Row(
-                  children: [
-                    _exThumb(r.name, widget.gifs[r.name], size: 24),
-                    const SizedBox(width: 7),
-                    if (r.isRecord || r.improved) ...[
-                      Icon(r.isRecord ? Icons.emoji_events_rounded : Icons.trending_up_rounded,
-                          size: 13, color: r.isRecord ? Colors.amber : green),
-                      const SizedBox(width: 4),
-                    ],
-                    Expanded(
-                      child: Text(
-                        localizedExerciseName(r.name),
-                        style: const TextStyle(color: Colors.white, fontSize: 11.5, fontWeight: FontWeight.w600),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      r.displaySet,
-                      style: TextStyle(color: accent, fontSize: 11.5, fontWeight: FontWeight.w800),
-                    ),
-                    if (r.deltaLabel != null) ...[
-                      const SizedBox(width: 6),
-                      Text(r.deltaLabel!, style: const TextStyle(color: green, fontSize: 10.5, fontWeight: FontWeight.w800)),
-                    ],
-                  ],
-                ),
-              ),
-            if (rows.length > 8)
-              Text('+${rows.length - 8}', style: const TextStyle(color: Colors.white38, fontSize: 10, fontWeight: FontWeight.w700)),
-          ],
-          if (_showWeeklyBadges && names.isNotEmpty) ...[
-            const Divider(color: Colors.white12, height: 10),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [for (final name in names) Flexible(child: _dayBadge(name, accent))],
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-
-  Widget _dayBadge(String name, Color accent) {
-    final done = widget.streakDoneNames.contains(name);
-    Widget icon = AspectRatio(
-      aspectRatio: 1,
-      child: Image.asset(
-        'assets/icon_client.png',
-        fit: BoxFit.cover,
-        errorBuilder: (_, __, ___) => const Icon(Icons.fitness_center, color: Colors.white, size: 18),
-      ),
-    );
-    if (!done) {
-      icon = ColorFiltered(
-        colorFilter: const ColorFilter.matrix([
-          0.2126, 0.7152, 0.0722, 0, 0,
-          0.2126, 0.7152, 0.0722, 0, 0,
-          0.2126, 0.7152, 0.0722, 0, 0,
-          0,      0,      0,      0.4, 0,
-        ]),
-        child: icon,
-      );
-    }
-    // larghezza massima: con tanti giorni il Flexible la stringe e restano su una riga
-    return Container(
-      width: 60,
-      margin: const EdgeInsets.symmetric(horizontal: 2),
-      padding: const EdgeInsets.symmetric(vertical: 3, horizontal: 2),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(8),
-        color: done ? accent.withAlpha(36) : Colors.white10,
-        border: Border.all(color: done ? accent.withAlpha(140) : Colors.white12),
-      ),
-      child: Column(
-        children: [
-          SizedBox(width: 26, child: ClipRRect(borderRadius: BorderRadius.circular(8), child: icon)),
-          const SizedBox(height: 2),
-          Text(
-            name,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 7.5, color: done ? Colors.white : Colors.white38, fontWeight: FontWeight.w700),
-          ),
-        ],
-      ),
+        if (pct != null) _shareTrendRing(pct, 1),
+      ],
+      tiles: [
+        if (_showExercises)
+          for (final r in rows)
+            (name: r.name, gif: widget.gifs[r.name], set: r.displaySet, delta: r.improved || r.isRecord ? r.deltaLabel : null, record: r.isRecord),
+      ],
     );
   }
 
@@ -16432,7 +16312,9 @@ class _WorkoutShareSheetState extends State<_WorkoutShareSheet> with _ShareStudi
           ),
           const SizedBox(height: 14),
           shareStage(context),
-          const SizedBox(height: 16),
+          const SizedBox(height: 14),
+          layoutPicker(context, widget.accent),
+          const SizedBox(height: 12),
           // Badge toggles
           Wrap(
             spacing: 8,
@@ -16523,6 +16405,8 @@ Future<bool> _shareCardPng(GlobalKey key, String name, {String text = '', bool i
   return false;
 }
 
+int _shareLayout = 0; // 0 griglia, 1 colonna, 2 striscia
+
 /// Card da condividere come Strava: foto dalla fotocamera (card già sovrapposta) o dalla galleria,
 /// palco 9:16 da storia con la card spostabile e ridimensionabile, poi salva, Instagram o condividi.
 mixin _ShareStudio<T extends StatefulWidget> on State<T> {
@@ -16531,6 +16415,45 @@ mixin _ShareStudio<T extends StatefulWidget> on State<T> {
   Offset cardShift = Offset.zero; // dalla posizione base: in basso al centro
   double cardScale = 0.8;
   bool sharing = false, saved = false;
+
+  bool get hasLayouts => true;
+
+  @override
+  void initState() {
+    super.initState();
+    if (hasLayouts) {
+      SharedPreferences.getInstance().then((p) {
+        if (mounted) _setLayout((p.getInt('share_layout') ?? 0).clamp(0, 2));
+      });
+    }
+  }
+
+  void _setLayout(int l) => setState(() {
+        _shareLayout = l;
+        // la colonna parte di lato: il centro della foto resta libero
+        cardShift = Offset(l == 1 ? -88 : 0, 0);
+      });
+
+  /// Griglia, colonna o striscia: ogni foto ha lo spazio libero in un punto diverso.
+  Widget layoutPicker(BuildContext context, Color accent) => SegmentedButton<int>(
+        showSelectedIcon: false,
+        style: SegmentedButton.styleFrom(
+          visualDensity: VisualDensity.compact,
+          selectedBackgroundColor: accent.withAlpha(40),
+          selectedForegroundColor: accent,
+          foregroundColor: _isDarkCtx(context) ? Colors.white54 : Colors.black54,
+        ),
+        segments: [
+          ButtonSegment(value: 0, icon: const Icon(Icons.grid_view_rounded), tooltip: AppL.layoutGrid),
+          ButtonSegment(value: 1, icon: const Icon(Icons.view_agenda_outlined), tooltip: AppL.layoutColumn),
+          ButtonSegment(value: 2, icon: const Icon(Icons.view_column_outlined), tooltip: AppL.layoutStrip),
+        ],
+        selected: {_shareLayout},
+        onSelectionChanged: (v) {
+          _setLayout(v.first);
+          SharedPreferences.getInstance().then((p) => p.setInt('share_layout', v.first));
+        },
+      );
 
   /// La card; [overPhoto] = velo semitrasparente sopra la foto.
   Widget shareCard(bool overPhoto);
@@ -16903,11 +16826,11 @@ class _ShareCameraPageState extends State<_ShareCameraPage> {
 }
 
 /// Cornice delle card da condividere; [overPhoto] = velo semitrasparente per lasciar vedere la foto.
-Widget _shareCardFrame({required Color accent, bool overPhoto = false, required Widget child}) => Container(
-      width: 360,
+Widget _shareCardFrame({required Color accent, bool overPhoto = false, double width = 360, required Widget child}) => Container(
+      width: width,
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: overPhoto ? const Color(0xB80E0E10) : null,
+        color: overPhoto ? const Color(0xCC0E0E10) : null, // si legge anche su foto chiare o piene di dettagli
         gradient: overPhoto
             ? null
             : LinearGradient(
@@ -16936,41 +16859,203 @@ Widget _tonalPill(IconData icon, String label, Color color, VoidCallback onTap, 
       ),
     );
 
-/// Pillola dei numeri nelle intestazioni delle card da condividere.
-Widget _shareChip({required IconData icon, required String value, required Color accent, String label = ''}) {
-  return Container(
-    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-    decoration: BoxDecoration(
-      color: Colors.white.withAlpha(10),
-      borderRadius: BorderRadius.circular(12),
-      border: Border.all(color: Colors.white12),
+/// Un numero delle card da condividere: anello con icona e valore, senza etichetta.
+/// [parts] divide l'anello in spicchi, accesi o spenti (i giorni del microciclo).
+class _ShareRing extends StatelessWidget {
+  final IconData icon;
+  final String value;
+  final Color color;
+  final List<bool> parts;
+  const _ShareRing({required this.icon, required this.value, required this.color, this.parts = const []});
+
+  @override
+  Widget build(BuildContext context) => SizedBox.square(
+        dimension: 52,
+        child: CustomPaint(
+          painter: _ShareRingPainter(color, parts),
+          child: Padding(
+            padding: const EdgeInsets.all(8),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: value.isEmpty
+                  ? Icon(icon, color: color, size: 26)
+                  : Column(
+                      children: [
+                        Icon(icon, color: color, size: 15),
+                        Text(value,
+                            maxLines: 1,
+                            style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w900, height: 1.15)),
+                      ],
+                    ),
+            ),
+          ),
+        ),
+      );
+}
+
+class _ShareRingPainter extends CustomPainter {
+  final Color color;
+  final List<bool> parts;
+  const _ShareRingPainter(this.color, this.parts);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = (Offset.zero & size).deflate(2.5);
+    final p = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 4;
+    if (parts.length < 2) {
+      canvas.drawOval(rect, p..color = parts.contains(false) ? Colors.white24 : color);
+      return;
+    }
+    final step = 2 * scala.pi / parts.length;
+    final gap = scala.min(0.2, step * 0.3);
+    for (int i = 0; i < parts.length; i++) {
+      canvas.drawArc(rect, -scala.pi / 2 + step * i + gap / 2, step - gap, false, p..color = parts[i] ? color : Colors.white24);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_ShareRingPainter old) => true;
+}
+
+_ShareRing _shareTrendRing(double pct, int decimals) => _ShareRing(
+      icon: pct >= 0 ? Icons.trending_up_rounded : Icons.trending_down_rounded,
+      value: '${pct >= 0 ? '+' : ''}${pct.toStringAsFixed(decimals)}%',
+      color: pct >= 0 ? _kUp : _kDown,
+    );
+
+/// La GIF ferma sul primo fotogramma: lo scatto della card cadrebbe su uno di passaggio, sdoppiato.
+class _StillGif extends ImageProvider<_StillGif> {
+  final String asset;
+  final int height;
+  const _StillGif(this.asset, this.height);
+
+  @override
+  Future<_StillGif> obtainKey(ImageConfiguration configuration) => SynchronousFuture(this);
+
+  @override
+  ImageStreamCompleter loadImage(_StillGif key, ImageDecoderCallback decode) => OneFrameImageStreamCompleter(() async {
+        final codec = await decode(
+          await rootBundle.loadBuffer(asset),
+          getTargetSize: (_, __) => ui.TargetImageSize(height: height),
+        );
+        final frame = await codec.getNextFrame();
+        codec.dispose();
+        return ImageInfo(image: frame.image, debugLabel: asset);
+      }());
+
+  @override
+  bool operator ==(Object other) => other is _StillGif && other.asset == asset && other.height == height;
+
+  @override
+  int get hashCode => Object.hash(asset, height);
+}
+
+typedef _ShareTile = ({String name, String? gif, String set, String? delta, bool record});
+
+/// L'esercizio nelle card: la GIF al posto del nome, serie sotto, record (oro) o miglioramento (verde) nell'angolo.
+/// [cols] = riquadri sulla riga: da 4 in su sono stretti e il miglioramento scende accanto alla serie.
+Widget _shareExTile(_ShareTile t, Color accent, double height, int cols) {
+  final narrow = cols >= 4, badge = t.record || t.delta != null;
+  final g = exerciseGifPath(t.name, t.gif);
+  // senza GIF (esercizio personalizzato) resta il nome: se no non si capisce cos'è
+  final name = Center(
+    child: Padding(
+      padding: const EdgeInsets.all(4),
+      child: Text(
+        localizedExerciseName(t.name),
+        maxLines: 3,
+        overflow: TextOverflow.ellipsis,
+        textAlign: TextAlign.center,
+        style: const TextStyle(color: Colors.black87, fontSize: 10, fontWeight: FontWeight.w700, height: 1.1),
+      ),
     ),
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
+  );
+  return Container(
+    height: height,
+    clipBehavior: Clip.antiAlias,
+    decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12)),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Icon(icon, color: accent, size: 13),
-        const SizedBox(width: 4),
-        Text(value, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 11)),
-        if (label.isNotEmpty) ...[
-          const SizedBox(width: 4),
-          Text(label, style: const TextStyle(color: Colors.white54, fontSize: 9)),
-        ],
+        Expanded(
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              g == null
+                  ? name
+                  : Image(
+                      image: _StillGif(g, (height * 3).round()),
+                      fit: BoxFit.contain,
+                      // si scosta dalla pillola nell'angolo
+                      alignment: AlignmentDirectional(badge && cols == 3 ? -0.7 : 0, 0),
+                      errorBuilder: (_, __, ___) => name,
+                    ),
+              if (badge && !narrow)
+                PositionedDirectional(
+                  top: 3,
+                  end: 3,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                    decoration: BoxDecoration(color: t.record ? Colors.amber : _kUp, borderRadius: BorderRadius.circular(8)),
+                    child: Row(
+                      children: [
+                        if (t.record) const Icon(Icons.emoji_events_rounded, size: 10, color: Colors.black),
+                        if (t.delta != null)
+                          Text(t.delta!, style: const TextStyle(color: Colors.black, fontSize: 9, fontWeight: FontWeight.w800)),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        Container(
+          height: narrow ? 30 : 18,
+          color: const Color(0xFF1C1C1E),
+          padding: const EdgeInsets.symmetric(horizontal: 3),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Column(
+              children: [
+                Text(t.set, style: TextStyle(color: accent, fontSize: 12, fontWeight: FontWeight.w800)),
+                if (narrow && badge)
+                  Row(
+                    children: [
+                      if (t.record) const Icon(Icons.emoji_events_rounded, size: 11, color: Colors.amber),
+                      if (t.delta != null)
+                        Text(t.delta!,
+                            style: TextStyle(color: t.record ? Colors.amber : _kUp, fontSize: 10.5, fontWeight: FontWeight.w800)),
+                    ],
+                  ),
+              ],
+            ),
+          ),
+        ),
       ],
     ),
   );
 }
 
-/// Intestazione giustificata delle card da condividere: marchio e «titolo · data» a sinistra,
-/// numeri a destra ([chips] accanto al marchio, [change] accanto alla data).
-Widget _shareHeader(
-  Color accent, {
-  required String title,
-  required String date,
-  required List<Widget> chips,
-  Widget? change,
+/// Card di allenamento e progressi nelle tre composizioni ([layout] come [_shareLayout]).
+Widget _shareExerciseCard({
+  required Color accent,
+  required bool overPhoto,
+  required int layout,
+  required List<Widget> rings,
+  required List<_ShareTile> tiles,
+  Widget? chart,
 }) {
-  const sub = TextStyle(color: Colors.white54, fontSize: 10.5);
-  return Row(
+  final column = layout == 1, strip = layout == 2;
+  // ponytail: record e migliorati sono già in cima, il resto finisce in un «+N»
+  final max = strip ? (chart == null ? 5 : 3) : column ? 6 : 8;
+  final shown = tiles.take(max).toList();
+  final n = shown.length;
+  final perRow = column ? 1 : strip || n <= 4 ? scala.max(1, n) : n <= 6 ? 3 : 4;
+  final height = column ? 74.0 : strip ? 82.0 : n <= 3 && chart == null ? 110.0 : perRow == 4 ? 100.0 : 90.0;
+  final brand = Row(
+    mainAxisSize: MainAxisSize.min,
     children: [
       ClipRRect(
         borderRadius: BorderRadius.circular(8),
@@ -16983,59 +17068,75 @@ Widget _shareHeader(
         ),
       ),
       const SizedBox(width: 6),
-      Expanded(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+      Text('GymApp', style: TextStyle(color: accent, fontWeight: FontWeight.w900, fontSize: 18, letterSpacing: 1.2)),
+    ],
+  );
+  final ringRow = Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      for (int i = 0; i < rings.length; i++) ...[if (i > 0) const SizedBox(width: 6), rings[i]],
+    ],
+  );
+  // ogni riga riempie la larghezza: con 5 o 7 esercizi non restano buchi
+  final grid = [
+    for (int i = 0; i < n; i += perRow)
+      Padding(
+        padding: EdgeInsets.only(top: i == 0 ? 0 : 6),
+        child: Row(
           children: [
-            Row(
-              children: [
-                Text('GymApp', style: TextStyle(color: accent, fontWeight: FontWeight.w900, fontSize: 16, letterSpacing: 1.2)),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Align(
-                    alignment: AlignmentDirectional.centerEnd,
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Row(
-                        children: [
-                          for (int i = 0; i < chips.length; i++) ...[
-                            if (i > 0) const SizedBox(width: 4),
-                            chips[i],
-                          ],
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 2),
-            LayoutBuilder(
-              builder: (_, box) => Row(
-                children: [
-                  Expanded(
-                    child: Row(
-                      children: [
-                        Flexible(child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: sub)),
-                        Text(' · $date', maxLines: 1, style: sub),
-                      ],
-                    ),
-                  ),
-                  if (change != null) ...[
-                    const SizedBox(width: 6),
-                    // al massimo metà riga: la data resta intera anche su schermo stretto
-                    ConstrainedBox(
-                      constraints: BoxConstraints(maxWidth: box.maxWidth / 2 - 6),
-                      child: FittedBox(fit: BoxFit.scaleDown, child: change),
-                    ),
-                  ],
-                ],
-              ),
-            ),
+            for (int j = i; j < scala.min(i + perRow, n); j++) ...[
+              if (j > i) const SizedBox(width: 6),
+              Expanded(child: _shareExTile(shown[j], accent, height, strip ? 5 : scala.min(perRow, n - i))),
+            ],
           ],
         ),
       ),
-    ],
+    if (tiles.length > n)
+      Padding(
+        padding: const EdgeInsets.only(top: 3),
+        child: Text('+${tiles.length - n}',
+            textAlign: TextAlign.end, style: const TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.w800)),
+      ),
+  ];
+  const gap = SizedBox(height: 8);
+  return _shareCardFrame(
+    accent: accent,
+    overPhoto: overPhoto,
+    width: column ? 194 : 360,
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (column) ...[
+          Align(alignment: AlignmentDirectional.centerStart, child: brand),
+          if (rings.isNotEmpty) ...[gap, Align(alignment: AlignmentDirectional.centerStart, child: ringRow)],
+        ] else
+          Row(
+            children: [
+              brand,
+              const SizedBox(width: 8),
+              Expanded(
+                child: Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: FittedBox(fit: BoxFit.scaleDown, child: ringRow),
+                ),
+              ),
+            ],
+          ),
+        if (strip && chart != null) ...[
+          gap,
+          Row(
+            children: [
+              Expanded(child: SizedBox(height: height, child: chart)),
+              for (final t in shown) ...[const SizedBox(width: 6), SizedBox(width: 62, child: _shareExTile(t, accent, height, 5))],
+            ],
+          ),
+        ] else ...[
+          if (chart != null) ...[gap, SizedBox(height: 74, child: chart)],
+          if (n > 0) ...[gap, ...grid],
+        ],
+      ],
+    ),
   );
 }
 
@@ -17109,6 +17210,8 @@ class _StreakShareSheet extends StatefulWidget {
 }
 
 class _StreakShareSheetState extends State<_StreakShareSheet> with _ShareStudio {
+  @override
+  bool get hasLayouts => false;
 
   Widget _buildStoryCard([bool overPhoto = false]) {
     final names = widget.allSessionNames;
@@ -17259,99 +17362,47 @@ class _ProgressShareSheetState extends State<_ProgressShareSheet> with _ShareStu
     final trend = pts.length >= 2 && pts.first.score > 0
         ? (pts.last.score - pts.first.score) / pts.first.score * 100
         : 0.0;
-    final isMicro = pts.isNotEmpty && pts.first.dayName.startsWith('Microciclo');
     var lo = values.isEmpty ? 0.0 : values.reduce((a, b) => a < b ? a : b);
     var hi = values.isEmpty ? 1.0 : values.reduce((a, b) => a > b ? a : b);
     final span = (hi - lo).abs() < 1 ? 1.0 : hi - lo;
     lo = (lo - span * 0.15).clamp(0.0, double.infinity);
     hi += span * 0.15;
-    String giorno(DateTime d) => '${d.day}/${d.month}';
-    final now = DateTime.now();
-    return _shareCardFrame(
+    return _shareExerciseCard(
       accent: accent,
       overPhoto: overPhoto,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _shareHeader(
-            accent,
-            title: AppL.progress,
-            // il periodo del grafico: un aumento senza durata non dice niente
-            date: pts.length < 2 ? giorno(now) : '${giorno(pts.first.date)} – ${giorno(pts.last.date)}',
-            chips: [
-              if (_includeSessionCount)
-                _shareChip(
-                  icon: Icons.repeat_rounded,
-                  value: '${pts.length}',
-                  label: isMicro ? AppL.microcycles : AppL.sessions,
-                  accent: accent,
-                ),
-              if (_includeStreak)
-                _shareChip(
-                  icon: Icons.local_fire_department_rounded,
-                  value: '${widget.streak}',
-                  label: 'Streak',
-                  accent: accent,
-                ),
-            ],
-            change: _includeTrend && pts.length >= 2
-                ? _shareChip(
-                    icon: trend >= 0 ? Icons.trending_up_rounded : Icons.trending_down_rounded,
-                    value: '${trend >= 0 ? '+' : ''}${trend.toStringAsFixed(0)}%',
-                    label: 'Trend',
-                    accent: trend >= 0 ? _kUp : _kDown,
-                  )
-                : null,
-          ),
-          if (values.isNotEmpty) ...[
-            const SizedBox(height: 8),
-            SizedBox(
-              height: 80,
-              child: CustomPaint(
-                painter: PTChartPainter(
-                  values: values,
-                  tops: const [],
-                  dates: pts.map<DateTime?>((p) => p.date).toList(),
-                  lo: lo,
-                  hi: hi,
-                  sel: values.length - 1,
-                  accent: accent,
-                  dark: true,
-                ),
+      layout: _shareLayout,
+      rings: [
+        if (_includeSessionCount) _ShareRing(icon: Icons.fitness_center_rounded, value: '${pts.length}', color: accent),
+        if (_includeStreak)
+          _ShareRing(icon: Icons.local_fire_department_rounded, value: '${widget.streak}', color: Colors.orange),
+        if (_includeTrend && pts.length >= 2) _shareTrendRing(trend, 0),
+      ],
+      // le date sotto il grafico dicono già il periodo
+      chart: values.isEmpty
+          ? null
+          : CustomPaint(
+              painter: PTChartPainter(
+                values: values,
+                tops: const [],
+                dates: pts.map<DateTime?>((p) => p.date).toList(),
+                lo: lo,
+                hi: hi,
+                sel: values.length - 1,
+                accent: accent,
+                dark: true,
               ),
             ),
-          ],
-          if (_includeTop && widget.top.isNotEmpty) ...[
-            const SizedBox(height: 6),
-            for (final t in widget.top.take(3))
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 1.5),
-                child: Row(children: [
-                  _exThumb(t.name, widget.gifs[t.name], size: 24),
-                  const SizedBox(width: 7),
-                  Expanded(
-                    child: Text(localizedExerciseName(t.name),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(color: Colors.white, fontSize: 11.5, fontWeight: FontWeight.w600)),
-                  ),
-                  const SizedBox(width: 6),
-                  Text(
-                    t.lastW > 0 ? '${_shareWeightLabel(t.lastW, widget.usePounds)} × ${t.lastR}' : '${t.lastR} reps',
-                    style: TextStyle(color: accent, fontSize: 11.5, fontWeight: FontWeight.w800),
-                  ),
-                  SizedBox(
-                    width: 42,
-                    child: Text('+${t.delta.toStringAsFixed(0)}%',
-                        textAlign: TextAlign.end,
-                        style: const TextStyle(color: _kUp, fontWeight: FontWeight.w800, fontSize: 11.5)),
-                  ),
-                ]),
-              ),
-          ],
-        ],
-      ),
+      tiles: [
+        if (_includeTop)
+          for (final t in widget.top.take(3))
+            (
+              name: t.name,
+              gif: widget.gifs[t.name],
+              set: t.lastW > 0 ? '${_shareWeightLabel(t.lastW, widget.usePounds)} × ${t.lastR}' : '${t.lastR} reps',
+              delta: '+${t.delta.toStringAsFixed(0)}%',
+              record: false,
+            ),
+      ],
     );
   }
 
@@ -17414,7 +17465,9 @@ class _ProgressShareSheetState extends State<_ProgressShareSheet> with _ShareStu
             ),
             const SizedBox(height: 14),
             shareStage(context),
-            const SizedBox(height: 16),
+            const SizedBox(height: 14),
+            layoutPicker(context, widget.accent),
+            const SizedBox(height: 12),
             Wrap(
               spacing: 8,
               runSpacing: 8,
@@ -17454,8 +17507,6 @@ class _ProgressShareSheetState extends State<_ProgressShareSheet> with _ShareStu
 
 @visibleForTesting
 Widget testWorkoutShareSheet({
-  required String dayName,
-  required String todayLabel,
   required List<Map<String, dynamic>> exercises,
   Map<String, List<Map<String, dynamic>>> previousResults = const {},
   int? durationMinutes,
@@ -17468,8 +17519,6 @@ Widget testWorkoutShareSheet({
   List<String> allSessionNames = const [],
 }) =>
     _WorkoutShareSheet(
-      dayName: dayName,
-      todayLabel: todayLabel,
       exercises: exercises,
       previousResults: previousResults,
       durationMinutes: durationMinutes,

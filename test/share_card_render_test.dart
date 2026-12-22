@@ -49,20 +49,11 @@ Future<void> _loadTestFonts() async {
 
 Finder _card() => find.byWidgetPredicate((w) => w is RepaintBoundary && w.key is GlobalKey).last;
 
-// la riga da [left] a [right] deve stare al centro della card
-void _expectCentered(WidgetTester tester, Finder left, Finder right) {
-  final mid = (tester.getRect(left).left + tester.getRect(right).right) / 2;
-  expect(mid, closeTo(tester.getCenter(_card()).dx, 1.5));
-}
-
 // la riga da [left] a [right] deve toccare i due margini interni (padding 12 + bordo 1)
 void _expectJustified(WidgetTester tester, Finder left, Finder right) {
   expect(tester.getRect(left).left, closeTo(tester.getRect(_card()).left + 13, 1.5));
   expect(tester.getRect(right).right, closeTo(tester.getRect(_card()).right - 13, 1.5));
 }
-
-// la riga di un esercizio: miniatura a sinistra, numeri a destra
-Finder _row(String name) => find.ancestor(of: find.text(name), matching: find.byType(Row)).first;
 
 // [a] e [b] sulla stessa riga
 void _expectInline(WidgetTester tester, Finder a, Finder b) {
@@ -114,6 +105,7 @@ void main() {
   setUpAll(() async {
     TestWidgetsFlutterBinding.ensureInitialized();
     await _loadTestFonts();
+    SharedPreferences.setMockInitialValues({});
     AppL.setLang('it');
   });
 
@@ -126,8 +118,6 @@ void main() {
       _wrapSheet(
         brightness: Brightness.light,
         testWorkoutShareSheet(
-          dayName: 'Push · Petto & Spalle',
-          todayLabel: '16 nov 2026',
           durationMinutes: 58,
           progressPercent: 4.8,
           streak: 6,
@@ -135,11 +125,11 @@ void main() {
           allSessionNames: const ['Push', 'Pull', 'Legs', 'Upper'],
           streakDoneNames: const {'Push', 'Pull', 'Legs'},
           records: const [
-            (exercise: 'Panca piana bilanciere', w: 85.0, r: 7),
+            (exercise: 'bench-press', w: 85.0, r: 7),
           ],
           exercises: const [
             {
-              'exercise': 'Panca piana bilanciere',
+              'exercise': 'bench-press',
               'series': [
                 {'w': 80.0, 'r': 8},
                 {'w': 85.0, 'r': 7},
@@ -147,21 +137,21 @@ void main() {
               ],
             },
             {
-              'exercise': 'Spinte manubri su panca inclinata',
+              'exercise': 'incline-dumbbell-press',
               'series': [
                 {'w': 32.0, 'r': 10},
                 {'w': 32.0, 'r': 9},
               ],
             },
             {
-              'exercise': 'Alzate laterali manubri',
+              'exercise': 'dumbbell-lateral-raise',
               'series': [
                 {'w': 14.0, 'r': 14},
                 {'w': 14.0, 'r': 13},
               ],
             },
             {
-              'exercise': 'Dip alle parallele',
+              'exercise': 'chest-dips',
               'series': [
                 {'w': 0.0, 'r': 16},
                 {'w': 0.0, 'r': 14},
@@ -175,20 +165,20 @@ void main() {
             },
           ],
           previousResults: const {
-            'Panca piana bilanciere': [
+            'bench-press': [
               {'w': 80.0, 'r': 8},
               {'w': 82.5, 'r': 6},
               {'w': 77.5, 'r': 8},
             ],
-            'Spinte manubri su panca inclinata': [
+            'incline-dumbbell-press': [
               {'w': 32.0, 'r': 8},
               {'w': 32.0, 'r': 8},
             ],
-            'Alzate laterali manubri': [
+            'dumbbell-lateral-raise': [
               {'w': 12.0, 'r': 14},
               {'w': 12.0, 'r': 12},
             ],
-            'Dip alle parallele': [
+            'chest-dips': [
               {'w': 0.0, 'r': 14},
               {'w': 0.0, 'r': 13},
             ],
@@ -208,18 +198,34 @@ void main() {
 
     await _captureStoryPng(tester, 'build/share_previews/workout_share_card.png');
 
-    // durata, streak e % in testa; i badge senza lucchetto
-    expect(find.text('3/4'), findsNothing);
-    expect(find.byIcon(Icons.lock_open_rounded), findsNothing);
-    expect(find.text('Upper'), findsOneWidget);
+    // niente testo di contorno: marchio, tre anelli e le GIF con la serie sotto
+    expect(find.text(localizedExerciseName('bench-press')), findsNothing);
+    expect(find.text('French press bilanciere EZ'), findsOneWidget, reason: 'senza GIF resta il nome');
+    expect(find.text('Upper'), findsNothing);
+    expect(find.textContaining(AppL.microAbbr), findsNothing);
+    for (final v in ['58 min', '6', '+4.8%']) {
+      _expectInline(tester, find.text(v), find.text('58 min'));
+    }
+    expect(find.text('35 kg × 10'), findsOneWidget);
     expect(tester.getSize(_card()).height, lessThanOrEqualTo(275));
-    _expectInline(tester, find.text('GymApp'), find.text('58 min'));
-    _expectInline(tester, find.text('GymApp'), find.text('6 ${AppL.microAbbr}'));
-    _expectInline(tester, find.text(' · 16 nov 2026'), find.text('+4.8%'));
-    expect(tester.getRect(find.text('Push · Petto & Spalle')).left,
-        closeTo(tester.getRect(find.text('GymApp')).left, 1));
-    _expectJustified(tester, _row('French press bilanciere EZ'), find.text('35 kg × 10'));
-    _expectCentered(tester, find.text('Push'), find.text('Upper'));
+
+    // le tre composizioni, da sole e sulle storie
+    final grid = tester.getSize(_card());
+    await tester.tap(find.byIcon(Icons.view_agenda_outlined));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(tester.getSize(_card()).width, lessThan(grid.width * 0.6));
+    expect(tester.getSize(_card()).height, lessThanOrEqualTo(520));
+    await _captureStoryPng(tester, 'build/share_previews/workout_column.png');
+    await tester.tap(find.byIcon(Icons.view_column_outlined));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(tester.getSize(_card()).height, lessThanOrEqualTo(180));
+    await _captureStoryPng(tester, 'build/share_previews/workout_strip.png');
+    expect((await SharedPreferences.getInstance()).getInt('share_layout'), 2);
+    await tester.tap(find.byIcon(Icons.grid_view_rounded));
+    await tester.pumpAndSettle();
+    expect(tester.getSize(_card()), grid);
 
     // Verify toggling chips cleanly updates the card without layout errors
     await tester.tap(find.text(AppL.vsPrevious).last);
@@ -241,8 +247,6 @@ void main() {
       _wrapSheet(
         brightness: Brightness.dark,
         testWorkoutShareSheet(
-          dayName: 'Allenamento Forza Massimale Petto Tricipiti Spalle Avanzato',
-          todayLabel: '16 novembre 2026',
           durationMinutes: 125,
           progressPercent: null,
           usePounds: true,
@@ -264,7 +268,7 @@ void main() {
               r: 10,
             ),
             (exercise: 'Squat bilanciere profondo', w: 120.0, r: 6),
-            (exercise: 'Trazioni alla sbarra presa prona', w: 0.0, r: 15),
+            (exercise: 'pull-up', w: 0.0, r: 15),
           ],
           exercises: const [
             {
@@ -276,7 +280,7 @@ void main() {
               'series': [{'w': 120.0, 'r': 6}],
             },
             {
-              'exercise': 'Trazioni alla sbarra presa prona',
+              'exercise': 'pull-up',
               'series': [{'w': 0.0, 'r': 15}],
             },
             {
@@ -288,7 +292,7 @@ void main() {
               'series': [{'w': 16.0, 'r': 12}],
             },
             {
-              'exercise': 'Calf raise alla pressa orizzontale',
+              'exercise': 'calf-raise',
               'series': [{'w': 100.0, 'r': 20}],
             },
           ],
@@ -352,8 +356,6 @@ void main() {
       AppL.setLang(lang);
       await tester.pumpWidget(_wrapSheet(
         testWorkoutShareSheet(
-          dayName: days.first,
-          todayLabel: '30 nov 2026', // il formato più lungo tra i due dell'app
           exercises: const [],
           durationMinutes: 125,
           progressPercent: -112.5,
@@ -376,8 +378,6 @@ void main() {
 
     await tester.pumpWidget(_wrapSheet(
       testWorkoutShareSheet(
-        dayName: days.first,
-        todayLabel: '16 novembre 2026',
         exercises: const [],
         streak: 128,
         allSessionNames: days,
@@ -387,7 +387,6 @@ void main() {
     ));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
-    expect(find.descendant(of: _card(), matching: find.byType(Divider)), findsOneWidget);
     await _captureStoryPng(tester, 'build/share_previews/workout_share_card_10days.png');
   });
 
@@ -414,7 +413,7 @@ void main() {
           accent: const Color(0xFF00F2FF),
           top: const [
             (
-              name: 'Panca piana bilanciere',
+              name: 'bench-press',
               values: [80, 82.5, 85, 87.5],
               delta: 14.2,
               bodyweight: false,
@@ -422,7 +421,7 @@ void main() {
               lastR: 7,
             ),
             (
-              name: 'Squat bilanciere',
+              name: 'deadlift',
               values: [100, 105, 110, 115],
               delta: 11.8,
               bodyweight: false,
@@ -430,7 +429,7 @@ void main() {
               lastR: 6,
             ),
             (
-              name: 'Dip alle parallele',
+              name: 'chest-dips',
               values: [10, 12, 14, 16],
               delta: 60.0,
               bodyweight: true,
@@ -444,8 +443,16 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     expect(tester.getSize(_card()).height, lessThanOrEqualTo(260));
-    _expectJustified(tester, _row('Squat bilanciere'), find.text('+12%'));
-    _expectInline(tester, find.text('GymApp'), find.text('Streak').first);
+    expect(find.text(localizedExerciseName('deadlift')), findsNothing);
+    expect(find.text(AppL.progress), findsNothing);
+    _expectInline(tester, find.text('8').first, find.text('+17%'));
+    expect(find.text('+12%'), findsOneWidget);
+    for (final (icon, name) in [(Icons.view_agenda_outlined, 'column'), (Icons.view_column_outlined, 'strip'), (Icons.grid_view_rounded, 'grid')]) {
+      await tester.tap(find.byIcon(icon));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull, reason: name);
+      await _captureStoryPng(tester, 'build/share_previews/progress_$name.png');
+    }
     await _captureStoryPng(tester, 'build/share_previews/progress_share_card.png');
 
     await tester.binding.setSurfaceSize(const Size(320, 915));
@@ -472,9 +479,9 @@ void main() {
         dayName: 'Push · Petto & Spalle',
         bodyParts: const ['petto', 'spalle'],
         exercises: [
-          ExerciseConfig(name: 'Panca piana bilanciere', targetSets: 3, repsList: [8, 8, 8], recoveryTime: 90),
-          ExerciseConfig(name: 'Spinte manubri su panca inclinata', targetSets: 3, repsList: [10, 10, 10], recoveryTime: 90),
-          ExerciseConfig(name: 'Alzate laterali manubri', targetSets: 3, repsList: [14, 14, 14], recoveryTime: 60),
+          ExerciseConfig(name: 'bench-press', targetSets: 3, repsList: [8, 8, 8], recoveryTime: 90),
+          ExerciseConfig(name: 'incline-dumbbell-press', targetSets: 3, repsList: [10, 10, 10], recoveryTime: 90),
+          ExerciseConfig(name: 'dumbbell-lateral-raise', targetSets: 3, repsList: [14, 14, 14], recoveryTime: 60),
         ],
       ),
       WorkoutDay(
@@ -489,13 +496,13 @@ void main() {
         dayName: 'Legs · Gambe',
         bodyParts: const ['gambe'],
         exercises: [
-          ExerciseConfig(name: 'Squat bilanciere', targetSets: 4, repsList: [6, 6, 8, 8], recoveryTime: 120),
+          ExerciseConfig(name: 'deadlift', targetSets: 4, repsList: [6, 6, 8, 8], recoveryTime: 120),
         ],
       ),
     ];
     final fakeHistory = <dynamic>[
       {
-        'exercise': 'Panca piana bilanciere',
+        'exercise': 'bench-press',
         'dayName': 'Push · Petto & Spalle',
         'date': '2026-11-10T18:10:00',
         'session_id': 's1',
@@ -506,7 +513,7 @@ void main() {
         ],
       },
       {
-        'exercise': 'Panca piana bilanciere',
+        'exercise': 'bench-press',
         'dayName': 'Push · Petto & Spalle',
         'date': '2026-11-17T18:25:00',
         'session_id': 's4',
@@ -517,7 +524,7 @@ void main() {
         ],
       },
       {
-        'exercise': 'Spinte manubri su panca inclinata',
+        'exercise': 'incline-dumbbell-press',
         'dayName': 'Push · Petto & Spalle',
         'date': '2026-11-17T18:40:00',
         'session_id': 's4',
@@ -527,7 +534,7 @@ void main() {
         ],
       },
       {
-        'exercise': 'Alzate laterali manubri',
+        'exercise': 'dumbbell-lateral-raise',
         'dayName': 'Push · Petto & Spalle',
         'date': '2026-11-17T18:55:00',
         'session_id': 's4',
@@ -558,7 +565,7 @@ void main() {
         ],
       },
       {
-        'exercise': 'Squat bilanciere',
+        'exercise': 'deadlift',
         'dayName': 'Legs · Gambe',
         'date': '2026-11-15T17:30:00',
         'session_id': 's3',

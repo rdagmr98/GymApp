@@ -247,7 +247,9 @@ class AppL {
     'getBackToTraining': {'it': 'Torna ad allenarti.', 'en': 'Get back to training.', 'es': 'Vuelve a entrenar.', 'pt': 'Volte a treinar.', 'fr': 'Reprenez l\'entraînement.', 'de': 'Zurück zum Training.', 'el': 'Επέστρεψε στην προπόνηση.', 'ar': 'عد للتدريب.', 'pl': 'Wróć do treningu.', 'ro': 'Întoarce-te la antrenament.', 'hu': 'Térj vissza az edzéshez.'},
     'shareWorkout': {'it': 'Condividi allenamento', 'en': 'Share workout', 'es': 'Compartir entrenamiento', 'pt': 'Compartilhar treino', 'fr': 'Partager l\'entraînement', 'de': 'Training teilen', 'el': 'Κοινοποίηση προπόνησης', 'ar': 'مشاركة التمرين', 'pl': 'Udostępnij trening', 'ro': 'Distribuie antrenamentul', 'hu': 'Edzés megosztása'},
     'microAbbr': {'it': 'micro.', 'en': 'micro', 'es': 'micro', 'pt': 'micro', 'fr': 'micro', 'de': 'Mikro', 'el': 'μικρο.', 'ar': 'دورة', 'pl': 'mikro', 'ro': 'micro', 'hu': 'mikro'},
-    'vsPrev': {'it': 'vs prec.', 'en': 'vs prev.', 'es': 'vs ant.', 'pt': 'vs ant.', 'fr': 'vs préc.', 'de': 'vs. vor.', 'el': 'vs προηγ.', 'ar': 'مقابل سابق', 'pl': 'vs poprz.', 'ro': 'vs prec.', 'hu': 'vs előző'},
+    'layoutGrid': {'it': 'Griglia', 'en': 'Grid', 'es': 'Cuadrícula', 'pt': 'Grade', 'fr': 'Grille', 'de': 'Raster', 'el': 'Πλέγμα', 'ar': 'شبكة', 'pl': 'Siatka', 'ro': 'Grilă', 'hu': 'Rács'},
+    'layoutColumn': {'it': 'Colonna', 'en': 'Column', 'es': 'Columna', 'pt': 'Coluna', 'fr': 'Colonne', 'de': 'Spalte', 'el': 'Στήλη', 'ar': 'عمود', 'pl': 'Kolumna', 'ro': 'Coloană', 'hu': 'Oszlop'},
+    'layoutStrip': {'it': 'Striscia', 'en': 'Strip', 'es': 'Franja', 'pt': 'Faixa', 'fr': 'Bande', 'de': 'Streifen', 'el': 'Λωρίδα', 'ar': 'شريط', 'pl': 'Pasek', 'ro': 'Bandă', 'hu': 'Sáv'},
     'microcycleBadges': {'it': 'Badge microciclo', 'en': 'Microcycle badges', 'es': 'Insignias del microciclo', 'pt': 'Badges do microciclo', 'fr': 'Badges du microcycle', 'de': 'Mikrozyklus-Abzeichen', 'el': 'Σήματα μικρόκυκλου', 'ar': 'شارات الدورة الصغيرة', 'pl': 'Odznaki mikrocyklu', 'ro': 'Insigne microciclu', 'hu': 'Mikrociklus jelvények'},
     'vsPrevious': {'it': 'vs prec.', 'en': 'vs previous', 'es': 'vs anterior', 'pt': 'vs anterior', 'fr': 'vs précédent', 'de': 'vs. vorherig', 'el': 'vs προηγούμενο', 'ar': 'مقابل السابق', 'pl': 'vs poprzedni', 'ro': 'vs precedent', 'hu': 'vs előző'},
     'shareImage': {'it': 'Condividi immagine', 'en': 'Share image', 'es': 'Compartir imagen', 'pt': 'Compartilhar imagem', 'fr': 'Partager l\'image', 'de': 'Bild teilen', 'el': 'Κοινοποίηση εικόνας', 'ar': 'مشاركة الصورة', 'pl': 'Udostępnij obraz', 'ro': 'Distribuie imaginea', 'hu': 'Kép megosztása'},
@@ -725,7 +727,9 @@ class AppL {
   static String get getBackToTraining => _t('getBackToTraining');
   static String get shareWorkout => _t('shareWorkout');
   static String get microAbbr => _t('microAbbr');
-  static String get vsPrev => _t('vsPrev');
+  static String get layoutGrid => _t('layoutGrid');
+  static String get layoutColumn => _t('layoutColumn');
+  static String get layoutStrip => _t('layoutStrip');
   static String get microcycleBadges => _t('microcycleBadges');
   static String get vsPrevious => _t('vsPrevious');
   static String get shareImage => _t('shareImage');
