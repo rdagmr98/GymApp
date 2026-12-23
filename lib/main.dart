@@ -7349,10 +7349,10 @@ class _ClientMainPageState extends State<ClientMainPage>
                     const SizedBox(height: 12),
                     Row(
                       children: [
-                        Expanded(child: _tonalPill(Icons.share_rounded, AppL.share, accent, () => _shareSession(context, day.dayName))),
+                        Expanded(child: _tonalButton(Icons.share_rounded, AppL.share, accent, () => _shareSession(context, day.dayName))),
                         const SizedBox(width: 8),
                         Expanded(
-                          child: _tonalPill(Icons.bar_chart_rounded, AppL.progress, accent, () {
+                          child: _tonalButton(Icons.bar_chart_rounded, AppL.progress, accent, () {
                             Navigator.pop(c);
                             setState(() => _currentIndex = 3);
                           }),
@@ -8423,7 +8423,7 @@ class _ClientMainPageState extends State<ClientMainPage>
         ),
         actions: [
           if (!kIsWeb)
-            _tonalPill(Icons.local_fire_department_rounded, AppL.shareStreak, Colors.orange, () {
+            _tonalButton(Icons.local_fire_department_rounded, AppL.shareStreak, Colors.orange, () {
               Navigator.pop(c);
               _shareStreakFromHome(context, myRoutine);
             }, height: 40),
@@ -8477,7 +8477,7 @@ class _ClientMainPageState extends State<ClientMainPage>
             children: [
               Text(AppL.trainWithFriend, style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: accent)),
               const SizedBox(height: 8),
-              row(c, Icons.ios_share_rounded, AppL.shareMySchedule, AppL.shareMyScheduleSub,
+              row(c, Icons.share_rounded, AppL.shareMySchedule, AppL.shareMyScheduleSub,
                   () => condividiScheda(context, myRoutine)),
               row(c, Icons.person_add_alt_1_rounded, AppL.inviteFriend, AppL.inviteFriendSub, invitaAmico),
             ],
@@ -12969,7 +12969,7 @@ class _WorkoutEngineState extends State<WorkoutEngine>
                 children: [
                   if (!kIsWeb) ...[
                     Expanded(
-                      child: _tonalPill(Icons.share_rounded, AppL.share, primary, () => _shareWorkoutResult(c), height: 52),
+                      child: _tonalButton(Icons.share_rounded, AppL.share, primary, () => _shareWorkoutResult(c), height: 52),
                     ),
                     const SizedBox(width: 10),
                   ],
@@ -16847,16 +16847,15 @@ Widget _shareCardFrame({required Color accent, bool overPhoto = false, double wi
       child: child,
     );
 
-/// Pulsante tonale a pillola dei punti che aprono le sharecard, uguale ovunque.
-Widget _tonalPill(IconData icon, String label, Color color, VoidCallback onTap, {double height = 46}) => FilledButton.icon(
+/// Pulsante tonale dei punti che aprono le sharecard, uguale ovunque: forma e carattere dal tema.
+Widget _tonalButton(IconData icon, String label, Color color, VoidCallback onTap, {double height = 46}) => FilledButton.icon(
       onPressed: onTap,
       icon: Icon(icon, size: 18),
-      label: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w800)),
+      label: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
       style: FilledButton.styleFrom(
         backgroundColor: color.withAlpha(40),
         foregroundColor: color,
         minimumSize: Size(0, height),
-        shape: const StadiumBorder(),
         padding: const EdgeInsets.symmetric(horizontal: 14),
       ),
     );
@@ -20885,15 +20884,10 @@ class _OverallProgressPageState extends State<_OverallProgressPage> {
               padding: EdgeInsets.fromLTRB(16, 10, 16, 14 + _bottomNavInset(context)),
               child: FilledButton.icon(
                 onPressed: () => _shareProgress(context, allPoints, trends),
-                icon: const Icon(Icons.share_rounded, size: 22),
+                icon: const Icon(Icons.share_rounded, size: 20),
                 label: Text(AppL.shareProgress, maxLines: 1, overflow: TextOverflow.ellipsis),
-                style: FilledButton.styleFrom(
-                  backgroundColor: accent,
-                  foregroundColor: Colors.black,
-                  minimumSize: const Size.fromHeight(56),
-                  shape: const StadiumBorder(),
-                  textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
-                ),
+                // forma, colore e carattere dal tema, come gli altri pulsanti
+                style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
               ),
             ),
         ],
