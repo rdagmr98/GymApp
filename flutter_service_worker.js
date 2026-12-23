@@ -1244,7 +1244,7 @@ const RESOURCES = {"ads.txt": "5826c18f51a746e3f3a71e9c21cc0b9b",
 "canvaskit/skwasm_heavy.wasm": "b0be7910760d205ea4e011458df6ee01",
 "favicon.png": "bab703d825dafa066624127b80b9b949",
 "flutter.js": "24bc71911b75b5f8135c949e27a2984e",
-"flutter_bootstrap.js": "4f7bf0829ef8cb031fcca600bc47da44",
+"flutter_bootstrap.js": "52bb1acb34e29ec00bccf2dcd04e7e56",
 "gymapp-favicon.png": "bab703d825dafa066624127b80b9b949",
 "icons/gymapp-home-180.png": "ffc859c4461c480f31bd4af23ccc2555",
 "icons/gymapp-icon-192.png": "c102f13ce1671fe76013435cb654409a",
@@ -1257,9 +1257,9 @@ const RESOURCES = {"ads.txt": "5826c18f51a746e3f3a71e9c21cc0b9b",
 "icons/Icon-maskable-512.png": "fc7ca009d17fa7a63c30194c5da5903c",
 "index.html": "e58c7a73609398b4e3d211a01cbf92a7",
 "/": "e58c7a73609398b4e3d211a01cbf92a7",
-"main.dart.js": "84fb11a85afa1b9240e830dd60fad67b",
+"main.dart.js": "3d80075736682b10c98cb6ea1632e8ea",
 "manifest.json": "c58b590ae81d6fe7fea194a1eba19ee7",
-"version.json": "1f4ee3fa0f30a2baf5dd8e9dc83edfbf"};
+"version.json": "af3da3c69451615084f54b8049dd3bc8"};
 // The application shell files that are downloaded before a service worker can
 // start.
 const CORE = ["main.dart.js",
