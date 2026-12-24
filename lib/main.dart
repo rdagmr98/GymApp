@@ -13,7 +13,7 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:math' as scala;
 import 'package:url_launcher/url_launcher.dart';
-import 'package:flutter/foundation.dart' show SynchronousFuture, kIsWeb, visibleForTesting;
+import 'package:flutter/foundation.dart' show SynchronousFuture, TargetPlatform, defaultTargetPlatform, kIsWeb, visibleForTesting;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/timezone.dart' as tz;
 import 'package:timezone/data/latest.dart' as tz_data;
@@ -7578,7 +7578,12 @@ class _ClientMainPageState extends State<ClientMainPage>
               style: TextStyle(color: _isDarkCtx(context) ? Colors.white60 : Colors.black54, fontSize: 11),
             ),
             const SizedBox(height: 16),
-            PTGraphWidget(exerciseName: name, history: history, usePounds: _stUsePounds),
+            PTGraphWidget(
+              exerciseName: name,
+              history: history,
+              usePounds: _stUsePounds,
+              gif: [for (final d in myRoutine) for (final e in d.exercises) if (e.name == name) e.gifFilename].firstOrNull,
+            ),
           ],
         ),
       ),
@@ -16392,18 +16397,29 @@ class _WorkoutShareSheetState extends State<_WorkoutShareSheet> with _ShareStudi
 /// PNG della card in [key] (pixelRatio 3: il palco 360x640 esce 1080x1920, formato storia).
 /// [gallery] salva in Galleria, [instagram] apre Instagram (Feed, Storie, Direct li sceglie lui).
 /// Se non riesce (Instagram assente, Android < 10 senza permesso) si apre il foglio di sistema. true = salvata.
-Future<bool> _shareCardPng(GlobalKey key, String name, {String text = '', bool instagram = false, bool gallery = false}) async {
-  final boundary = key.currentContext?.findRenderObject() as RenderRepaintBoundary?;
-  if (boundary == null) return false;
-  final image = await boundary.toImage(pixelRatio: 3.0);
-  final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
-  if (bytes == null) return false;
-  final dir = await getTemporaryDirectory();
-  final file = File('${dir.path}/$name.png');
-  await file.writeAsBytes(bytes.buffer.asUint8List());
-  if (gallery && await _gymFileChannel.invokeMethod<bool>('saveImage', {'path': file.path}) == true) return true;
-  if (instagram && await _gymFileChannel.invokeMethod<bool>('shareInstagram', {'path': file.path}) == true) return false;
-  await Share.shareXFiles([XFile(file.path, mimeType: 'image/png')], text: text);
+/// Con [_shareVideo] e almeno una GIF esce un video; se la codifica non riesce si ripiega sull'immagine.
+Future<bool> _shareCardFile(GlobalKey key, String name, {String text = '', bool instagram = false, bool gallery = false}) async {
+  String? path;
+  if (_shareVideo && _MovingGif.live.isNotEmpty) {
+    try {
+      path = await _shareCardVideo(key, name);
+    } catch (e) {
+      debugPrint('video sharecard: $e');
+    }
+  }
+  final video = path != null;
+  if (path == null) {
+    final boundary = key.currentContext?.findRenderObject() as RenderRepaintBoundary?;
+    if (boundary == null) return false;
+    final image = await boundary.toImage(pixelRatio: 3.0);
+    final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+    if (bytes == null) return false;
+    path = '${(await getTemporaryDirectory()).path}/$name.png';
+    await File(path).writeAsBytes(bytes.buffer.asUint8List());
+  }
+  if (gallery && await _gymFileChannel.invokeMethod<bool>('saveImage', {'path': path}) == true) return true;
+  if (instagram && await _gymFileChannel.invokeMethod<bool>('shareInstagram', {'path': path}) == true) return false;
+  await Share.shareXFiles([XFile(path, mimeType: video ? 'video/mp4' : 'image/png')], text: text);
   return false;
 }
 
@@ -16419,15 +16435,29 @@ mixin _ShareStudio<T extends StatefulWidget> on State<T> {
   bool sharing = false, saved = false;
 
   bool get hasLayouts => true;
+  bool get canVideo => !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+  Timer? _ticker;
 
   @override
   void initState() {
     super.initState();
-    if (hasLayouts) {
-      SharedPreferences.getInstance().then((p) {
-        if (mounted) _setLayout((p.getInt('share_layout') ?? 0).clamp(0, 2));
-      });
-    }
+    SharedPreferences.getInstance().then((p) {
+      if (!mounted) return;
+      if (hasLayouts) _setLayout((p.getInt('share_layout') ?? 0).clamp(0, 2));
+      _setVideo(canVideo && (p.getBool('share_video') ?? false));
+    });
+  }
+
+  void _setVideo(bool on) {
+    setState(() => _shareVideo = on);
+    _ticker?.cancel();
+    _ticker = on ? Timer.periodic(const Duration(milliseconds: 100), (_) => sharing ? null : _shareClock.value += 100) : null;
+  }
+
+  @override
+  void dispose() {
+    _ticker?.cancel();
+    super.dispose();
   }
 
   void _setLayout(int l) => setState(() {
@@ -16436,26 +16466,45 @@ mixin _ShareStudio<T extends StatefulWidget> on State<T> {
         cardShift = Offset(l == 1 ? -88 : 0, 0);
       });
 
-  /// Griglia, colonna o striscia: ogni foto ha lo spazio libero in un punto diverso.
-  Widget layoutPicker(BuildContext context, Color accent) => SegmentedButton<int>(
-        showSelectedIcon: false,
-        style: SegmentedButton.styleFrom(
-          visualDensity: VisualDensity.compact,
-          selectedBackgroundColor: accent.withAlpha(40),
-          selectedForegroundColor: accent,
-          foregroundColor: _isDarkCtx(context) ? Colors.white54 : Colors.black54,
-        ),
-        segments: [
-          ButtonSegment(value: 0, icon: const Icon(Icons.grid_view_rounded), tooltip: AppL.layoutGrid),
-          ButtonSegment(value: 1, icon: const Icon(Icons.view_agenda_outlined), tooltip: AppL.layoutColumn),
-          ButtonSegment(value: 2, icon: const Icon(Icons.view_column_outlined), tooltip: AppL.layoutStrip),
-        ],
-        selected: {_shareLayout},
-        onSelectionChanged: (v) {
-          _setLayout(v.first);
-          SharedPreferences.getInstance().then((p) => p.setInt('share_layout', v.first));
-        },
-      );
+  /// Griglia, colonna o striscia (ogni foto ha lo spazio libero in un punto diverso) e immagine o video.
+  Widget layoutPicker(BuildContext context, Color accent) {
+    Widget pick<V>(V value, List<(V, IconData, String)> items, ValueChanged<V> onChanged) => SegmentedButton<V>(
+          showSelectedIcon: false,
+          style: SegmentedButton.styleFrom(
+            visualDensity: VisualDensity.compact,
+            selectedBackgroundColor: accent.withAlpha(40),
+            selectedForegroundColor: accent,
+            foregroundColor: _isDarkCtx(context) ? Colors.white54 : Colors.black54,
+          ),
+          segments: [for (final (v, icon, tip) in items) ButtonSegment(value: v, icon: Icon(icon), tooltip: tip)],
+          selected: {value},
+          onSelectionChanged: sharing ? null : (v) => onChanged(v.first),
+        );
+    return Wrap(
+      spacing: 10,
+      runSpacing: 8,
+      alignment: WrapAlignment.center,
+      children: [
+        if (hasLayouts)
+          pick(_shareLayout, [
+            (0, Icons.grid_view_rounded, AppL.layoutGrid),
+            (1, Icons.view_agenda_outlined, AppL.layoutColumn),
+            (2, Icons.view_column_outlined, AppL.layoutStrip),
+          ], (v) {
+            _setLayout(v);
+            SharedPreferences.getInstance().then((p) => p.setInt('share_layout', v));
+          }),
+        if (canVideo)
+          pick(_shareVideo, [
+            (false, Icons.image_outlined, AppL.shareAsImage),
+            (true, Icons.movie_outlined, 'Video'),
+          ], (v) {
+            _setVideo(v);
+            SharedPreferences.getInstance().then((p) => p.setBool('share_video', v));
+          }),
+      ],
+    );
+  }
 
   /// La card; [overPhoto] = velo semitrasparente sopra la foto.
   Widget shareCard(bool overPhoto);
@@ -16487,7 +16536,7 @@ mixin _ShareStudio<T extends StatefulWidget> on State<T> {
     if (sharing) return;
     setState(() => sharing = true);
     try {
-      if (await _shareCardPng(cardKey, name, text: text, instagram: instagram, gallery: gallery) && mounted) {
+      if (await _shareCardFile(cardKey, name, text: text, instagram: instagram, gallery: gallery) && mounted) {
         setState(() => saved = true);
         Future.delayed(const Duration(seconds: 2), () => mounted ? setState(() => saved = false) : null);
       }
@@ -16497,7 +16546,10 @@ mixin _ShareStudio<T extends StatefulWidget> on State<T> {
   }
 
   /// Senza foto la card da sola; con la foto il palco 9:16, alto poco più di metà schermo.
-  Widget shareStage(BuildContext context) {
+  /// Ferma ai tocchi mentre si esporta: il video si costruisce da più scatti.
+  Widget shareStage(BuildContext context) => IgnorePointer(ignoring: sharing, child: _stage(context));
+
+  Widget _stage(BuildContext context) {
     final p = photo;
     if (p == null) return RepaintBoundary(key: cardKey, child: shareCard(false));
     final h = MediaQuery.sizeOf(context).height * 0.56;
@@ -16953,6 +17005,119 @@ class _StillGif extends ImageProvider<_StillGif> {
   int get hashCode => Object.hash(asset, height);
 }
 
+bool _shareVideo = false; // sharecard con le GIF in movimento (video) o immagine
+final _shareClock = ValueNotifier<int>(0); // ms: unico orologio delle GIF, così il video è identico all'anteprima
+
+Widget _shareGif(String asset, int height, {AlignmentGeometry alignment = Alignment.center, required ImageErrorWidgetBuilder errorBuilder}) {
+  final still = Image(image: _StillGif(asset, height), fit: BoxFit.contain, alignment: alignment, errorBuilder: errorBuilder);
+  return _shareVideo ? _MovingGif(asset, height, alignment, still, key: ValueKey('$asset$height')) : still;
+}
+
+/// GIF mossa da [_shareClock]: per il video serve decidere quale fotogramma si vede a ogni scatto.
+class _MovingGif extends StatefulWidget {
+  final String asset;
+  final int height;
+  final AlignmentGeometry alignment;
+  final Widget still; // finché carica o se non si apre
+  const _MovingGif(this.asset, this.height, this.alignment, this.still, {super.key});
+
+  static final live = <_MovingGifState>{};
+
+  @override
+  State<_MovingGif> createState() => _MovingGifState();
+}
+
+class _MovingGifState extends State<_MovingGif> {
+  final frames = <ui.Image>[];
+  final ends = <int>[]; // fine di ogni fotogramma, ms
+  late final Future<void> ready = _load();
+
+  int get total => ends.isEmpty ? 0 : ends.last;
+  int frameAt(int ms) => total == 0 ? 0 : ends.indexWhere((e) => ms % total < e);
+
+  @override
+  void initState() {
+    super.initState();
+    _MovingGif.live.add(this);
+    ready;
+  }
+
+  Future<void> _load() async {
+    try {
+      final codec = await ui.instantiateImageCodecWithSize(
+        await rootBundle.loadBuffer(widget.asset),
+        getTargetSize: (_, h) => ui.TargetImageSize(height: scala.min(h, widget.height)),
+      );
+      for (var i = 0; i < codec.frameCount && mounted; i++) {
+        final f = await codec.getNextFrame();
+        if (!mounted) {
+          f.image.dispose();
+          break;
+        }
+        frames.add(f.image);
+        ends.add(total + scala.max(f.duration.inMilliseconds, 20));
+      }
+      codec.dispose();
+      if (mounted) setState(() {});
+    } catch (_) {} // resta la GIF ferma
+  }
+
+  @override
+  void dispose() {
+    _MovingGif.live.remove(this);
+    for (final f in frames) {
+      f.dispose();
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<int>(
+        valueListenable: _shareClock,
+        builder: (_, ms, __) => frames.isEmpty || frames.length != ends.length
+            ? widget.still
+            : RawImage(image: frames[frameAt(ms)], fit: BoxFit.contain, alignment: widget.alignment.resolve(Directionality.of(context))),
+      );
+}
+
+/// Video MP4 1080x1920 della card in [key]: uno scatto per ogni cambio di fotogramma, codificato da Android.
+Future<String> _shareCardVideo(GlobalKey key, String name) async {
+  final gifs = _MovingGif.live.toList();
+  await Future.wait(gifs.map((g) => g.ready));
+  final longest = gifs.fold(0, (m, g) => scala.max(m, g.total));
+  if (longest == 0) throw StateError('nessuna GIF');
+  // due giri se la GIF è corta: sotto i 3 secondi Instagram può rifiutarlo
+  final length = scala.min(longest < 5000 ? longest * 2 : longest, 10000);
+  final path = '${(await getTemporaryDirectory()).path}/$name.mp4';
+  await _gymFileChannel.invokeMethod('videoStart', {'path': path});
+  try {
+    const step = 100;
+    for (var t = 0; t < length;) {
+      String state(int ms) => gifs.map((g) => g.frameAt(ms)).join(',');
+      var n = 1;
+      while (t + n * step < length && state(t + n * step) == state(t)) {
+        n++;
+      }
+      _shareClock.value = t;
+      await WidgetsBinding.instance.endOfFrame;
+      final b = key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+      final img = await b.toImage(pixelRatio: scala.min(3.0, scala.min(1080 / b.size.width, 1920 / b.size.height)));
+      final data = await img.toByteData(); // rgba premoltiplicato
+      await _gymFileChannel.invokeMethod('videoFrame', {
+        'rgba': data!.buffer.asUint8List(),
+        'w': img.width,
+        'h': img.height,
+        'ticks': n * 3, // 30 fotogrammi al secondo
+      });
+      img.dispose();
+      t += n * step;
+    }
+  } finally {
+    await _gymFileChannel.invokeMethod('videoEnd');
+  }
+  return path;
+}
+
 typedef _ShareTile = ({String name, String? gif, String set, String? delta, bool record});
 
 /// L'esercizio nelle card: la GIF al posto del nome, serie sotto, record (oro) o miglioramento (verde) nell'angolo.
@@ -16986,9 +17151,9 @@ Widget _shareExTile(_ShareTile t, Color accent, double height, int cols) {
             children: [
               g == null
                   ? name
-                  : Image(
-                      image: _StillGif(g, (height * 3).round()),
-                      fit: BoxFit.contain,
+                  : _shareGif(
+                      g,
+                      (height * 3).round(),
                       // si scosta dalla pillola nell'angolo
                       alignment: AlignmentDirectional(badge && cols == 3 ? -0.7 : 0, 0),
                       errorBuilder: (_, __, ___) => name,
@@ -17039,23 +17204,7 @@ Widget _shareExTile(_ShareTile t, Color accent, double height, int cols) {
   );
 }
 
-/// Card di allenamento e progressi nelle tre composizioni ([layout] come [_shareLayout]).
-Widget _shareExerciseCard({
-  required Color accent,
-  required bool overPhoto,
-  required int layout,
-  required List<Widget> rings,
-  required List<_ShareTile> tiles,
-  Widget? chart,
-}) {
-  final column = layout == 1, strip = layout == 2;
-  // ponytail: record e migliorati sono già in cima, il resto finisce in un «+N»
-  final max = strip ? (chart == null ? 5 : 3) : column ? 6 : 8;
-  final shown = tiles.take(max).toList();
-  final n = shown.length;
-  final perRow = column ? 1 : strip || n <= 4 ? scala.max(1, n) : n <= 6 ? 3 : 4;
-  final height = column ? 74.0 : strip ? 82.0 : n <= 3 && chart == null ? 110.0 : perRow == 4 ? 100.0 : 90.0;
-  final brand = Row(
+Widget _shareBrand(Color accent) => Row(
     mainAxisSize: MainAxisSize.min,
     children: [
       ClipRRect(
@@ -17072,6 +17221,24 @@ Widget _shareExerciseCard({
       Text('GymApp', style: TextStyle(color: accent, fontWeight: FontWeight.w900, fontSize: 18, letterSpacing: 1.2)),
     ],
   );
+
+/// Card di allenamento e progressi nelle tre composizioni ([layout] come [_shareLayout]).
+Widget _shareExerciseCard({
+  required Color accent,
+  required bool overPhoto,
+  required int layout,
+  required List<Widget> rings,
+  required List<_ShareTile> tiles,
+  Widget? chart,
+}) {
+  final column = layout == 1, strip = layout == 2;
+  // ponytail: record e migliorati sono già in cima, il resto finisce in un «+N»
+  final max = strip ? (chart == null ? 5 : 3) : column ? 6 : 8;
+  final shown = tiles.take(max).toList();
+  final n = shown.length;
+  final perRow = column ? 1 : strip || n <= 4 ? scala.max(1, n) : n <= 6 ? 3 : 4;
+  final height = column ? 74.0 : strip ? 82.0 : n <= 3 && chart == null ? 110.0 : perRow == 4 ? 100.0 : 90.0;
+  final brand = _shareBrand(accent);
   final ringRow = Row(
     mainAxisSize: MainAxisSize.min,
     children: [
@@ -17384,7 +17551,6 @@ class _ProgressShareSheetState extends State<_ProgressShareSheet> with _ShareStu
           : CustomPaint(
               painter: PTChartPainter(
                 values: values,
-                tops: const [],
                 dates: pts.map<DateTime?>((p) => p.date).toList(),
                 lo: lo,
                 hi: hi,
@@ -17505,6 +17671,141 @@ class _ProgressShareSheetState extends State<_ProgressShareSheet> with _ShareStu
     );
   }
 }
+
+/// Card di un solo esercizio: GIF grande, record e grafico di tutto lo storico.
+class _ExerciseShareSheet extends StatefulWidget {
+  final String name, record;
+  final String? gif;
+  final List<double> values;
+  final List<DateTime?> dates;
+  final double? delta;
+  final Color accent;
+  const _ExerciseShareSheet({
+    required this.name,
+    required this.gif,
+    required this.values,
+    required this.dates,
+    required this.record,
+    required this.delta,
+    required this.accent,
+  });
+  @override
+  State<_ExerciseShareSheet> createState() => _ExerciseShareSheetState();
+}
+
+class _ExerciseShareSheetState extends State<_ExerciseShareSheet> with _ShareStudio {
+  @override
+  bool get hasLayouts => false;
+
+  @override
+  Widget shareCard(bool overPhoto) {
+    final accent = widget.accent, v = widget.values, delta = widget.delta;
+    final lo = v.reduce(scala.min), hi = v.reduce(scala.max), pad = scala.max(1.0, hi - lo) * 0.15;
+    final g = exerciseGifPath(widget.name, widget.gif);
+    return _shareCardFrame(
+      accent: accent,
+      overPhoto: overPhoto,
+      width: 300,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(children: [
+            _shareBrand(accent),
+            const Spacer(),
+            _ShareRing(icon: Icons.fitness_center_rounded, value: '${v.length}', color: accent),
+            if (delta != null) ...[const SizedBox(width: 6), _shareTrendRing(delta, 0)],
+          ]),
+          if (g != null) ...[
+            const SizedBox(height: 8),
+            Container(
+              height: 180,
+              clipBehavior: Clip.antiAlias,
+              decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12)),
+              child: _shareGif(g, 360, errorBuilder: (_, __, ___) => const SizedBox.shrink()),
+            ),
+          ],
+          const SizedBox(height: 10),
+          Text(
+            localizedExerciseName(widget.name),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w800, height: 1.15),
+          ),
+          const SizedBox(height: 4),
+          Row(children: [
+            const Icon(Icons.emoji_events_rounded, size: 20, color: Colors.amber),
+            const SizedBox(width: 6),
+            Expanded(
+              child: FittedBox(
+                alignment: AlignmentDirectional.centerStart,
+                fit: BoxFit.scaleDown,
+                child: Text(widget.record, style: const TextStyle(color: Colors.amber, fontSize: 22, fontWeight: FontWeight.w900)),
+              ),
+            ),
+          ]),
+          if (v.length > 1) ...[
+            const SizedBox(height: 8),
+            SizedBox(
+              height: 84,
+              child: CustomPaint(
+                painter: PTChartPainter(
+                  values: v,
+                  dates: widget.dates,
+                  lo: scala.max(0, lo - pad),
+                  hi: hi + pad,
+                  sel: v.length - 1,
+                  accent: accent,
+                  dark: true,
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = _isDarkCtx(context);
+    return Container(
+      decoration: BoxDecoration(
+        color: dark ? const Color(0xFF1C1C1E) : Colors.white,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      padding: EdgeInsets.fromLTRB(16, 16, 16, _bottomNavInset(context) + 24),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 40,
+              height: 4,
+              decoration: BoxDecoration(color: dark ? Colors.white24 : Colors.black26, borderRadius: BorderRadius.circular(2)),
+            ),
+            const SizedBox(height: 20),
+            shareStage(context),
+            const SizedBox(height: 14),
+            layoutPicker(context, widget.accent),
+            const SizedBox(height: 16),
+            shareActions(context, widget.accent, 'gymapp_exercise'),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+@visibleForTesting
+Widget testProgressPage({required List<dynamic> history, List<WorkoutDay> routine = const []}) => _OverallProgressPage(
+      history: history,
+      routine: routine,
+      streak: 8,
+      accent: const Color(0xFF00F2FF),
+      buildAd: () => const SizedBox.shrink(),
+      embedded: true,
+    );
 
 @visibleForTesting
 Widget testWorkoutShareSheet({
@@ -18603,14 +18904,7 @@ class _WorkoutProgressChart extends StatefulWidget {
 }
 
 class _WorkoutProgressChartState extends State<_WorkoutProgressChart> {
-  final _scrollCtrl = ScrollController();
   int? _sel;
-
-  @override
-  void dispose() {
-    _scrollCtrl.dispose();
-    super.dispose();
-  }
 
   static String _fmt(double v) {
     final s = v.toStringAsFixed(v >= 100 ? 0 : 1);
@@ -18670,12 +18964,6 @@ class _WorkoutProgressChartState extends State<_WorkoutProgressChart> {
     lo = (lo - span * 0.15).clamp(0.0, double.infinity);
     hi = hi + span * 0.15;
 
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (_sel == null && _scrollCtrl.hasClients) {
-        _scrollCtrl.jumpTo(_scrollCtrl.position.maxScrollExtent);
-      }
-    });
-
     Widget stat(String label, String value, {Color? color}) => Expanded(
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
@@ -18713,13 +19001,11 @@ class _WorkoutProgressChartState extends State<_WorkoutProgressChart> {
             // niente asse Y: il punteggio non è in kg, contano le % (come in Progressi generali)
             Expanded(
               child: _tapChart(
-                ctrl: _scrollCtrl,
                 height: 200,
                 n: n,
                 onSel: (i) => setState(() => _sel = i),
                 painter: PTChartPainter(
                   values: values,
-                  tops: const [],
                   dates: dates,
                   lo: lo,
                   hi: hi,
@@ -18780,9 +19066,11 @@ class PTGraphWidget extends StatefulWidget {
   final String exerciseName;
   final List<dynamic> history;
   final bool usePounds;
+  final String? gif;
 
   const PTGraphWidget({
     super.key,
+    this.gif,
     required this.exerciseName,
     required this.history,
     this.usePounds = false,
@@ -18793,14 +19081,7 @@ class PTGraphWidget extends StatefulWidget {
 }
 
 class _PTGraphWidgetState extends State<PTGraphWidget> {
-  final _scrollCtrl = ScrollController();
   int? _sel;
-
-  @override
-  void dispose() {
-    _scrollCtrl.dispose();
-    super.dispose();
-  }
 
   static String _fmt(double v) {
     final s = v.toStringAsFixed(v >= 100 ? 0 : 1);
@@ -18851,12 +19132,6 @@ class _PTGraphWidgetState extends State<PTGraphWidget> {
     lo = (lo - span * 0.15).clamp(0.0, double.infinity);
     hi = hi + span * 0.15;
 
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (_sel == null && _scrollCtrl.hasClients) {
-        _scrollCtrl.jumpTo(_scrollCtrl.position.maxScrollExtent);
-      }
-    });
-
     Widget stat(String label, List<String> value, {Color? color}) => Expanded(
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
@@ -18879,6 +19154,9 @@ class _PTGraphWidgetState extends State<PTGraphWidget> {
     );
 
     final d = dates[sel];
+    final est = [for (final l in logs) _bestEst(l['series'] as List)];
+    final sig = exerciseSignals(values, est).firstOrNull;
+    final weeks = dates.contains(null) ? 0 : _stallWeeks(values, est, dates.nonNulls.toList());
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -18895,7 +19173,21 @@ class _PTGraphWidgetState extends State<PTGraphWidget> {
             color: n < 2 ? fg : (delta >= 0 ? const Color(0xFF4CD97B) : const Color(0xFFFF6B6B)),
           ),
         ]),
-        const SizedBox(height: 16),
+        const SizedBox(height: 14),
+        Row(children: [
+          Container(width: 14, height: 3, color: accent),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              allBodyweight ? AppL.chartMaxReps : AppL.chartBestSet,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(color: muted, fontSize: 11),
+            ),
+          ),
+          if (sig != null) _sigChip(sig, weeks),
+        ]),
+        const SizedBox(height: 10),
         SizedBox(
           height: 200,
           child: Row(children: [
@@ -18915,13 +19207,12 @@ class _PTGraphWidgetState extends State<PTGraphWidget> {
             const SizedBox(width: 6),
             Expanded(
               child: _tapChart(
-                ctrl: _scrollCtrl,
                 height: 200,
                 n: n,
                 onSel: (i) => setState(() => _sel = i),
                 painter: PTChartPainter(
                   values: values,
-                  tops: const [],
+                  record: n > 1 ? values[recordI] : null,
                   dates: dates,
                   lo: lo,
                   hi: hi,
@@ -18933,12 +19224,6 @@ class _PTGraphWidgetState extends State<PTGraphWidget> {
             ),
           ]),
         ),
-        const SizedBox(height: 10),
-        Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-          Container(width: 14, height: 3, color: accent),
-          const SizedBox(width: 6),
-          Text(allBodyweight ? AppL.chartMaxReps : AppL.chartBestSet, style: TextStyle(color: muted, fontSize: 11)),
-        ]),
         const SizedBox(height: 14),
         Container(
           padding: const EdgeInsets.all(12),
@@ -18969,42 +19254,52 @@ class _PTGraphWidgetState extends State<PTGraphWidget> {
             ]),
           ]),
         ),
+        if (!kIsWeb) ...[
+          const SizedBox(height: 14),
+          FilledButton.icon(
+            onPressed: () => showModalBottomSheet(
+              context: context,
+              isScrollControlled: true,
+              useSafeArea: true,
+              backgroundColor: Colors.transparent,
+              builder: (_) => _ExerciseShareSheet(
+                name: widget.exerciseName,
+                gif: widget.gif,
+                values: values,
+                dates: dates,
+                record: bests[recordI].join(' × '),
+                delta: n < 2 ? null : delta,
+                accent: accent,
+              ),
+            ),
+            icon: const Icon(Icons.share_rounded, size: 20),
+            label: Text(AppL.share, maxLines: 1, overflow: TextOverflow.ellipsis),
+            style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+          ),
+        ],
       ],
     );
   }
 }
 
-// Grafico scorrevole in orizzontale: il tocco seleziona il punto più vicino
+// Grafico fisso: tutto lo storico in vista, si tocca o si trascina il dito per scegliere il punto
 // (stessa geometria di PTChartPainter: margine 12 px ai lati).
 Widget _tapChart({
-  required ScrollController ctrl,
   required double height,
   required int n,
   required ValueChanged<int> onSel,
   required CustomPainter painter,
-}) {
-  return SizedBox(
-    height: height,
-    child: LayoutBuilder(builder: (context, c) {
-      final w = (n * 44.0).clamp(c.maxWidth, double.infinity);
-      return SingleChildScrollView(
-        controller: ctrl,
-        scrollDirection: Axis.horizontal,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTapDown: (e) {
-            if (n < 2) {
-              onSel(0);
-            } else {
-              onSel(((e.localPosition.dx - 12) / ((w - 24) / (n - 1))).round().clamp(0, n - 1));
-            }
-          },
-          child: CustomPaint(size: Size(w, height), painter: painter),
-        ),
+}) =>
+    LayoutBuilder(builder: (context, c) {
+      void pick(Offset p) =>
+          onSel(n < 2 ? 0 : ((p.dx - 12) / ((c.maxWidth - 24) / (n - 1))).round().clamp(0, n - 1));
+      return GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapDown: (e) => pick(e.localPosition),
+        onHorizontalDragUpdate: (e) => pick(e.localPosition),
+        child: CustomPaint(size: Size(c.maxWidth, height), painter: painter),
       );
-    }),
-  );
-}
+    });
 
 class _SparkPainter extends CustomPainter {
   final List<double> v;
@@ -19052,7 +19347,9 @@ class _SparkPainter extends CustomPainter {
 }
 
 class PTChartPainter extends CustomPainter {
-  final List<double> values, tops;
+  final List<double> values;
+  /// Livello del record: linea dorata tratteggiata.
+  final double? record;
   final List<DateTime?> dates;
   final double lo, hi;
   final int sel;
@@ -19061,7 +19358,7 @@ class PTChartPainter extends CustomPainter {
   final String? fontFamily;
   PTChartPainter({
     required this.values,
-    required this.tops,
+    this.record,
     required this.dates,
     required this.lo,
     required this.hi,
@@ -19091,12 +19388,11 @@ class PTChartPainter extends CustomPainter {
     canvas.drawLine(Offset(x(sel), 0), Offset(x(sel), h),
         Paint()..color = accent.withAlpha(60)..strokeWidth = 1);
 
-    if (tops.length == n) {
-      final p = Path()..moveTo(x(0), y(tops[0]));
-      for (int i = 1; i < n; i++) {
-        p.lineTo(x(i), y(tops[i]));
+    if (record case final r?) {
+      final p = Paint()..color = Colors.amber.withAlpha(170)..strokeWidth = 1.2;
+      for (var dx = 0.0; dx < size.width; dx += 8) {
+        canvas.drawLine(Offset(dx, y(r)), Offset(scala.min(dx + 4, size.width), y(r)), p);
       }
-      canvas.drawPath(p, Paint()..color = muted..strokeWidth = 1.5..style = PaintingStyle.stroke);
     }
 
     final line = Path()..moveTo(x(0), y(values[0]));
@@ -20179,8 +20475,47 @@ class _ExTrend {
   final bool bodyweight;
   final double lastW; // serie migliore dell'ultima sessione
   final int lastR;
-  const _ExTrend(this.name, this.values, this.delta, this.bodyweight, this.lastW, this.lastR);
-  List<ExSignal> get signals => exerciseSignals(values);
+  final List<double>? est; // 1RM stimato per sessione
+  final List<DateTime> dates;
+  const _ExTrend(this.name, this.values, this.delta, this.bodyweight, this.lastW, this.lastR, {this.est, this.dates = const []});
+  List<ExSignal> get signals => exerciseSignals(values, est);
+  int get stallWeeks => _stallWeeks(values, est, dates);
+}
+
+/// 1RM stimato (Epley) migliore della sessione; a corpo libero le ripetizioni.
+double _bestEst(Iterable series) => series.whereType<Map>().fold(0.0, (m, s) {
+      final w = ((s['w'] ?? 0) as num).toDouble(), r = ((s['r'] ?? 0) as num).toDouble();
+      return scala.max(m, w > 0 ? w * (1 + r / 30) : r);
+    });
+
+/// Settimane tra l'ultimo record e l'ultima sessione.
+int _stallWeeks(List<double> v, List<double>? est, List<DateTime> dates) {
+  if (dates.length != v.length || dates.isEmpty) return 0;
+  final days = dates.last.difference(dates[v.length - 1 - sessionsSinceBest(v, est)]).inDays;
+  return (days / 7).round();
+}
+
+/// Stato dell'esercizio, uno solo e il più importante: lo stesso nelle liste e sopra il grafico.
+Widget _sigChip(ExSignal s, int weeks) {
+  final (c, icon) = switch (s) {
+    ExSignal.record => (_kUp, Icons.emoji_events_rounded),
+    ExSignal.drop || ExSignal.decline => (_kDown, Icons.trending_down_rounded),
+    ExSignal.stall => (Colors.orange, Icons.pause_rounded),
+    ExSignal.irregular => (Colors.orange, Icons.swap_vert_rounded),
+    ExSignal.outlier => (Colors.orange, Icons.error_outline_rounded),
+  };
+  return Container(
+    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+    decoration: BoxDecoration(color: c.withAlpha(30), borderRadius: BorderRadius.circular(20)),
+    child: Row(mainAxisSize: MainAxisSize.min, children: [
+      Icon(icon, size: 12, color: c),
+      const SizedBox(width: 3),
+      Text(
+        s == ExSignal.stall && weeks > 0 ? AppL.stallSince.replaceAll('{n}', '$weeks') : _sigLabel(s),
+        style: TextStyle(color: c, fontSize: 10.5, fontWeight: FontWeight.w700),
+      ),
+    ]),
+  );
 }
 
 String _sigLabel(ExSignal s) => switch (s) {
@@ -20202,12 +20537,10 @@ class _OverallProgressPageState extends State<_OverallProgressPage> {
   String? _filterDay;
   int? _sel;
   DateTime _calMonth = DateTime(DateTime.now().year, DateTime.now().month);
-  final ScrollController _chartScrollCtrl = ScrollController();
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _scrollChartToEnd());
     SharedPreferences.getInstance().then((p) {
       if (mounted) setState(() => _pesi = leggiPesi(p.getString('body_weight')));
     });
@@ -20215,7 +20548,6 @@ class _OverallProgressPageState extends State<_OverallProgressPage> {
 
   void _setTab(int t) {
     setState(() => _tab = t);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _scrollChartToEnd());
   }
 
   double _conv(double kg) => widget.usePounds ? kgToLb(kg) : kg;
@@ -20228,7 +20560,6 @@ class _OverallProgressPageState extends State<_OverallProgressPage> {
       _selPeso = null;
     });
     await (await SharedPreferences.getInstance()).setString('body_weight', scriviPesi(l));
-    WidgetsBinding.instance.addPostFrameCallback((_) => _scrollChartToEnd());
   }
 
   Future<void> _aggiungiPeso() async {
@@ -20340,13 +20671,11 @@ class _OverallProgressPageState extends State<_OverallProgressPage> {
         AppL.bodyWeight,
         Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           _tapChart(
-            ctrl: _chartScrollCtrl,
             height: 190,
             n: v.length,
             onSel: (i) => setState(() => _selPeso = i),
             painter: PTChartPainter(
               values: v,
-              tops: const [],
               dates: [for (final p in _pesi) p.d],
               lo: lo,
               hi: hi,
@@ -20375,30 +20704,17 @@ class _OverallProgressPageState extends State<_OverallProgressPage> {
     ];
   }
 
-  @override
-  void dispose() {
-    _chartScrollCtrl.dispose();
-    super.dispose();
-  }
-
-  void _scrollChartToEnd() {
-    if (_chartScrollCtrl.hasClients) {
-      _chartScrollCtrl.jumpTo(_chartScrollCtrl.position.maxScrollExtent);
-    }
-  }
-
   void _setFilter(String? d) {
     setState(() {
       _filterDay = d;
       _sel = null;
     });
-    WidgetsBinding.instance.addPostFrameCallback((_) => _scrollChartToEnd());
   }
 
   List<_SessionPoint> _computePoints() => progressPoints(widget.history, widget.routine, filterDay: _filterDay);
 
   List<_ExTrend> _exerciseTrends() {
-    final byEx = <String, List<(DateTime, ({double w, int r, double score}))>>{};
+    final byEx = <String, List<(DateTime, ({double w, int r, double score}), double)>>{};
     for (final h in widget.history) {
       if (h is! Map) continue;
       if (_filterDay != null && h['dayName'] != _filterDay) continue;
@@ -20407,14 +20723,15 @@ class _OverallProgressPageState extends State<_OverallProgressPage> {
       if (name.isEmpty || best == null) continue;
       byEx
           .putIfAbsent(name, () => [])
-          .add((DateTime.tryParse('${h['date']}') ?? DateTime(2000), best));
+          .add((DateTime.tryParse('${h['date']}') ?? DateTime(2000), best, _bestEst(h['series'] as List)));
     }
     final out = <_ExTrend>[];
     byEx.forEach((name, l) {
       l.sort((a, b) => a.$1.compareTo(b.$1));
       final v = l.map((e) => e.$2.score).toList();
       final delta = v.length >= 2 && v.first > 0 ? (v.last - v.first) / v.first * 100 : 0.0;
-      out.add(_ExTrend(name, v, delta, l.every((e) => e.$2.w <= 0), l.last.$2.w, l.last.$2.r));
+      out.add(_ExTrend(name, v, delta, l.every((e) => e.$2.w <= 0), l.last.$2.w, l.last.$2.r,
+          est: [for (final e in l) e.$3], dates: [for (final e in l) e.$1]));
     });
     // prima chi migliora di più; chi ha una sola sessione in fondo
     double key(_ExTrend t) => t.values.length < 2 ? -1e9 : t.delta;
@@ -20453,7 +20770,12 @@ class _OverallProgressPageState extends State<_OverallProgressPage> {
                 style: TextStyle(color: _isDarkCtx(c) ? Colors.white60 : Colors.black54, fontSize: 11),
               ),
               const SizedBox(height: 16),
-              PTGraphWidget(exerciseName: name, history: widget.history, usePounds: widget.usePounds),
+              PTGraphWidget(
+                exerciseName: name,
+                history: widget.history,
+                usePounds: widget.usePounds,
+                gif: [for (final d in widget.routine) for (final e in d.exercises) if (e.name == name) e.gifFilename].firstOrNull,
+              ),
             ],
           ),
         ),
@@ -20490,12 +20812,14 @@ class _OverallProgressPageState extends State<_OverallProgressPage> {
     final trends = _exerciseTrends();
     bool inCalo(_ExTrend t) => t.signals.any(const {ExSignal.drop, ExSignal.decline, ExSignal.stall}.contains);
     final up = trends.where((t) => t.values.length >= 2 && t.delta > 0 && !inCalo(t)).toList();
-    final down = trends.where((t) => t.values.length >= 2 && (t.delta <= 0 || inCalo(t))).toList();
+    // da sbloccare: in testa chi non fa un record da più tempo
+    final down = trends.where((t) => t.values.length >= 2 && (t.delta <= 0 || inCalo(t))).toList()
+      ..sort((a, b) => b.stallWeeks.compareTo(a.stallWeeks));
     final once = trends.where((t) => t.values.length < 2).toList();
     // righe della scheda Esercizi: titolo del gruppo (String) o esercizio
     final righe = <Object>[
-      if (up.isNotEmpty) ...[AppL.grpUp, ...up],
       if (down.isNotEmpty) ...[AppL.grpDown, ...down],
+      if (up.isNotEmpty) ...[AppL.grpUp, ...up],
       if (once.isNotEmpty) ...[AppL.grpNew, ...once],
     ];
     final dayNames = widget.routine.map((d) => d.dayName).toList();
@@ -20531,13 +20855,11 @@ class _OverallProgressPageState extends State<_OverallProgressPage> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _tapChart(
-            ctrl: _chartScrollCtrl,
             height: 190,
             n: n,
             onSel: (i) => setState(() => _sel = i),
             painter: PTChartPainter(
               values: values,
-              tops: const [],
               dates: allPoints.map<DateTime?>((p) => p.date).toList(),
               lo: lo,
               hi: hi,
@@ -20575,65 +20897,62 @@ class _OverallProgressPageState extends State<_OverallProgressPage> {
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 9),
               child: Row(children: [
-                _exThumb(t.name, gifs[t.name], size: 60),
+                _exThumb(t.name, gifs[t.name], size: 64),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        localizedExerciseName(t.name),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(color: fg, fontSize: 14, fontWeight: FontWeight.w600, height: 1.15),
-                      ),
-                      const SizedBox(height: 5),
-                      Wrap(spacing: 6, runSpacing: 4, children: [
-                        if (!t.bodyweight) _pill(context, '${_PTGraphWidgetState._fmt(_conv(t.lastW))} $unit', fontSize: 11),
-                        _pill(context, '${t.lastR} reps', fontSize: 11),
-                      ]),
-                      if (t.signals.isNotEmpty)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 4),
-                          child: Wrap(spacing: 4, runSpacing: 4, children: [
-                            for (final x in t.signals)
-                              Builder(builder: (_) {
-                                final c = x == ExSignal.record
-                                    ? _kUp
-                                    : (x == ExSignal.irregular || x == ExSignal.outlier ? Colors.orange : _kDown);
-                                return Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                                  decoration: BoxDecoration(
-                                    color: c.withAlpha(30),
-                                    borderRadius: BorderRadius.circular(20),
-                                  ),
-                                  child: Text(_sigLabel(x), style: TextStyle(color: c, fontSize: 10.5, fontWeight: FontWeight.w700)),
-                                );
-                              }),
-                          ]),
+                      Row(children: [
+                        Expanded(
+                          child: Text(
+                            localizedExerciseName(t.name),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(color: fg, fontSize: 14, fontWeight: FontWeight.w600, height: 1.15),
+                          ),
                         ),
+                        if (t.signals.firstOrNull case final x?) ...[
+                          const SizedBox(width: 6),
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 112),
+                            child: FittedBox(fit: BoxFit.scaleDown, child: _sigChip(x, t.stallWeeks)),
+                          ),
+                        ],
+                      ]),
+                      const SizedBox(height: 7),
+                      Row(children: [
+                        Expanded(
+                          child: Align(
+                            alignment: AlignmentDirectional.centerStart,
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Row(children: [
+                                if (!t.bodyweight) ...[
+                                  _pill(context, '${_PTGraphWidgetState._fmt(_conv(t.lastW))} $unit', fontSize: 11),
+                                  const SizedBox(width: 6),
+                                ],
+                                _pill(context, '${t.lastR} reps', fontSize: 11),
+                              ]),
+                            ),
+                          ),
+                        ),
+                        // sullo schermo esterno del Fold lo spazio serve alle pillole
+                        if (MediaQuery.sizeOf(context).width >= 360 && t.values.length > 1) ...[
+                          const SizedBox(width: 8),
+                          SizedBox(width: 44, height: 22, child: CustomPaint(painter: _SparkPainter(t.values, accent))),
+                        ],
+                        const SizedBox(width: 8),
+                        Text(
+                          t.values.length < 2 ? '—' : '${t.delta >= 0 ? '+' : ''}${t.delta.toStringAsFixed(0)}%',
+                          style: TextStyle(
+                            color: t.values.length < 2 ? muted : (t.delta >= 0 ? _kUp : _kDown),
+                            fontSize: 14,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ]),
                     ],
-                  ),
-                ),
-                // sullo schermo esterno del Fold lo spazio serve alle pillole
-                if (MediaQuery.sizeOf(context).width >= 360) ...[
-                  const SizedBox(width: 10),
-                  SizedBox(
-                    width: 44,
-                    height: 26,
-                    child: CustomPaint(painter: _SparkPainter(t.values, accent)),
-                  ),
-                ],
-                SizedBox(
-                  width: 50,
-                  child: Text(
-                    t.values.length < 2 ? '—' : '${t.delta >= 0 ? '+' : ''}${t.delta.toStringAsFixed(0)}%',
-                    textAlign: TextAlign.end,
-                    style: TextStyle(
-                      color: t.values.length < 2 ? muted : (t.delta >= 0 ? _kUp : _kDown),
-                      fontSize: 14,
-                      fontWeight: FontWeight.w800,
-                    ),
                   ),
                 ),
                 Icon(Icons.chevron_right_rounded, color: muted, size: 18),
@@ -20869,6 +21188,14 @@ class _OverallProgressPageState extends State<_OverallProgressPage> {
                             AppL.topImproved,
                             Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                               exercises(up.take(3)),
+                              if (trends.length > 3 && down.isEmpty) TextButton(onPressed: () => _setTab(1), child: Text(AppL.seeAll)),
+                            ]),
+                          ),
+                        if (down.isNotEmpty)
+                          section(
+                            AppL.grpDown,
+                            Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                              exercises(down.take(3)),
                               if (trends.length > 3) TextButton(onPressed: () => _setTab(1), child: Text(AppL.seeAll)),
                             ]),
                           ),

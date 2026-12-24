@@ -41,6 +41,9 @@ fun clearCountdownNotification(context: Context) {
 }
 
 class MainActivity : FlutterActivity() {
+    private val videoThread = java.util.concurrent.Executors.newSingleThreadExecutor()
+    private var cardVideo: CardVideo? = null
+
     private var workoutNativeAdFactory: WorkoutNativeAdFactory? = null
     private var timerNotificationToken: Long = 0
 
@@ -468,29 +471,56 @@ class MainActivity : FlutterActivity() {
                         }
                     }
                     "saveImage" -> {
-                        // sharecard in Galleria (Pictures/GymApp); Android < 10 senza permesso = false e si ripiega sul foglio di sistema
+                        // sharecard in Galleria (Pictures/GymApp o Movies/GymApp); Android < 10 senza permesso = false e si ripiega sul foglio di sistema
                         try {
+                            val path = call.argument<String>("path")!!
+                            val video = path.endsWith(".mp4")
                             val values = android.content.ContentValues().apply {
-                                put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, "GymApp_${System.currentTimeMillis()}.png")
-                                put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/png")
-                                if (Build.VERSION.SDK_INT >= 29) put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, "Pictures/GymApp")
+                                put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, "GymApp_${System.currentTimeMillis()}.${if (video) "mp4" else "png"}")
+                                put(android.provider.MediaStore.MediaColumns.MIME_TYPE, if (video) "video/mp4" else "image/png")
+                                if (Build.VERSION.SDK_INT >= 29) put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, if (video) "Movies/GymApp" else "Pictures/GymApp")
                             }
-                            val uri = contentResolver.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)!!
+                            val table = if (video) android.provider.MediaStore.Video.Media.EXTERNAL_CONTENT_URI else android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+                            val uri = contentResolver.insert(table, values)!!
                             contentResolver.openOutputStream(uri)!!.use { out ->
-                                File(call.argument<String>("path")!!).inputStream().use { it.copyTo(out) }
+                                File(path).inputStream().use { it.copyTo(out) }
                             }
                             result.success(true)
                         } catch (e: Exception) {
                             result.success(false)
                         }
                     }
+                    "videoStart", "videoFrame", "videoEnd" -> videoThread.execute {
+                        try {
+                            when (call.method) {
+                                "videoStart" -> {
+                                    cardVideo?.release()
+                                    cardVideo = CardVideo(call.argument<String>("path")!!)
+                                }
+                                "videoFrame" -> cardVideo!!.add(
+                                    call.argument<ByteArray>("rgba")!!, call.argument<Int>("w")!!,
+                                    call.argument<Int>("h")!!, call.argument<Int>("ticks")!!)
+                                else -> {
+                                    val v = cardVideo
+                                    cardVideo = null
+                                    v?.finish()
+                                }
+                            }
+                            runOnUiThread { result.success(null) }
+                        } catch (e: Exception) {
+                            cardVideo?.release()
+                            cardVideo = null
+                            runOnUiThread { result.error("VIDEO_ERROR", e.toString(), null) }
+                        }
+                    }
                     "shareInstagram" -> {
                         // sharecard dritta in Instagram (Feed, Storie, Direct li sceglie Instagram); false = non installato
                         try {
+                            val path = call.argument<String>("path")!!
                             val uri = androidx.core.content.FileProvider.getUriForFile(
-                                this, "$packageName.gymshare", File(call.argument<String>("path")!!))
+                                this, "$packageName.gymshare", File(path))
                             startActivity(Intent(Intent.ACTION_SEND).apply {
-                                type = "image/png"
+                                type = if (path.endsWith(".mp4")) "video/mp4" else "image/png"
                                 putExtra(Intent.EXTRA_STREAM, uri)
                                 setPackage("com.instagram.android")
                                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)

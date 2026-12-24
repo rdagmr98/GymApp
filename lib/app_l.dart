@@ -506,6 +506,8 @@ class AppL {
     'seeAll': {'it': 'Vedi tutti', 'en': 'See all', 'es': 'Ver todos', 'pt': 'Ver todos', 'fr': 'Tout voir', 'de': 'Alle anzeigen', 'el': 'Όλα', 'ar': 'عرض الكل', 'pl': 'Zobacz wszystkie', 'ro': 'Vezi tot', 'hu': 'Összes'},
     'grpUp': {'it': 'In crescita', 'en': 'Improving', 'es': 'En progreso', 'pt': 'Em progresso', 'fr': 'En progrès', 'de': 'Im Aufwärtstrend', 'el': 'Σε άνοδο', 'ar': 'في تحسن', 'pl': 'Rosną', 'ro': 'În creștere', 'hu': 'Fejlődik'},
     'grpDown': {'it': 'Fermi o in calo', 'en': 'Stalled or declining', 'es': 'Estancados o en descenso', 'pt': 'Parados ou em queda', 'fr': 'Stagnants ou en baisse', 'de': 'Stagnierend oder rückläufig', 'el': 'Στάσιμα ή σε πτώση', 'ar': 'ثابت أو متراجع', 'pl': 'Bez zmian lub spadek', 'ro': 'Stagnează sau scad', 'hu': 'Stagnál vagy csökken'},
+    'stallSince': {'it': 'Fermo da {n} sett.', 'en': 'Stalled {n} wk', 'es': 'Estancado {n} sem.', 'pt': 'Parado há {n} sem.', 'fr': 'Stagne depuis {n} sem.', 'de': 'Stagniert seit {n} Wo.', 'el': 'Στάσιμο {n} εβδ.', 'ar': 'متوقف منذ {n} أسبوع', 'pl': 'Zastój od {n} tyg.', 'ro': 'Stagnează de {n} săpt.', 'hu': '{n} hete megakadt'},
+    'shareAsImage': {'it': 'Immagine', 'en': 'Image', 'es': 'Imagen', 'pt': 'Imagem', 'fr': 'Image', 'de': 'Bild', 'el': 'Εικόνα', 'ar': 'صورة', 'pl': 'Obraz', 'ro': 'Imagine', 'hu': 'Kép'},
     'grpNew': {'it': 'Una sola sessione', 'en': 'One session only', 'es': 'Una sola sesión', 'pt': 'Uma só sessão', 'fr': 'Une seule séance', 'de': 'Nur eine Einheit', 'el': 'Μόνο μία συνεδρία', 'ar': 'جلسة واحدة فقط', 'pl': 'Tylko jedna sesja', 'ro': 'O singură sesiune', 'hu': 'Csak egy edzés'},
     'microcycleOne': {'it': 'Microciclo', 'en': 'Microcycle', 'es': 'Microciclo', 'pt': 'Microciclo', 'fr': 'Microcycle', 'de': 'Mikrozyklus', 'el': 'Μικρόκυκλος', 'ar': 'دورة صغيرة', 'pl': 'Mikrocykl', 'ro': 'Microciclu', 'hu': 'Mikrociklus'},
     'swapEx': {'it': 'Cambia, solo per oggi', 'en': 'Swap, just for today', 'es': 'Cambiar, solo por hoy', 'pt': 'Trocar, só por hoje', 'fr': 'Changer, juste aujourd\'hui', 'de': 'Tauschen, nur heute', 'el': 'Αλλαγή, μόνο για σήμερα', 'ar': 'تبديل لليوم فقط', 'pl': 'Zamień, tylko dziś', 'ro': 'Schimbă, doar azi', 'hu': 'Csere, csak mára'},
@@ -985,6 +987,8 @@ class AppL {
   static String get grpUp => _t('grpUp');
   static String get grpDown => _t('grpDown');
   static String get grpNew => _t('grpNew');
+  static String get stallSince => _t('stallSince');
+  static String get shareAsImage => _t('shareAsImage');
   static String get microcycleOne => _t('microcycleOne');
   static String get swapEx => _t('swapEx');
   static String get swapDone => _t('swapDone');
