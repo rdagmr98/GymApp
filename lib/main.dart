@@ -4573,17 +4573,6 @@ void showExerciseDetail(BuildContext context, {required String name, String? gif
     ]),
   );
 
-  Widget section(String title, String body, Color bg, Color titleColor) => Container(
-    width: double.infinity,
-    padding: const EdgeInsets.all(14),
-    decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(12)),
-    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text(title, style: TextStyle(color: titleColor, fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 1)),
-      const SizedBox(height: 6),
-      Text(body, style: TextStyle(color: fg, fontSize: 13, height: 1.5)),
-    ]),
-  );
-
   Widget muscleLine(IconData icon, String label, String value) => Padding(
     padding: const EdgeInsets.only(bottom: 6),
     child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -4673,6 +4662,10 @@ void showExerciseDetail(BuildContext context, {required String name, String? gif
                 errorBuilder: (_, __, ___) => Icon(Icons.fitness_center, size: 80, color: muted),
               ),
             ),
+          if (info != null) ...[
+            const SizedBox(height: 12),
+            _CoachSpiega(translateExerciseText(info.execution), translateExerciseText(info.tips)),
+          ],
           if (info != null && info.muscleImages.isNotEmpty) ...[
             const SizedBox(height: 12),
             Row(children: [
@@ -4696,10 +4689,6 @@ void showExerciseDetail(BuildContext context, {required String name, String? gif
             muscleLine(Icons.fitness_center_rounded, AppL.primaryMuscle, translateMuscle(info.primaryMuscle)),
             if (info.secondaryMuscles.isNotEmpty)
               muscleLine(Icons.grain_rounded, AppL.secondaryMuscles, translateMuscle(info.secondaryMuscles)),
-            const SizedBox(height: 10),
-            section(AppL.execution, translateExerciseText(info.execution), card, accent),
-            const SizedBox(height: 8),
-            section(AppL.tips, translateExerciseText(info.tips), Colors.amber.withAlpha(dark ? 15 : 35), dark ? Colors.amber : Colors.brown.shade700),
           ] else
             Container(
               padding: const EdgeInsets.all(16),
@@ -6959,7 +6948,7 @@ class _ClientMainPageState extends State<ClientMainPage>
               if (kIsWeb && _currentIndex == 0) _buildWebDonationBanner(),
               // streak in vista sulle sezioni di allenamento; Progressi ha la sua
               if (myRoutine.isNotEmpty && _currentIndex <= 2)
-                Padding(padding: const EdgeInsets.fromLTRB(16, 10, 16, 0), child: _buildCoachStreak()),
+                _buildCoachStreak(),
               Expanded(
                 // Swipe da qualunque punto (il bordo è del gesto indietro di Android); grafici e filtri che
                 // scorrono di lato hanno la precedenza. Non drawerEdgeDragWidth: con due menu si rubano il gesto
@@ -7184,19 +7173,7 @@ class _ClientMainPageState extends State<ClientMainPage>
             : history.any((h) => h is Map && '${h['date']}'.startsWith(oggi))
                 ? ('fine', AppL.coachRest)
                 : ('ciao', AppL.coachToday);
-    return Row(
-      children: [
-        _Coach(clip, height: (MediaQuery.sizeOf(context).height * 0.16).clamp(100.0, 136.0)),
-        const SizedBox(width: 6),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [_buildStreakBanner(), const SizedBox(height: 8), _Fumetto(testo)],
-          ),
-        ),
-      ],
-    );
+    return _CoachTesta(clip, testo, sopra: _buildStreakBanner());
   }
 
   /// Streak: badge dei giorni fatti nel microciclo.
@@ -10888,17 +10865,11 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(
-                    Icons.fitness_center_rounded,
-                    color: accent.withAlpha(60),
-                    size: 64,
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: _CoachDice.sotto('ciao', AppL.coachFirstPlan, height: scala.min(240, MediaQuery.sizeOf(context).height * 0.28)),
                   ),
                   const SizedBox(height: 16),
-                  Text(
-                    AppL.noScheduleYet,
-                    style: TextStyle(color: _isDarkCtx(context) ? Colors.white60 : Colors.black54, fontSize: 16),
-                  ),
-                  const SizedBox(height: 24),
                   ElevatedButton.icon(
                     onPressed: _creaSchedaGuidata,
                     icon: const Icon(Icons.auto_fix_high_rounded),
@@ -10907,46 +10878,6 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
                       backgroundColor: accent,
                       foregroundColor: Colors.black,
                       padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 14),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  // Speech bubble hint
-                  GestureDetector(
-                    onTap: _mostraTemplateDialog,
-                    child: Container(
-                      margin: const EdgeInsets.symmetric(horizontal: 32),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 20,
-                        vertical: 14,
-                      ),
-                      decoration: BoxDecoration(
-                        color: accent.withAlpha(20),
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: accent.withAlpha(80)),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(Icons.chat_bubble_outline_rounded, size: 22),
-                          const SizedBox(width: 10),
-                          Flexible(
-                            child: Text(
-                              AppL.scheduleNudge,
-                              style: TextStyle(
-                                color: accent,
-                                fontSize: 13,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Icon(
-                            Icons.auto_awesome_rounded,
-                            color: accent,
-                            size: 18,
-                          ),
-                        ],
-                      ),
                     ),
                   ),
                 ],
@@ -10970,7 +10901,7 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
                   ),
                   child: ExpansionTile(
                     tilePadding: const EdgeInsets.symmetric(
-                      horizontal: 16,
+                      horizontal: 12,
                       vertical: 4,
                     ),
                     leading: GestureDetector(
@@ -11022,6 +10953,10 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
                             color: _isDarkCtx(context) ? Colors.white60 : Colors.black54,
                             size: 20,
                           ),
+                          // stretti: sul Fold chiuso il nome del giorno ha bisogno di spazio
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints.tightFor(width: 36, height: 48),
+                          style: const ButtonStyle(tapTargetSize: MaterialTapTargetSize.shrinkWrap),
                           onPressed: () => _rinominaGiorno(dayIdx),
                         ),
                         IconButton(
@@ -11030,12 +10965,15 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
                             color: Colors.redAccent,
                             size: 20,
                           ),
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints.tightFor(width: 36, height: 48),
+                          style: const ButtonStyle(tapTargetSize: MaterialTapTargetSize.shrinkWrap),
                           onPressed: () => _eliminaGiorno(dayIdx),
                         ),
                         ReorderableDragStartListener(
                           index: dayIdx,
                           child: Padding(
-                            padding: const EdgeInsets.all(6),
+                            padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 4),
                             child: Icon(
                               Icons.drag_indicator_rounded,
                               color: _isDarkCtx(context) ? Colors.white54 : Colors.black45,
@@ -13138,10 +13076,16 @@ class _WorkoutEngineState extends State<WorkoutEngine>
     final dark = _isDarkCtx(context);
     final gifPath = exerciseGifPath(ex.name, ex.gifFilename);
     const placeholder = Icon(Icons.fitness_center, size: 72, color: Colors.black26);
-    return LayoutBuilder(
+    final nome = Text(
+      localizedExerciseName(ex.name),
+      maxLines: 2,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(color: dark ? Colors.white : Colors.black87, fontSize: 24, fontWeight: FontWeight.w900, height: 1.1),
+    );
+    final pagina = LayoutBuilder(
       builder: (ctx, box) {
         // la GIF prende lo spazio: sul Fold esterno quasi metà schermo, sul tablet non oltre 460
-        final gifH = (box.maxHeight * (widget.demoMode ? 0.42 : 0.36)).clamp(190.0, 460.0);
+        final gifH = (box.maxHeight * 0.42).clamp(190.0, 460.0);
         return SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
           child: Column(
@@ -13153,26 +13097,15 @@ class _WorkoutEngineState extends State<WorkoutEngine>
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     // nella prova guidata il coach parla già accanto al pulsante
-                    if (widget.demoMode)
+                    if (widget.demoMode) ...[
                       Text(
                         AppL.getReadyFirstEx.toUpperCase(),
                         style: TextStyle(color: accent, fontSize: 12, fontWeight: FontWeight.w800, letterSpacing: 1.2),
-                      )
-                    else
-                      _CoachDice('ciao', exI == 0 ? AppL.getReadyFirstEx : AppL.getReadyThisEx, height: 120),
-                    const SizedBox(height: 4),
-                    Text(
-                      localizedExerciseName(ex.name),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: dark ? Colors.white : Colors.black87,
-                        fontSize: 24,
-                        fontWeight: FontWeight.w900,
-                        height: 1.1,
                       ),
-                    ),
-                    const SizedBox(height: 12),
+                      const SizedBox(height: 4),
+                      nome,
+                      const SizedBox(height: 12),
+                    ],
                     // le animazioni hanno il fondo bianco: riquadro bianco anche col tema scuro
                     GestureDetector(
                       onTap: () => showExerciseDetail(context, name: ex.name, gifFilename: ex.gifFilename, ex: ex),
@@ -13258,6 +13191,11 @@ class _WorkoutEngineState extends State<WorkoutEngine>
         );
       },
     );
+    if (widget.demoMode) return pagina;
+    return Column(children: [
+      _CoachTesta('ciao', exI == 0 ? AppL.getReadyFirstEx : AppL.getReadyThisEx, sopra: Padding(padding: const EdgeInsetsDirectional.only(start: 8), child: nome)),
+      Expanded(child: pagina),
+    ]);
   }
 
   /// GIF della sessione, prima gli esercizi fatti: stesso collage delle card home (1-2 affiancate, 3-4 in griglia).
@@ -14576,8 +14514,8 @@ class _WorkoutEngineState extends State<WorkoutEngine>
                   ),
                 )
               else ...[
-                // la GIF prende l'altezza che avanza lasciando ~460 dp a nome, note, ruote e pulsante
-                _buildExerciseHeader(ex, timeToUse, (box.maxHeight - 460).clamp(200.0, 360.0)),
+                // la GIF prende l'altezza che avanza lasciando ~484 dp a nome, note, ruote e pulsante
+                _buildExerciseHeader(ex, timeToUse, (box.maxHeight - 484).clamp(200.0, 360.0)),
                 if (giaFatto)
                   Expanded(child: Center(child: _buildBoxEsercizioCompletato()))
                 else if (ex.isCardio)
@@ -15129,11 +15067,26 @@ class _WorkoutEngineState extends State<WorkoutEngine>
           const SizedBox(height: 8),
           // niente volta scorsa: kg e reps sono già sulle ruote (richiesta utente 2026-12-06)
           Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: ex.notePT.isEmpty ? CrossAxisAlignment.center : CrossAxisAlignment.start,
             children: [
               Expanded(
                 child: ex.notePT.isEmpty
-                    ? const SizedBox.shrink()
+                    // nella prova guidata parla già accanto alle ruote
+                    ? (widget.demoMode || ex.isCardio
+                        ? const SizedBox.shrink()
+                        : GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: () => showExerciseDetail(context, name: ex.name, gifFilename: ex.gifFilename, ex: ex),
+                            child: LayoutBuilder(
+                              builder: (_, box) => Row(children: [
+                                _Coach('spiega', height: gifH > 200 ? 60 : 44),
+                                // stretto: basta il punto interrogativo, strettissimo solo lui
+                                if (box.maxWidth >= 85) const SizedBox(width: 4),
+                                if (box.maxWidth >= 85)
+                                Flexible(child: Semantics(label: AppL.coachHow, button: true, child: _Fumetto(box.maxWidth >= 150 ? AppL.coachHow : '?', size: 13))),
+                              ]),
+                            ),
+                          ))
                     : GestureDetector(
                         onTap: () => _editaNote(ex, timeToUse),
                         child: Row(
@@ -15876,7 +15829,8 @@ class _Fumetto extends StatelessWidget {
   final String testo;
   final double size;
   final bool sotto;
-  const _Fumetto(this.testo, {this.size = 16, this.sotto = false});
+  final Widget? child;
+  const _Fumetto(this.testo, {this.size = 16, this.sotto = false, this.child});
   @override
   Widget build(BuildContext context) => CustomPaint(
         painter: _FumettoPainter(
@@ -15886,7 +15840,7 @@ class _Fumetto extends StatelessWidget {
         ),
         child: Padding(
           padding: EdgeInsetsDirectional.fromSTEB(sotto ? 16 : 24, 11, 14, sotto ? 23 : 11),
-          child: Text(
+          child: child ?? Text(
             testo,
             textAlign: sotto ? TextAlign.center : TextAlign.start,
             style: TextStyle(color: Colors.black87, fontSize: size, fontWeight: FontWeight.w700, height: 1.25),
@@ -15954,6 +15908,110 @@ class _CoachDice extends StatelessWidget {
         : Row(children: [coach, const SizedBox(width: 6), Flexible(child: _Fumetto(testo, size: size))]);
   }
 }
+
+/// Il coach in testa a ogni sezione, sempre nello stesso punto: accanto [sopra] (streak, numeri, ricerca) e il
+/// fumetto. Va fuori da ciò che scorre, così resta lì (utente 2026-12-27).
+class _CoachTesta extends StatelessWidget {
+  final String clip, testo;
+  final Widget? sopra;
+  const _CoachTesta(this.clip, this.testo, {this.sopra});
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+        child: Row(
+          crossAxisAlignment: sopra == null ? CrossAxisAlignment.center : CrossAxisAlignment.start,
+          children: [
+            _Coach(clip, height: (MediaQuery.sizeOf(context).height * 0.16).clamp(100.0, 136.0)),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [if (sopra != null) ...[sopra!, const SizedBox(height: 8)], _Fumetto(testo)],
+              ),
+            ),
+          ],
+        ),
+      );
+}
+
+/// Dettaglio esercizio: il coach spiega esecuzione e consigli una frase alla volta (tocco = avanti).
+class _CoachSpiega extends StatefulWidget {
+  final String esecuzione, consigli;
+  const _CoachSpiega(this.esecuzione, this.consigli);
+  @override
+  State<_CoachSpiega> createState() => _CoachSpiegaState();
+}
+
+class _CoachSpiegaState extends State<_CoachSpiega> {
+  int _i = 0;
+  late final List<(bool, String)> _frasi = [
+    for (final f in frasi(widget.esecuzione)) (false, f),
+    if (widget.consigli != widget.esecuzione) for (final f in frasi(widget.consigli)) (true, f),
+  ];
+
+  void _vai(int d) => setState(() => _i = (_i + d) % _frasi.length);
+
+  @override
+  Widget build(BuildContext context) {
+    if (_frasi.isEmpty) return const SizedBox.shrink();
+    final consiglio = _frasi[_i].$1;
+    final n = _frasi.where((f) => f.$1 == consiglio).length;
+    final k = _frasi.take(_i + 1).where((f) => f.$1 == consiglio).length;
+    Widget freccia(IconData icona, int d) => IconButton(
+          onPressed: () => _vai(d),
+          visualDensity: VisualDensity.compact,
+          icon: Icon(icona, color: Colors.black87),
+        );
+    return Row(
+      children: [
+        const _Coach('spiega', height: 136),
+        const SizedBox(width: 6),
+        Expanded(
+          child: GestureDetector(
+            onTap: () => _vai(1),
+            child: _Fumetto(
+              '',
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '${consiglio ? AppL.tips : AppL.execution}${n > 1 ? ' $k/$n' : ''}',
+                    style: TextStyle(
+                      color: consiglio ? const Color(0xFF9A6700) : const Color(0xFF00697A),
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 1,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  // alto quanto la frase più lunga: cambiando frase la pagina non salta
+                  IndexedStack(
+                    index: _i,
+                    children: [
+                      for (final f in _frasi)
+                        Text(f.$2, style: const TextStyle(color: Colors.black87, fontSize: 14, fontWeight: FontWeight.w600, height: 1.35)),
+                    ],
+                  ),
+                  if (_frasi.length > 1)
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [freccia(Icons.arrow_back_rounded, -1), freccia(Icons.arrow_forward_rounded, 1)],
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Frasi di un testo del catalogo, da dire una alla volta.
+List<String> frasi(String t) => [
+      for (final f in t.split(RegExp(r'(?<=[.!?؟])\s+'))) if (f.trim().isNotEmpty) f.trim(),
+    ];
 
 /// Il coach dice una cosa: true = pulsante principale, false = [no], null = chiuso senza scegliere.
 Future<bool?> coachDialog(BuildContext context, String clip, String testo, {String? ok, String? no}) => showDialog<bool>(
@@ -20422,13 +20480,7 @@ class _DettaglioEsercizioScreenState extends State<_DettaglioEsercizioScreen> {
       ),
       body: _sessions.isEmpty
           ? Center(
-              child: Text(
-                AppL.noSession,
-                style: TextStyle(
-                  color: muted,
-                  fontSize: 15,
-                ),
-              ),
+              child: _CoachDice.sotto('ciao', AppL.coachNoData, height: 220),
             )
           : _listBelowFold(
               ad: const _SelfNativeAd(kConfirmPopupNativeAdUnitId),
@@ -20748,6 +20800,21 @@ class _OverallProgressPageState extends State<_OverallProgressPage> {
   }
 
   /// Peso corporeo: ultimo valore, variazioni, grafico e ultime voci.
+  Widget _pesoStats(Color accent, Color fg) {
+    final v = [for (final p in _pesi) _conv(p.kg)];
+    // riferimento dei 30 giorni: l'ultima pesata di almeno 30 giorni prima, altrimenti la prima
+    final limite = _pesi.last.d.subtract(const Duration(days: 30));
+    final ref = _pesi.lastWhere((p) => !p.d.isAfter(limite), orElse: () => _pesi.first);
+    String diff(double x) => _pesi.length < 2 ? '—' : '${x > 0 ? '+' : ''}${_peso1(x)}';
+    return Row(children: [
+        _statTile(_unit, _peso1(v.last), accent),
+        const SizedBox(width: 8),
+        _statTile(AppL.days30, diff(v.last - _conv(ref.kg)), fg),
+        const SizedBox(width: 8),
+        _statTile(AppL.chartSinceStart, diff(v.last - v.first), fg),
+      ]);
+  }
+
   List<Widget> _pesoCorporeo(Color accent, Color muted, Color fg, Widget Function(String, Widget) section) {
     final add = ElevatedButton.icon(
       onPressed: _aggiungiPeso,
@@ -20761,7 +20828,7 @@ class _OverallProgressPageState extends State<_OverallProgressPage> {
     );
     if (_pesi.isEmpty) {
       return [
-        const SizedBox(height: 60),
+        const SizedBox(height: 40),
         Icon(Icons.monitor_weight_outlined, size: 64, color: muted),
         const SizedBox(height: 12),
         Text(AppL.bodyWeight, textAlign: TextAlign.center, style: TextStyle(color: fg, fontSize: 18, fontWeight: FontWeight.w800)),
@@ -20775,19 +20842,7 @@ class _OverallProgressPageState extends State<_OverallProgressPage> {
     final span = scala.max(1.0, hi - lo);
     lo -= span * 0.15;
     hi += span * 0.15;
-    // riferimento dei 30 giorni: l'ultima pesata di almeno 30 giorni prima, altrimenti la prima
-    final limite = _pesi.last.d.subtract(const Duration(days: 30));
-    final ref = _pesi.lastWhere((p) => !p.d.isAfter(limite), orElse: () => _pesi.first);
-    String diff(double x) => _pesi.length < 2 ? '—' : '${x > 0 ? '+' : ''}${_peso1(x)}';
     return [
-      Row(children: [
-        _statTile(_unit, _peso1(v.last), accent),
-        const SizedBox(width: 8),
-        _statTile(AppL.days30, diff(v.last - _conv(ref.kg)), fg),
-        const SizedBox(width: 8),
-        _statTile(AppL.chartSinceStart, diff(v.last - v.first), fg),
-      ]),
-      const SizedBox(height: 14),
       add,
       const SizedBox(height: 14),
       section(
@@ -21192,7 +21247,6 @@ class _OverallProgressPageState extends State<_OverallProgressPage> {
           ),
           if (widget.onOpenSession != null) ...[
             const SizedBox(height: 8),
-            Text(AppL.calendarTapHint, textAlign: TextAlign.center, style: TextStyle(color: muted, fontSize: 11)),
           ],
         ],
       );
@@ -21205,6 +21259,22 @@ class _OverallProgressPageState extends State<_OverallProgressPage> {
       ),
       body: Column(
         children: [
+          // senza dati il coach sta già grande al centro della pagina
+          if (n > 0 || _tab == 3)
+            switch (_tab) {
+              0 => _CoachTesta(
+                  up.isEmpty ? 'spiega' : 'fine',
+                  up.isEmpty ? AppL.coachKeepOn : AppL.coachUp.replaceAll('{n}', '${up.length}'),
+                  sopra: _buildStatsRow(allPoints, accent),
+                ),
+              1 => _CoachTesta(
+                  down.isEmpty ? 'fine' : 'reps',
+                  down.isEmpty ? AppL.coachUp.replaceAll('{n}', '${up.length}') : AppL.coachUnlock.replaceAll('{n}', '${down.length}'),
+                  sopra: _buildStatsRow(allPoints, accent),
+                ),
+              2 => _CoachTesta('spiega', AppL.coachCalendar, sopra: _buildStatsRow(allPoints, accent)),
+              _ => _CoachTesta('peso', AppL.coachWeight, sopra: _pesi.isEmpty ? null : _pesoStats(accent, fg)),
+            },
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
             child: SizedBox(
@@ -21301,14 +21371,6 @@ class _OverallProgressPageState extends State<_OverallProgressPage> {
                     ad: widget.buildAd(),
                     children: switch (_tab) {
                       0 => [
-                        _CoachDice(
-                          up.isEmpty ? 'spiega' : 'fine',
-                          up.isEmpty ? AppL.coachNoData : AppL.coachUp.replaceAll('{n}', '${up.length}'),
-                          height: 120,
-                        ),
-                        const SizedBox(height: 10),
-                        _buildStatsRow(allPoints, accent),
-                        const SizedBox(height: 14),
                         section(
                           _filterDay == null && widget.routine.length > 1
                               ? AppL.progressPerMicrocycle
@@ -21413,7 +21475,7 @@ class _OverallProgressPageState extends State<_OverallProgressPage> {
     final muted = dark ? Colors.white60 : Colors.black54;
     return Expanded(
       child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
+        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
         decoration: BoxDecoration(
           color: dark ? const Color(0xFF1C1C1E) : const Color(0xFFF4F4F6),
           borderRadius: BorderRadius.circular(12),
@@ -21424,7 +21486,7 @@ class _OverallProgressPageState extends State<_OverallProgressPage> {
             child: Text(value, style: TextStyle(color: color, fontSize: 22, fontWeight: FontWeight.w800)),
           ),
           const SizedBox(height: 2),
-          Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: muted, fontSize: 11)),
+          FittedBox(fit: BoxFit.scaleDown, child: Text(label, maxLines: 1, style: TextStyle(color: muted, fontSize: 11))),
         ]),
       ),
     );
@@ -21589,41 +21651,40 @@ class _CatalogoEserciziState extends State<_CatalogoEsercizi> {
     final Iterable<ExerciseInfo> pool =
         _cat == null ? kAllExercises : kAllExercises.where((e) => exerciseAllCategories(e).contains(_cat));
     final list = _q.trim().length >= 2 ? searchExercises(_q, pool: pool) : pool.toList();
-    return CustomScrollView(
-      slivers: [
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-            child: _CoachDice('spiega', AppL.coachCatalog, height: 120),
-          ),
-        ),
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-            child: TextField(
-              onChanged: (v) => setState(() => _q = v),
-              decoration: InputDecoration(
-                hintText: AppL.searchExerciseHint,
-                prefixIcon: const Icon(Icons.search_rounded),
-                isDense: true,
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-              ),
+    return Column(
+      children: [
+        _CoachTesta(
+          'spiega',
+          list.isEmpty
+              ? AppL.coachNone
+              : _cat == null && _q.trim().length < 2
+                  ? AppL.coachCatalog
+                  : AppL.coachCount.replaceAll('{n}', '${list.length}'),
+          sopra: TextField(
+            onChanged: (v) => setState(() => _q = v),
+            decoration: InputDecoration(
+              hintText: AppL.searchExerciseHint,
+              prefixIcon: const Icon(Icons.search_rounded),
+              isDense: true,
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
             ),
           ),
         ),
-        SliverToBoxAdapter(
-          child: SizedBox(
-            height: 44,
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              children: [
-                _chip(AppL.all, _cat == null, () => setState(() => _cat = null), accent, dark),
-                for (final c in _cats) _chip(bodyPartName(c), _cat == c, () => setState(() => _cat = c), accent, dark),
-              ],
-            ),
+        const SizedBox(height: 8),
+        SizedBox(
+          height: 44,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            children: [
+              _chip(AppL.all, _cat == null, () => setState(() => _cat = null), accent, dark),
+              for (final c in _cats) _chip(bodyPartName(c), _cat == c, () => setState(() => _cat = c), accent, dark),
+            ],
           ),
         ),
+        Expanded(
+          child: CustomScrollView(
+            slivers: [
         SliverPadding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
           sliver: SliverGrid(
@@ -21683,6 +21744,9 @@ class _CatalogoEserciziState extends State<_CatalogoEsercizi> {
           ),
         ),
         const SliverToBoxAdapter(child: _SelfNativeAd(kChooseExerciseNativeAdUnitId)),
+            ],
+          ),
+        ),
       ],
     );
   }

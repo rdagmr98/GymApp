@@ -165,8 +165,57 @@ void main() {
         await tester.tap(find.text(t).first);
         await play(tester);
         await foto(tester, n);
+        // il coach resta fermo mentre il contenuto scorre
+        final coach = find.byWidgetPredicate((w) => w is Image && '${w.image}'.contains('assets/coach/'));
+        final prima = tester.getTopLeft(coach.first);
+        await tester.dragFrom(Offset(size.width / 2, size.height * 0.8), const Offset(0, -300));
+        await play(tester);
+        expect(tester.getTopLeft(coach.first), prima, reason: n);
+        await foto(tester, '${n}_giu');
+        if (n == 'progressi') {
+          for (final (i, t) in [AppL.exercises, AppL.tabCalendar, AppL.tabWeight].indexed) {
+            await tester.tap(find.text(t).first);
+            await play(tester);
+            await foto(tester, 'progressi_tab${i + 1}');
+          }
+        }
+        if (n == 'esercizi') {
+          await tester.enterText(find.byType(TextField), 'zzzz');
+          await play(tester);
+          expect(find.text(AppL.coachNone), findsOneWidget);
+          await foto(tester, 'esercizi_vuoto');
+        }
         await tester.tap(find.byIcon(Icons.arrow_back_rounded));
         await play(tester);
+      }
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 5));
+    });
+
+    testWidgets('dettaglio e costruttore $tag', (tester) async {
+      late BuildContext ctx;
+      await pumpAt(tester, size, _app(Scaffold(body: Builder(builder: (c) { ctx = c; return const SizedBox.expand(); })), b: b), scale: scale);
+      showExerciseDetail(ctx, name: 'Bench Press', gifFilename: 'barbell-bench-press');
+      await play(tester);
+      await foto(tester, 'dettaglio0');
+      final avanti = find.byIcon(Icons.arrow_forward_rounded);
+      await tester.dragFrom(Offset(size.width / 2, size.height * 0.7), const Offset(0, -300));
+      await play(tester);
+      await tester.ensureVisible(avanti);
+      await play(tester);
+      await foto(tester, 'dettaglio1');
+      while (find.textContaining(AppL.tips).evaluate().isEmpty) {
+        await tester.tap(avanti);
+        await tester.pump();
+      }
+      await play(tester);
+      await foto(tester, 'dettaglio2');
+      Navigator.pop(ctx);
+      await play(tester);
+      for (final (n, g) in [('costruttore_vuoto', <WorkoutDay>[]), ('costruttore', [giorno])]) {
+        SharedPreferences.setMockInitialValues({'client_routine': jsonEncode([for (final d in g) d.toJson()])});
+        await pumpAt(tester, size, _app(ScheduleBuilderScreen(key: UniqueKey()), b: b), scale: scale);
+        await foto(tester, n);
       }
       await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(seconds: 5));
@@ -175,6 +224,9 @@ void main() {
     testWidgets('pronto e recupero $tag', (tester) async {
       await pumpAt(tester, size, _app(WorkoutEngine(day: giorno, history: const [], onDone: (_) {}), b: b), scale: scale);
       await foto(tester, 'pronto');
+      await tester.tap(find.text(AppL.startFirstEx));
+      await play(tester);
+      await foto(tester, 'serie');
       final dynamic st = tester.state(find.byType(WorkoutEngine));
       // ignore: avoid_dynamic_calls
       st.setState(() => st.isRestingFullScreen = true);
