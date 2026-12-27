@@ -157,4 +157,18 @@ void main() {
     expect(warmupSets(2.5), isEmpty);
     expect(warmupSets(0), isEmpty);
   });
+
+  test('miglioramento serie per serie, non migliore contro migliore', () {
+    s(num w, int r) => {'w': w, 'r': r};
+    // la prima sale di 2,5 kg: i 42,5 dell'altra volta erano la seconda serie
+    final g = setGain([s(42.5, 10), s(42.5, 8)], [s(40, 10), s(42.5, 8)])!;
+    expect((g.w, g.r, g.pw, g.pr), (42.5, 10, 40, 10));
+    // record: si mostra comunque la serie migliore
+    final r = setGain([s(42.5, 8), s(45, 10)], [s(40, 10), s(45, 8)], record: true)!;
+    expect((r.w, r.r, r.pw, r.pr), (45, 10, 45, 8));
+    expect(setGain([s(40, 10)], [s(40, 10)]), isNull);
+    expect(setGain([s(40, 10)], const []), isNull);
+    // serie in più: contro la migliore di allora
+    expect(setGain([s(40, 10), s(45, 5)], [s(40, 10)])!.pw, 40);
+  });
 }

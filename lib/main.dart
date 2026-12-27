@@ -29,6 +29,7 @@ import 'gif_exercise_catalog.dart';
 import 'exercise_catalog.dart';
 import 'workout_templates.dart';
 import 'app_l.dart';
+import 'foto_filtro.dart';
 import 'progression.dart';
 import 'progress_analysis.dart';
 import 'coach_sync.dart';
@@ -236,6 +237,7 @@ const Map<String, String> _kBackup = {
   'confirm_series_enabled': 'b', 'show_weight_suggestion': 'b', 'progression_preset': 'b', 'use_pounds': 'b',
   'disable_weight_keyboard': 'b', 'dark_mode': 'b', 'weight_first_seen': 'b', 'warmup_scelto': 'b',
   'progression_asked': 'b', 'share_layout': 'i',
+  'share_filtro': 'i', 'share_coach': 'b', 'coach_donna': 'b', 'coach_scelto': 'b',
   'coach_ciao': 'b', 'coach_progressi': 'b', 'coach_share_last': 's',
 };
 String? _tipoBackup(String k) => k.startsWith('last_session_date_') ? 's' : _kBackup[k];
@@ -332,6 +334,7 @@ final ValueNotifier<Color> appAccentNotifier = ValueNotifier<Color>(
   const Color(0xFF00F2FF),
 );
 final ValueNotifier<ThemeMode> appThemeModeNotifier = ValueNotifier<ThemeMode>(ThemeMode.dark);
+final coachDonna = ValueNotifier<bool>(false); // quale coach accompagna l'utente
 
 // Istanza globale del plugin
 final FlutterLocalNotificationsPlugin flutterLocalNotificationsPlugin =
@@ -484,6 +487,7 @@ class _ClientGymAppState extends State<ClientGymApp> {
     appAccentNotifier.value = Color(hex);
     final dark = prefs.getBool('dark_mode') ?? true;
     appThemeModeNotifier.value = dark ? ThemeMode.dark : ThemeMode.light;
+    coachDonna.value = prefs.getBool('coach_donna') ?? false;
   }
 
   ThemeData _buildLightTheme(Color accent) => gymLightTheme(accent);
@@ -1180,7 +1184,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   Future<void> _completeOnboarding() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool('onboarding_done', true);
-    await prefs.setBool('coach_ciao', true); // si è già presentato qui
+    await prefs.setBool('coach_scelto', true); // si è già presentato qui
     // nome facoltativo: intestazione del menu, schede condivise, progressi mandati al coach
     if (_nameCtrl.text.trim().isNotEmpty) await prefs.setString('athlete_name', _nameCtrl.text.trim());
     if (!mounted) return;
@@ -1310,7 +1314,12 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               ),
             ),
             const SizedBox(height: 18),
-            _CoachDice.sotto(page.coach, page.text, height: MediaQuery.sizeOf(context).height * (page.askName ? 0.3 : 0.44)),
+            if (page.coach == 'ciao') ...[
+              _Fumetto(page.text, size: 18, sotto: true),
+              const SizedBox(height: 6),
+              _CoachScelta(height: MediaQuery.sizeOf(context).height * (MediaQuery.sizeOf(context).height < 700 ? 0.21 : 0.34)),
+            ] else
+              _CoachDice.sotto(page.coach, page.text, height: MediaQuery.sizeOf(context).height * (page.askName ? 0.3 : 0.44)),
             if (page.askName) ...[
               const SizedBox(height: 20),
               TextField(
@@ -3077,8 +3086,8 @@ class _ClientMainPageState extends State<ClientMainPage>
     _refreshWebDonationGate();
     _maybeShowIosInstallHint();
     WidgetsBinding.instance.addPostFrameCallback((_) => _checkMiuiWidget());
-    // chi aveva già l'app non ha visto il coach nel benvenuto: si presenta una volta qui
-    WidgetsBinding.instance.addPostFrameCallback((_) => coachUnaVolta(context, 'coach_ciao', 'ciao', AppL.coachHello));
+    // chi aveva già l'app non ha scelto il coach nel benvenuto: lo sceglie una volta qui
+    WidgetsBinding.instance.addPostFrameCallback((_) => coachUnaVolta(context, 'coach_scelto', 'ciao', AppL.coachChoose, scelta: true));
     if (!kIsWeb) {
       // Handle widget play button warm-start (app already running)
       _gymFileChannel.setMethodCallHandler((call) async {
@@ -3693,6 +3702,18 @@ class _ClientMainPageState extends State<ClientMainPage>
                   ),
                 ]),
               ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+                child: Column(children: [
+                  Row(children: [
+                    Icon(Icons.sports_gymnastics_rounded, color: accent, size: 20),
+                    const SizedBox(width: 14),
+                    Expanded(child: Text('Coach', style: TextStyle(color: textColor, fontSize: 14))),
+                  ]),
+                  const SizedBox(height: 8),
+                  const _CoachScelta(height: 120),
+                ]),
+              ),
             ]),
           ],
         ),
@@ -3875,6 +3896,7 @@ class _ClientMainPageState extends State<ClientMainPage>
     await applicaBackup(prefs, dati);
     appAccentNotifier.value = Color(prefs.getInt('accent_color') ?? 0xFF00F2FF);
     appThemeModeNotifier.value = (prefs.getBool('dark_mode') ?? true) ? ThemeMode.dark : ThemeMode.light;
+    coachDonna.value = prefs.getBool('coach_donna') ?? false;
     final lang = prefs.getString('app_lang') ?? 'it';
     AppL.setLang(lang);
     final sd = await getStreakData();
@@ -5850,7 +5872,9 @@ class _ClientMainPageState extends State<ClientMainPage>
           ? h['session_id'] as String
           : (rawDate.length >= 10 ? rawDate.substring(0, 10) : rawDate);
       bySid.putIfAbsent(sid, () => []).add(Map<String, dynamic>.from(h));
-      sidDate.putIfAbsent(sid, () => DateTime.tryParse(rawDate) ?? DateTime(2000));
+      // la data della sessione è quella dell'ultimo esercizio: col primo la durata usciva di 4 minuti
+      final d = DateTime.tryParse(rawDate) ?? DateTime(2000);
+      sidDate.update(sid, (v) => d.isAfter(v) ? d : v, ifAbsent: () => d);
     }
     if (bySid.isEmpty || (sid != null && !bySid.containsKey(sid))) return;
     final lastSid = sid ?? sidDate.entries.reduce((a, b) => a.value.isAfter(b.value) ? a : b).key;
@@ -8989,6 +9013,8 @@ class _WorkoutEngineState extends State<WorkoutEngine>
   // Non final: alla ripresa di un allenamento interrotto torna l'id salvato nello snapshot,
   // altrimenti lo storico si spezza in due sessioni (trend falsato).
   late String _sessionId;
+  /// Fissata alla prima apertura del riepilogo: condividendo più tardi la durata non deve crescere.
+  late final DateTime _fine = DateTime.now();
   bool _autoStartTimer = true;
   bool _confirmSeriesEnabled = true;
   bool _showWeightSuggestion = true;
@@ -9998,7 +10024,7 @@ class _WorkoutEngineState extends State<WorkoutEngine>
     final pct = _sessionProgressPct(); // null = prima volta
     // ponytail: durata dall'avvio (_sessionId = ms di inizio, sopravvive alla ripresa); oltre 4 h
     // è un allenamento ripreso il giorno dopo e il numero non dice nulla, quindi non si mostra.
-    final minutes = DateTime.now()
+    final minutes = _fine
         .difference(DateTime.fromMillisecondsSinceEpoch(int.tryParse(_sessionId) ?? 0))
         .inMinutes;
     IconData perfIcon;
@@ -11032,7 +11058,7 @@ class _WorkoutEngineState extends State<WorkoutEngine>
     final startMs = int.tryParse(_sessionId);
     final rawMins = startMs == null
         ? 0
-        : DateTime.now()
+        : _fine
             .difference(DateTime.fromMillisecondsSinceEpoch(startMs))
             .inMinutes;
     final durationMinutes = rawMins > 0 && rawMins <= 240 ? rawMins : null;
@@ -13494,19 +13520,88 @@ class _UnlockBadgeState extends State<_UnlockBadge> with SingleTickerProviderSta
 class _Coach extends StatelessWidget {
   final String clip;
   final double height;
-  const _Coach(this.clip, {required this.height});
+  final bool? donna; // null = quella scelta dall'utente
+  const _Coach(this.clip, {required this.height, this.donna});
   // larghezza/altezza di ogni clip (ritagliate sulla figura): il posto è giusto anche prima che si carichi
-  static const _lato = {
+  static const _lato = <String, double>{
     'ciao': 282 / 468, 'spiega': 258 / 468, 'peso': 384 / 455, 'reps': 329 / 468,
     'recupero': 248 / 468, 'record': 244 / 468, 'fine': 311 / 468, 'condividi': 242 / 468,
   };
+  static const _latoDonna = <String, double>{
+    'ciao': 278 / 482, 'spiega': 255 / 482, 'peso': 378 / 494, 'reps': 329 / 482,
+    'recupero': 248 / 482, 'record': 244 / 482, 'fine': 294 / 482, 'condividi': 240 / 482,
+  };
+  static double lato(String clip, bool donna) => (donna ? _latoDonna : _lato)[clip]!;
+  static String asset(String clip, bool donna) => 'assets/${donna ? 'coach_f' : 'coach'}/$clip.webp';
+
   @override
-  Widget build(BuildContext context) => Image.asset(
-        'assets/coach/$clip.webp',
-        height: height,
-        width: height * _lato[clip]!,
-        excludeFromSemantics: true,
-        errorBuilder: (_, __, ___) => SizedBox(height: height, width: height * _lato[clip]!),
+  Widget build(BuildContext context) => ValueListenableBuilder(
+        valueListenable: coachDonna,
+        builder: (_, scelta, __) {
+          final d = donna ?? scelta, w = height * lato(clip, d);
+          return Image.asset(
+            asset(clip, d),
+            height: height,
+            width: w,
+            excludeFromSemantics: true,
+            errorBuilder: (_, __, ___) => SizedBox(height: height, width: w),
+          );
+        },
+      );
+}
+
+/// I due coach affiancati, si tocca quello che si vuole: nel benvenuto e nelle impostazioni.
+class _CoachScelta extends StatelessWidget {
+  final double height;
+  const _CoachScelta({required this.height});
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder(
+        valueListenable: coachDonna,
+        builder: (_, scelta, __) {
+          final accent = appAccentNotifier.value, fg = _isDarkCtx(context) ? Colors.white : Colors.black87;
+          return Row(
+            children: [
+              for (final d in [false, true]) ...[
+                if (d) const SizedBox(width: 10),
+                Expanded(
+                  child: Semantics(
+                    button: true,
+                    selected: d == scelta,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () {
+                        coachDonna.value = d;
+                        SharedPreferences.getInstance().then((p) => p.setBool('coach_donna', d));
+                      },
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 180),
+                        padding: const EdgeInsets.fromLTRB(4, 10, 4, 8),
+                        decoration: BoxDecoration(
+                          color: d == scelta ? accent.withAlpha(28) : null,
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(color: d == scelta ? accent : fg.withAlpha(40), width: 2),
+                        ),
+                        child: Column(children: [
+                          SizedBox(
+                            height: height,
+                            child: FittedBox(child: _Coach('ciao', height: height, donna: d)),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            d ? AppL.coachWoman : AppL.coachMan,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(color: fg, fontSize: 15, fontWeight: FontWeight.w700),
+                          ),
+                        ]),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          );
+        },
       );
 }
 
@@ -13731,7 +13826,7 @@ List<String> frasi(String t) => [
     ];
 
 /// Il coach dice una cosa: true = pulsante principale, false = [no], null = chiuso senza scegliere.
-Future<bool?> coachDialog(BuildContext context, String clip, String testo, {String? ok, String? no}) => showDialog<bool>(
+Future<bool?> coachDialog(BuildContext context, String clip, String testo, {String? ok, String? no, bool scelta = false}) => showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
         insetPadding: const EdgeInsets.symmetric(horizontal: 28, vertical: 24),
@@ -13739,7 +13834,12 @@ Future<bool?> coachDialog(BuildContext context, String clip, String testo, {Stri
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              _CoachDice.sotto(clip, testo, height: scala.min(320, MediaQuery.sizeOf(c).height * 0.38)),
+              if (scelta) ...[
+                _Fumetto(testo, size: 18, sotto: true),
+                const SizedBox(height: 6),
+                _CoachScelta(height: scala.min(240, MediaQuery.sizeOf(c).height * 0.3)),
+              ] else
+                _CoachDice.sotto(clip, testo, height: scala.min(320, MediaQuery.sizeOf(c).height * 0.38)),
               const SizedBox(height: 16),
               SizedBox(
                 width: double.infinity,
@@ -13761,12 +13861,12 @@ Future<bool?> coachDialog(BuildContext context, String clip, String testo, {Stri
     );
 
 /// Spiegazione della prima volta: [pref] ricorda che è già stata vista.
-Future<void> coachUnaVolta(BuildContext context, String pref, String clip, String testo) async {
+Future<void> coachUnaVolta(BuildContext context, String pref, String clip, String testo, {bool scelta = false}) async {
   final prefs = await SharedPreferences.getInstance();
   // se sopra c'è già un'altra schermata o un avviso, si ripresenta la volta dopo
   if ((prefs.getBool(pref) ?? false) || !context.mounted || ModalRoute.of(context)?.isCurrent != true) return;
   await prefs.setBool(pref, true);
-  if (context.mounted) await coachDialog(context, clip, testo);
+  if (context.mounted) await coachDialog(context, clip, testo, scelta: scelta);
 }
 
 // --- SUGGESTION OVERLAY MODAL ---
@@ -14084,42 +14184,11 @@ class _WorkoutShareSheetState extends State<_WorkoutShareSheet> with _ShareStudi
 
       final isRec = recNames.contains(rawName);
       final prevSeries = widget.previousResults[rawName];
-      final prevBest = bestSet(prevSeries);
-
-      double dispW = currBest.w;
-      int dispR = currBest.r;
-      bool improved = false;
-      String? deltaLabel;
-
-      if (prevBest != null && currBest.score > prevBest.score + 0.001) {
-        improved = true;
-        deltaLabel = _formatSetDelta(
-          currBest.w,
-          currBest.r,
-          prevBest.w,
-          prevBest.r,
-        );
-      } else if (prevSeries != null && prevSeries.isNotEmpty) {
-        double bestGain = 0;
-        final pairCount = scala.min(series.length, prevSeries.length);
-        for (int si = 0; si < pairCount; si++) {
-          final cs = series[si];
-          final ps = prevSeries[si];
-          if (cs is! Map) continue;
-          final w = ((cs['w'] ?? 0) as num).toDouble();
-          final r = ((cs['r'] ?? 0) as num).toInt();
-          final pw = ((ps['w'] ?? 0) as num).toDouble();
-          final pr = ((ps['r'] ?? 0) as num).toInt();
-          final dS = setScore(w, r) - setScore(pw, pr);
-          if (dS > 0.01 && dS > bestGain) {
-            bestGain = dS;
-            improved = true;
-            dispW = w;
-            dispR = r;
-            deltaLabel = _formatSetDelta(w, r, pw, pr);
-          }
-        }
-      }
+      final gain = setGain(series, prevSeries ?? const [], record: isRec);
+      final dispW = gain?.w ?? currBest.w;
+      final dispR = gain?.r ?? currBest.r;
+      final improved = gain != null;
+      final deltaLabel = gain == null ? null : _formatSetDelta(gain.w, gain.r, gain.pw, gain.pr);
 
       final displaySet = dispW > 0
           ? '${_shareWeightLabel(dispW, widget.usePounds)} × $dispR'
@@ -14173,6 +14242,9 @@ class _WorkoutShareSheetState extends State<_WorkoutShareSheet> with _ShareStudi
 
   @override
   Widget shareCard(bool overPhoto) => _buildCard(widget.accent, overPhoto);
+
+  @override
+  bool get hasRecord => widget.records.isNotEmpty;
 
   @override
   Widget build(BuildContext context) {
@@ -14308,6 +14380,8 @@ Future<bool> _shareCardFile(GlobalKey key, String name, {String text = '', bool 
 }
 
 int _shareLayout = 0; // 0 griglia, 1 colonna, 2 striscia
+bool _shareCoach = true; // il coach in piedi sulla card
+FiltroFoto _shareFiltro = FiltroFoto.originale;
 
 /// Card da condividere come Strava: foto dalla fotocamera (card già sovrapposta) o dalla galleria,
 /// palco 9:16 da storia con la card spostabile e ridimensionabile, poi salva, Instagram o condividi.
@@ -14329,6 +14403,10 @@ mixin _ShareStudio<T extends StatefulWidget> on State<T> {
       if (!mounted) return;
       if (hasLayouts) _setLayout((p.getInt('share_layout') ?? 0).clamp(0, 2));
       _setVideo(canVideo && (p.getBool('share_video') ?? false));
+      setState(() {
+        _shareCoach = p.getBool('share_coach') ?? true;
+        _shareFiltro = FiltroFoto.values[(p.getInt('share_filtro') ?? 0).clamp(0, FiltroFoto.values.length - 1)];
+      });
     });
   }
 
@@ -14386,12 +14464,66 @@ mixin _ShareStudio<T extends StatefulWidget> on State<T> {
             _setVideo(v);
             SharedPreferences.getInstance().then((p) => p.setBool('share_video', v));
           }),
+        pick(_shareCoach, [
+          (false, Icons.person_off_outlined, 'Coach'),
+          (true, Icons.sports_gymnastics_rounded, 'Coach'),
+        ], (v) {
+          setState(() => _shareCoach = v);
+          SharedPreferences.getInstance().then((p) => p.setBool('share_coach', v));
+        }),
       ],
     );
   }
 
   /// La card; [overPhoto] = velo semitrasparente sopra la foto.
   Widget shareCard(bool overPhoto);
+
+  bool get hasRecord => false;
+
+  /// La card col coach in piedi sul bordo: sulla foto sta accanto a te e si muove con la card, senza foto parla.
+  /// Nel video si anima, e col record si trasforma in coppa.
+  Widget _cardColCoach(bool overPhoto) {
+    final card = shareCard(overPhoto);
+    if (!_shareCoach) return card;
+    final d = coachDonna.value, clip = hasRecord && _shareVideo ? 'record' : 'fine';
+    final h = overPhoto ? 150.0 : 112.0;
+    final coach = SizedBox(
+      height: h,
+      width: h * _Coach.lato(clip, d),
+      child: _shareGif(_Coach.asset(clip, d), 400, errorBuilder: (_, __, ___) => const SizedBox.shrink()),
+    );
+    // la card a colonna è stretta: niente fumetto
+    final parla = !overPhoto && !(hasLayouts && _shareLayout == 1);
+    final insieme = Stack(
+      children: [
+        Padding(padding: EdgeInsets.only(top: h - 1), child: card),
+        PositionedDirectional(
+          top: 0,
+          start: parla ? 14 : null,
+          end: 14,
+          height: h,
+          child: parla
+              ? Row(children: [
+                  coach,
+                  const SizedBox(width: 6),
+                  Flexible(child: _Fumetto(hasRecord ? AppL.coachRecord : AppL.coachKeepOn)),
+                ])
+              : coach,
+        ),
+      ],
+    );
+    return overPhoto
+        ? insieme
+        : DecoratedBox(
+            decoration: BoxDecoration(color: const Color(0xFF0E0E10), borderRadius: BorderRadius.circular(20)),
+            child: Padding(padding: const EdgeInsets.only(top: 10), child: insieme),
+          );
+  }
+
+  void _setFiltro(FiltroFoto f) {
+    setState(() => _shareFiltro = f);
+    SharedPreferences.getInstance().then((p) => p.setInt('share_filtro', f.index));
+  }
 
   void _moveCard(Offset shift, double scale) => setState(() {
         cardShift = shift;
@@ -14401,7 +14533,7 @@ mixin _ShareStudio<T extends StatefulWidget> on State<T> {
   Future<void> _openCamera() async {
     final r = await Navigator.of(context).push<(Uint8List, Offset, double)>(MaterialPageRoute(
       fullscreenDialog: true,
-      builder: (_) => _ShareCameraPage(card: shareCard(true), shift: cardShift, scale: cardScale),
+      builder: (_) => _ShareCameraPage(card: _cardColCoach(true), filtro: _shareFiltro, onFiltro: _setFiltro, shift: cardShift, scale: cardScale),
     ));
     if (r == null || !mounted) return;
     setState(() {
@@ -14435,7 +14567,7 @@ mixin _ShareStudio<T extends StatefulWidget> on State<T> {
 
   Widget _stage(BuildContext context) {
     final p = photo;
-    if (p == null) return RepaintBoundary(key: cardKey, child: shareCard(false));
+    if (p == null) return RepaintBoundary(key: cardKey, child: _cardColCoach(false));
     final h = MediaQuery.sizeOf(context).height * 0.56;
     return Column(
       children: [
@@ -14450,8 +14582,8 @@ mixin _ShareStudio<T extends StatefulWidget> on State<T> {
                   child: FittedBox(
                     child: _StoryCanvas(
                       boundaryKey: cardKey,
-                      background: Image.memory(p, fit: BoxFit.cover, gaplessPlayback: true),
-                      card: shareCard(true),
+                      background: FotoFiltrata(p, _shareFiltro),
+                      card: _cardColCoach(true),
                       shift: cardShift,
                       scale: cardScale,
                       onMove: _moveCard,
@@ -14472,6 +14604,8 @@ mixin _ShareStudio<T extends StatefulWidget> on State<T> {
             ],
           ),
         ),
+        const SizedBox(height: 8),
+        _FiltriFoto(_shareFiltro, _setFiltro, dark: _isDarkCtx(context)),
         const SizedBox(height: 6),
         Text(AppL.shareDragHint, style: TextStyle(fontSize: 11.5, color: _isDarkCtx(context) ? Colors.white54 : Colors.black54)),
       ],
@@ -14631,7 +14765,9 @@ class _ShareCameraPage extends StatefulWidget {
   final Widget card;
   final Offset shift;
   final double scale;
-  const _ShareCameraPage({required this.card, required this.shift, required this.scale});
+  final FiltroFoto filtro;
+  final ValueChanged<FiltroFoto> onFiltro;
+  const _ShareCameraPage({required this.filtro, required this.onFiltro, required this.card, required this.shift, required this.scale});
 
   @override
   State<_ShareCameraPage> createState() => _ShareCameraPageState();
@@ -14642,6 +14778,9 @@ class _ShareCameraPageState extends State<_ShareCameraPage> {
   CameraController? _c;
   late Offset _shift = widget.shift;
   late double _scale = widget.scale;
+  late FiltroFoto _filtro = widget.filtro;
+  // il pizzico sul palco ridimensiona già la card: zoom ed esposizione hanno i loro cursori
+  double _zoom = 1, _zoomMin = 1, _zoomMax = 1, _luce = 0, _luceMin = 0, _luceMax = 0;
   bool _busy = false, _failed = false;
 
   @override
@@ -14663,9 +14802,58 @@ class _ShareCameraPageState extends State<_ShareCameraPage> {
     await old?.dispose();
     final c = CameraController(_cams[i], ResolutionPreset.veryHigh, enableAudio: false);
     await c.initialize();
+    var limiti = const [1.0, 1.0, 0.0, 0.0];
+    try {
+      limiti = await Future.wait([c.getMinZoomLevel(), c.getMaxZoomLevel(), c.getMinExposureOffset(), c.getMaxExposureOffset()]);
+    } catch (_) {} // web o fotocamera senza comandi: restano nascosti
     if (!mounted) return c.dispose();
-    setState(() => _c = c);
+    setState(() {
+      _c = c;
+      _zoomMin = limiti[0];
+      _zoomMax = scala.max(limiti[0], scala.min(limiti[1], 8.0)); // oltre 8x è solo ingrandimento digitale
+      _zoom = 1.0.clamp(_zoomMin, _zoomMax);
+      _luceMin = limiti[2];
+      _luceMax = limiti[3];
+      _luce = 0;
+    });
   }
+
+  void _setZoom(double v) {
+    v = (v - 1).abs() < 0.06 ? 1.0 : v; // l'1x si ritrova facilmente
+    setState(() => _zoom = v.clamp(_zoomMin, _zoomMax));
+    _c?.setZoomLevel(_zoom).catchError((_) {});
+  }
+
+  void _setLuce(double v) {
+    setState(() => _luce = v);
+    _c?.setExposureOffset(v).then<void>((_) {}, onError: (_) {});
+  }
+
+  Widget _cursore({required Widget capo, required String tip, required double v, required double min, required double max, required VoidCallback azzera, required ValueChanged<double> onChanged}) => Expanded(
+        child: Row(children: [
+          Tooltip(
+            message: tip,
+            child: InkWell(
+              onTap: azzera,
+              borderRadius: BorderRadius.circular(20),
+              child: SizedBox(width: 44, height: 40, child: Center(child: capo)),
+            ),
+          ),
+          Expanded(
+            child: SliderTheme(
+              data: SliderThemeData(
+                trackHeight: 3,
+                activeTrackColor: appAccentNotifier.value,
+                inactiveTrackColor: Colors.white24,
+                thumbColor: Colors.white,
+                thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 9),
+                overlayShape: const RoundSliderOverlayShape(overlayRadius: 16),
+              ),
+              child: Slider(value: v.clamp(min, max), min: min, max: max, onChanged: onChanged),
+            ),
+          ),
+        ]),
+      );
 
   Future<void> _shoot() async {
     final c = _c;
@@ -14705,7 +14893,7 @@ class _ShareCameraPageState extends State<_ShareCameraPage> {
                             ? FittedBox(
                                 fit: BoxFit.cover,
                                 clipBehavior: Clip.hardEdge,
-                                child: SizedBox(width: 360, height: 360 * c.value.aspectRatio, child: CameraPreview(c)),
+                                child: SizedBox(width: 360, height: 360 * c.value.aspectRatio, child: AnteprimaFiltrata(filtro: _filtro, child: CameraPreview(c))),
                               )
                             : Center(
                                 child: _failed
@@ -14728,8 +14916,42 @@ class _ShareCameraPageState extends State<_ShareCameraPage> {
                 ),
               ),
             ),
+            if (c != null && (_zoomMax > _zoomMin || _luceMax > _luceMin))
+              Padding(
+                padding: const EdgeInsets.fromLTRB(8, 6, 8, 0),
+                child: Row(children: [
+                  if (_zoomMax > _zoomMin)
+                    // in scala logaritmica: da 1x a 2x c'è lo stesso spazio che da 4x a 8x
+                    _cursore(
+                      tip: 'Zoom',
+                      capo: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text('${_zoom.toStringAsFixed(1)}x', style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w700)),
+                      ),
+                      v: scala.log(_zoom),
+                      min: scala.log(_zoomMin),
+                      max: scala.log(_zoomMax),
+                      azzera: () => _setZoom(1),
+                      onChanged: (v) => _setZoom(scala.exp(v)),
+                    ),
+                  if (_luceMax > _luceMin)
+                    _cursore(
+                      tip: AppL.exposure,
+                      capo: Icon(Icons.wb_sunny_outlined, size: 20, color: _luce == 0 ? Colors.white : appAccentNotifier.value),
+                      v: _luce,
+                      min: _luceMin,
+                      max: _luceMax,
+                      azzera: () => _setLuce(0),
+                      onChanged: _setLuce,
+                    ),
+                ]),
+              ),
+            _FiltriFoto(_filtro, (f) {
+              setState(() => _filtro = f);
+              widget.onFiltro(f);
+            }, dark: true),
             Padding(
-              padding: const EdgeInsets.symmetric(vertical: 18),
+              padding: const EdgeInsets.symmetric(vertical: 10),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                 children: [
@@ -14758,6 +14980,52 @@ class _ShareCameraPageState extends State<_ShareCameraPage> {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// I filtri di luce per la foto, in fila: sotto l'anteprima della fotocamera e sotto il palco.
+class _FiltriFoto extends StatelessWidget {
+  final FiltroFoto scelto;
+  final ValueChanged<FiltroFoto> onChanged;
+  final bool dark;
+  const _FiltriFoto(this.scelto, this.onChanged, {required this.dark});
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = appAccentNotifier.value, fg = dark ? Colors.white70 : Colors.black54;
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: [
+          for (final (f, nome) in [
+            (FiltroFoto.originale, AppL.filterNone),
+            (FiltroFoto.definito, AppL.filterDefined),
+            (FiltroFoto.palestra, AppL.filterGym),
+            (FiltroFoto.biancoNero, AppL.filterBw),
+          ])
+            Semantics(
+              button: true,
+              selected: f == scelto,
+              child: InkWell(
+                onTap: () => onChanged(f),
+                borderRadius: BorderRadius.circular(20),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 6),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+                    decoration: BoxDecoration(
+                      color: f == scelto ? accent.withAlpha(40) : null,
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(color: f == scelto ? accent : fg.withAlpha(70)),
+                    ),
+                    child: Text(nome, style: TextStyle(color: f == scelto ? accent : fg, fontSize: 12.5, fontWeight: FontWeight.w600)),
+                  ),
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }
@@ -15367,6 +15635,8 @@ class _StreakShareSheetState extends State<_StreakShareSheet> with _ShareStudio 
           ),
           const SizedBox(height: 14),
           shareStage(context),
+          const SizedBox(height: 14),
+          layoutPicker(context, widget.accent),
           const SizedBox(height: 16),
           shareActions(context, widget.accent, 'gymapp_streak', text: '${AppL.streakFireMsg.replaceAll('{n}', '${widget.streak}')}\n'
               'https://play.google.com/store/apps/details?id=com.gianmarco.gym_app'),

@@ -316,6 +316,14 @@ class AppL {
     'coachKeepOn': {'it': 'Continua così: i risultati arrivano.', 'en': 'Keep at it: results will come.', 'es': 'Sigue así: los resultados llegan.', 'pt': 'Continue assim: os resultados vêm.', 'fr': 'Continue : les résultats arrivent.', 'de': 'Bleib dran: Die Ergebnisse kommen.', 'el': 'Συνέχισε: τα αποτελέσματα έρχονται.', 'ar': 'واصل: النتائج قادمة.', 'pl': 'Tak trzymaj: wyniki przyjdą.', 'ro': 'Ține-o tot așa: rezultatele vin.', 'hu': 'Csak így tovább: jönnek az eredmények.'},
     'coachUnlock': {'it': 'Da sbloccare: {n}. Ci lavoriamo!', 'en': 'Stuck: {n}. Let\'s work on it!', 'es': 'Por desbloquear: {n}. ¡Vamos a ello!', 'pt': 'Para destravar: {n}. Vamos nessa!', 'fr': 'À débloquer : {n}. On s\'y met !', 'de': 'Festgefahren: {n}. Packen wir es an!', 'el': 'Κολλημένες: {n}. Πάμε να τις δουλέψουμε!', 'ar': 'متوقفة: {n}. لنعمل عليها!', 'pl': 'Do odblokowania: {n}. Działamy!', 'ro': 'De deblocat: {n}. Lucrăm la ele!', 'hu': 'Elakadt: {n}. Dolgozzunk rajta!'},
     'coachCalendar': {'it': 'Tocca un giorno: rivedi cosa hai fatto.', 'en': 'Tap a day to see what you did.', 'es': 'Toca un día y mira lo que hiciste.', 'pt': 'Toque num dia e veja o que você fez.', 'fr': 'Touche un jour pour revoir ta séance.', 'de': 'Tippe auf einen Tag und sieh dein Training.', 'el': 'Πάτα μια μέρα και δες τι έκανες.', 'ar': 'المس يومًا لترى ما أنجزته.', 'pl': 'Dotknij dnia i zobacz swój trening.', 'ro': 'Atinge o zi și vezi ce ai făcut.', 'hu': 'Koppints egy napra, és nézd meg, mit edzettél.'},
+    'coachChoose': {'it': 'Chi ti allena? Scegli il tuo coach.', 'en': 'Who trains you? Pick your coach.', 'es': '¿Quién te entrena? Elige tu coach.', 'pt': 'Quem treina você? Escolha seu coach.', 'fr': 'Qui t’entraîne ? Choisis ton coach.', 'de': 'Wer trainiert dich? Wähl deinen Coach.', 'el': 'Ποιος σε προπονεί; Διάλεξε coach.', 'ar': 'من يدربك؟ اختر مدربك.', 'pl': 'Kto cię trenuje? Wybierz trenera.', 'ro': 'Cine te antrenează? Alege-ți coachul.', 'hu': 'Ki edz téged? Válassz edzőt.'},
+    'coachMan': {'it': 'Uomo', 'en': 'Man', 'es': 'Hombre', 'pt': 'Homem', 'fr': 'Homme', 'de': 'Mann', 'el': 'Άνδρας', 'ar': 'رجل', 'pl': 'Mężczyzna', 'ro': 'Bărbat', 'hu': 'Férfi'},
+    'coachWoman': {'it': 'Donna', 'en': 'Woman', 'es': 'Mujer', 'pt': 'Mulher', 'fr': 'Femme', 'de': 'Frau', 'el': 'Γυναίκα', 'ar': 'امرأة', 'pl': 'Kobieta', 'ro': 'Femeie', 'hu': 'Nő'},
+    'filterNone': {'it': 'Originale', 'en': 'Original', 'es': 'Original', 'pt': 'Original', 'fr': 'Original', 'de': 'Original', 'el': 'Αρχικό', 'ar': 'الأصلي', 'pl': 'Oryginał', 'ro': 'Original', 'hu': 'Eredeti'},
+    'filterDefined': {'it': 'Definito', 'en': 'Defined', 'es': 'Definido', 'pt': 'Definido', 'fr': 'Dessiné', 'de': 'Definiert', 'el': 'Γράμμωση', 'ar': 'بارز', 'pl': 'Rzeźba', 'ro': 'Definit', 'hu': 'Szálkás'},
+    'filterGym': {'it': 'Palestra', 'en': 'Gym', 'es': 'Gimnasio', 'pt': 'Academia', 'fr': 'Salle', 'de': 'Gym', 'el': 'Γυμναστήριο', 'ar': 'الصالة', 'pl': 'Siłownia', 'ro': 'Sală', 'hu': 'Edzőterem'},
+    'filterBw': {'it': 'Bianco e nero', 'en': 'Black & white', 'es': 'Blanco y negro', 'pt': 'Preto e branco', 'fr': 'Noir et blanc', 'de': 'Schwarz-Weiß', 'el': 'Ασπρόμαυρο', 'ar': 'أبيض وأسود', 'pl': 'Czarno-białe', 'ro': 'Alb-negru', 'hu': 'Fekete-fehér'},
+    'exposure': {'it': 'Esposizione', 'en': 'Exposure', 'es': 'Exposición', 'pt': 'Exposição', 'fr': 'Exposition', 'de': 'Belichtung', 'el': 'Έκθεση', 'ar': 'التعريض', 'pl': 'Ekspozycja', 'ro': 'Expunere', 'hu': 'Expozíció'},
     'coachWeight': {'it': 'Segna il peso: guardiamo la tendenza.', 'en': 'Log your weight: we watch the trend.', 'es': 'Anota tu peso: miramos la tendencia.', 'pt': 'Anote seu peso: olhamos a tendência.', 'fr': 'Note ton poids : on suit la tendance.', 'de': 'Trag dein Gewicht ein: Der Trend zählt.', 'el': 'Γράψε το βάρος σου: κοιτάμε την τάση.', 'ar': 'سجّل وزنك: نتابع الاتجاه.', 'pl': 'Zapisz wagę: patrzymy na trend.', 'ro': 'Notează greutatea: urmărim tendința.', 'hu': 'Írd be a súlyod: a trendet figyeljük.'},
     'coachCount': {'it': 'Trovati: {n}. Tocca e te lo spiego.', 'en': 'Found: {n}. Tap one and I\'ll explain.', 'es': 'Encontrados: {n}. Toca uno y te lo explico.', 'pt': 'Encontrados: {n}. Toque e eu explico.', 'fr': 'Trouvés : {n}. Touche et je t\'explique.', 'de': 'Gefunden: {n}. Tippe, ich erkläre es dir.', 'el': 'Βρέθηκαν: {n}. Πάτα και σου εξηγώ.', 'ar': 'النتائج: {n}. المس وسأشرح لك.', 'pl': 'Znaleziono: {n}. Dotknij, a wyjaśnię.', 'ro': 'Găsite: {n}. Atinge și îți explic.', 'hu': 'Találat: {n}. Koppints, és elmagyarázom.'},
     'coachNone': {'it': 'Non lo trovo. Prova un altro nome.', 'en': 'Can\'t find it. Try another name.', 'es': 'No lo encuentro. Prueba otro nombre.', 'pt': 'Não encontrei. Tente outro nome.', 'fr': 'Introuvable. Essaie un autre nom.', 'de': 'Nicht gefunden. Versuch einen anderen Namen.', 'el': 'Δεν το βρίσκω. Δοκίμασε άλλο όνομα.', 'ar': 'لم أجده. جرّب اسمًا آخر.', 'pl': 'Nie znajduję. Spróbuj innej nazwy.', 'ro': 'Nu îl găsesc. Încearcă alt nume.', 'hu': 'Nem találom. Próbálj másik nevet.'},
@@ -812,6 +820,14 @@ class AppL {
   static String get coachUnlock => _t('coachUnlock');
   static String get coachCalendar => _t('coachCalendar');
   static String get coachWeight => _t('coachWeight');
+  static String get coachChoose => _t('coachChoose');
+  static String get coachMan => _t('coachMan');
+  static String get coachWoman => _t('coachWoman');
+  static String get filterNone => _t('filterNone');
+  static String get filterDefined => _t('filterDefined');
+  static String get filterGym => _t('filterGym');
+  static String get filterBw => _t('filterBw');
+  static String get exposure => _t('exposure');
   static String get coachCount => _t('coachCount');
   static String get coachNone => _t('coachNone');
   static String get coachNoData => _t('coachNoData');

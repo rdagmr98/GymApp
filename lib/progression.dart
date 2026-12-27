@@ -237,3 +237,24 @@ int renameDaysInHistory(Iterable history, Map<String, String> renamed) {
   }
   return n;
 }
+
+/// Miglioramento di [now] sulla volta scorsa ([before]), serie per serie come in Dettagli: la prima con la prima,
+/// la seconda con la seconda. Ritorna la serie salita di più e quella con cui si confronta; null se nessuna è salita.
+/// Con [record] la serie è sempre la migliore di oggi. Se la stessa serie non c'era, vale la migliore di allora.
+({double w, int r, double pw, int pr})? setGain(List now, List before, {bool record = false}) {
+  final b = bestSet(before), c = bestSet(now);
+  if (b == null || c == null) return null;
+  ({double w, int r, double pw, int pr})? out;
+  var top = 0.01;
+  for (var i = 0; i < now.length; i++) {
+    final s = bestSet([now[i]]);
+    if (s == null || (record && s.score < c.score)) continue;
+    final p = (i < before.length ? bestSet([before[i]]) : null) ?? b;
+    final gain = s.score - p.score;
+    if (gain > top) {
+      top = gain;
+      out = (w: s.w, r: s.r, pw: p.w, pr: p.r);
+    }
+  }
+  return out;
+}

@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:gym_app/app_l.dart';
+import 'package:gym_app/foto_filtro.dart';
 import 'package:gym_app/main.dart';
 
 Future<void> _loadTestFonts() async {
@@ -105,7 +106,9 @@ void main() {
   setUpAll(() async {
     TestWidgetsFlutterBinding.ensureInitialized();
     await _loadTestFonts();
-    SharedPreferences.setMockInitialValues({});
+    await caricaFiltro();
+    // misure della card da sola; col coach c'è il test in fondo
+    SharedPreferences.setMockInitialValues({'share_coach': false});
     AppL.setLang('it');
   });
 
@@ -597,7 +600,7 @@ void main() {
   });
 
   testWidgets('Menu laterale a 360 dp: righe leggibili, PNG', (WidgetTester tester) async {
-    SharedPreferences.setMockInitialValues({'onboarding_done': true, 'lang_chosen': true, 'coach_ciao': true});
+    SharedPreferences.setMockInitialValues({'onboarding_done': true, 'lang_chosen': true, 'coach_scelto': true});
     // plugin (AdMob, notifiche, wakelock) senza piattaforma: rispondono "ok, null"
     final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     messenger.allMessagesHandler = (channel, handler, message) async {
@@ -654,5 +657,44 @@ void main() {
     await attendi();
     expect(sc.isEndDrawerOpen, isTrue);
     expect(sc.isDrawerOpen, isFalse);
+  });
+
+  testWidgets('coach sulla card, foto col filtro, serie migliorata', (tester) async {
+    for (final (nome, donna, record) in [('uomo', false, false), ('donna', true, true)]) {
+      SharedPreferences.setMockInitialValues({'share_coach': true, 'share_filtro': 1});
+      coachDonna.value = donna;
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(_wrapSheet(testWorkoutShareSheet(
+        exercises: const [
+          {'exercise': 'bench-press', 'series': [{'w': 42.5, 'r': 10}, {'w': 42.5, 'r': 8}]},
+        ],
+        previousResults: const {
+          'bench-press': [{'w': 40.0, 'r': 10}, {'w': 42.5, 'r': 8}],
+        },
+        records: [if (record) (exercise: 'bench-press', w: 42.5, r: 10)],
+        durationMinutes: 58,
+        streak: 6,
+        accent: const Color(0xFF00F2FF),
+        streakDoneNames: const {'A'},
+        progressPercent: 2,
+        allSessionNames: const ['A', 'B'],
+      )));
+      await tester.pumpAndSettle();
+      expect(find.text('+2.5 kg'), findsOneWidget, reason: 'prima serie contro prima serie');
+      await _captureStoryPng(tester, 'build/share_previews/coach_$nome.png');
+      final st = tester.state(find.byWidgetPredicate((w) => '${w.runtimeType}' == '_WorkoutShareSheet')) as dynamic;
+      final dir = Platform.environment['FOTO'];
+      final bytes = (dir == null ? File('assets/coach_f/ciao.webp') : File('$dir/3.jpg')).readAsBytesSync();
+      st.setState(() => st.photo = bytes);
+      for (var i = 0; i < 6; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 60)));
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(tester.takeException(), isNull);
+      await _captureStoryPng(tester, 'build/share_previews/coach_${nome}_foto.png');
+    }
+    coachDonna.value = false;
   });
 }

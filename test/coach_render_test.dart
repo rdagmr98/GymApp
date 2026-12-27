@@ -101,6 +101,11 @@ void main() {
     testWidgets('benvenuto $tag', (tester) async {
       await pumpAt(tester, size, _app(const OnboardingScreen(), b: b), scale: scale);
       await foto(tester, 'benvenuto1');
+      // la scelta vale da subito, anche per le pagine dopo
+      await tester.tap(find.text(AppL.coachWoman));
+      await play(tester);
+      expect((await SharedPreferences.getInstance()).getBool('coach_donna'), isTrue);
+      await foto(tester, 'benvenuto1_f');
       for (final n in ['benvenuto2', 'benvenuto3']) {
         await tester.tap(find.text(AppL.nextBtn));
         await tester.pump();
@@ -154,14 +159,19 @@ void main() {
         for (final (g, w) in [(1, 60.0), (8, 65.0)])
           {'exercise': 'Bench Press', 'dayName': giorno.dayName, 'date': '2026-12-0${g}T18:00:00', 'session_id': 's$g', 'series': [{'s': 1, 'w': w, 'r': 10}]},
       ];
-      const visti = {'onboarding_done': true, 'lang_chosen': true, 'coach_ciao': true, 'coach_progressi': true, 'warmup_scelto': true};
+      const visti = {'onboarding_done': true, 'lang_chosen': true, 'coach_scelto': true, 'coach_progressi': true, 'warmup_scelto': true};
       Future<void> apri(Map<String, Object> altro) async {
         SharedPreferences.setMockInitialValues({...visti, ...altro, 'dark_mode': b == Brightness.dark});
         await pumpAt(tester, size, RepaintBoundary(key: _shotKey, child: ClientGymApp(key: UniqueKey())), scale: scale);
         await play(tester);
       }
 
+      // chi ha già l'app sceglie il coach una volta sola
+      await apri({'coach_scelto': false});
+      expect(find.text(AppL.coachChoose), findsOneWidget);
+      await foto(tester, 'scelta');
       await apri({});
+      expect(find.text(AppL.coachChoose), findsNothing);
       await foto(tester, 'home_vuota');
       await apri({'client_routine': jsonEncode([for (final d in settimana) d.toJson()]), 'client_history': jsonEncode(fatto)});
       await foto(tester, 'home4');
