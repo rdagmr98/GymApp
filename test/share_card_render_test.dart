@@ -597,7 +597,7 @@ void main() {
   });
 
   testWidgets('Menu laterale a 360 dp: righe leggibili, PNG', (WidgetTester tester) async {
-    SharedPreferences.setMockInitialValues({'onboarding_done': true, 'lang_chosen': true});
+    SharedPreferences.setMockInitialValues({'onboarding_done': true, 'lang_chosen': true, 'coach_ciao': true});
     // plugin (AdMob, notifiche, wakelock) senza piattaforma: rispondono "ok, null"
     final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     messenger.allMessagesHandler = (channel, handler, message) async {

@@ -236,6 +236,7 @@ const Map<String, String> _kBackup = {
   'confirm_series_enabled': 'b', 'show_weight_suggestion': 'b', 'progression_preset': 'b', 'use_pounds': 'b',
   'disable_weight_keyboard': 'b', 'dark_mode': 'b', 'weight_first_seen': 'b', 'warmup_scelto': 'b',
   'progression_asked': 'b', 'share_layout': 'i',
+  'coach_ciao': 'b', 'coach_progressi': 'b', 'coach_share_last': 's',
 };
 String? _tipoBackup(String k) => k.startsWith('last_session_date_') ? 's' : _kBackup[k];
 
@@ -1157,17 +1158,17 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   List<_OnboardingPage> get _pages => [
     _OnboardingPage(
-      icon: Icons.fitness_center_rounded,
+      coach: 'ciao',
       title: AppL.welcomeTitle,
-      text: AppL.onboardingWelcomeText,
+      text: AppL.coachHello,
     ),
     _OnboardingPage(
-      icon: Icons.list_alt_rounded,
+      coach: 'spiega',
       title: AppL.onboardingScheduleTitle,
       text: AppL.onboardingScheduleText,
     ),
     _OnboardingPage(
-      icon: Icons.timer_outlined,
+      coach: 'recupero',
       title: AppL.onboardingTrainTitle,
       text: AppL.onboardingTrainText,
       askName: true,
@@ -1179,6 +1180,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   Future<void> _completeOnboarding() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool('onboarding_done', true);
+    await prefs.setBool('coach_ciao', true); // si è già presentato qui
     // nome facoltativo: intestazione del menu, schede condivise, progressi mandati al coach
     if (_nameCtrl.text.trim().isNotEmpty) await prefs.setString('athlete_name', _nameCtrl.text.trim());
     if (!mounted) return;
@@ -1297,8 +1299,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(page.icon, size: 72, color: accent),
-            const SizedBox(height: 32),
+            _Coach(page.coach, height: MediaQuery.sizeOf(context).height * (page.askName ? 0.24 : 0.34)),
+            const SizedBox(height: 20),
             Text(
               page.title,
               textAlign: TextAlign.center,
@@ -1344,12 +1346,12 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 }
 
 class _OnboardingPage {
-  final IconData icon;
+  final String coach;
   final String title;
   final String text;
   final bool askName;
   const _OnboardingPage({
-    required this.icon,
+    required this.coach,
     required this.title,
     required this.text,
     this.askName = false,
@@ -5458,6 +5460,8 @@ class _ClientMainPageState extends State<ClientMainPage>
     _refreshWebDonationGate();
     _maybeShowIosInstallHint();
     WidgetsBinding.instance.addPostFrameCallback((_) => _checkMiuiWidget());
+    // chi aveva già l'app non ha visto il coach nel benvenuto: si presenta una volta qui
+    WidgetsBinding.instance.addPostFrameCallback((_) => coachUnaVolta(context, 'coach_ciao', 'ciao', AppL.coachHello));
     if (!kIsWeb) {
       // Handle widget play button warm-start (app already running)
       _gymFileChannel.setMethodCallHandler((call) async {
@@ -8059,7 +8063,7 @@ class _ClientMainPageState extends State<ClientMainPage>
   Future<bool?> _weightFirstNotice() => showDialog<bool>(
     context: context,
     builder: (c) => AlertDialog(
-      icon: Icon(Icons.fitness_center_rounded, color: appAccentNotifier.value),
+      icon: const _Coach('spiega', height: 170),
       title: Text(AppL.weightFirstTitle, textAlign: TextAlign.center),
       content: Text(AppL.weightFirstBody.replaceAll('{p}', AppL.progressionMode)),
       actions: [
@@ -12299,7 +12303,7 @@ class _WorkoutEngineState extends State<WorkoutEngine>
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         title: Column(
           children: [
-            Icon(Icons.emoji_events, color: Colors.amber, size: 52),
+            const _Coach('fine', height: 170),
             SizedBox(height: 8),
             Text(
               AppL.demoCompleteTitle,
@@ -12345,7 +12349,9 @@ class _WorkoutEngineState extends State<WorkoutEngine>
   // Pubblicità e promemoria donazione a fine allenamento; il riepilogo è già la schermata del motore.
   void _afterFinish() {
     void unlock() {
-      if (mounted) setState(() => _unlockReady = true);
+      if (!mounted) return;
+      setState(() => _unlockReady = true);
+      _invitaACondividere();
     }
     if (!kIsWeb) {
       // lo storico contiene già questo allenamento
@@ -12364,6 +12370,22 @@ class _WorkoutEngineState extends State<WorkoutEngine>
         context,
         record: sessionRecords(widget.history, _allCompletedExercises, _sessionId).isNotEmpty,
       );
+    }
+  }
+
+  /// Dopo un record, al massimo ogni due settimane, il coach propone la sharecard (sul web non c'è).
+  Future<void> _invitaACondividere() async {
+    if (kIsWeb || widget.demoMode) return;
+    if (sessionRecords(widget.history, _allCompletedExercises, _sessionId).isEmpty) return;
+    final prefs = await SharedPreferences.getInstance();
+    final last = DateTime.tryParse(prefs.getString('coach_share_last') ?? '');
+    if (last != null && DateTime.now().difference(last).inDays < 14) return;
+    await Future<void>.delayed(const Duration(milliseconds: 2500)); // prima si guarda il riepilogo
+    if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
+    await prefs.setString('coach_share_last', DateTime.now().toIso8601String());
+    if (!mounted) return;
+    if (await coachDialog(context, 'condividi', AppL.coachShare, ok: AppL.share, no: AppL.coachLinkNo) && mounted) {
+      await _shareWorkoutResult(context);
     }
   }
 
@@ -12449,31 +12471,26 @@ class _WorkoutEngineState extends State<WorkoutEngine>
         child: Stack(
           children: [
             Positioned.fill(child: _recapCollage()),
-            const Positioned.fill(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              // la sfumatura segue l'altezza del testo: il titolo bianco non finisce mai sulla GIF chiara
+              child: Container(
+                padding: const EdgeInsets.fromLTRB(14, 36, 14, 14),
+                decoration: const BoxDecoration(
                   gradient: LinearGradient(
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
-                    stops: [0.35, 1],
-                    colors: [Colors.transparent, Color(0xE6000000)],
+                    stops: [0, 0.3, 1],
+                    colors: [Colors.transparent, Color(0xB3000000), Color(0xE6000000)],
                   ),
                 ),
-              ),
-            ),
-            Positioned(
-              left: 14,
-              right: 14,
-              bottom: 14,
-              child: Row(
+                child: Row(
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  Icon(
-                    records.isEmpty ? Icons.check_circle_rounded : Icons.emoji_events_rounded,
-                    size: 28,
-                    color: primary,
-                  ),
-                  const SizedBox(width: 10),
+                  _Coach('fine', height: MediaQuery.textScalerOf(context).scale(1) > 1.15 ? 90 : 124),
+                  const SizedBox(width: 6),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -12501,10 +12518,22 @@ class _WorkoutEngineState extends State<WorkoutEngine>
                             fontWeight: FontWeight.w600,
                           ),
                         ),
+                        const SizedBox(height: 6),
+                        Text(
+                          records.isNotEmpty
+                              ? AppL.coachRecord
+                              : improved.isNotEmpty
+                              ? AppL.coachBetter.replaceAll('{n}', '${improved.length}')
+                              : AppL.coachSame,
+                          maxLines: 3,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(color: Colors.white, fontSize: 13.5, fontWeight: FontWeight.w600, height: 1.25),
+                        ),
                       ],
                     ),
                   ),
                 ],
+                ),
               ),
             ),
           ],
@@ -13250,6 +13279,7 @@ class _WorkoutEngineState extends State<WorkoutEngine>
                     _TapHere(
                       on: widget.demoMode,
                       hint: AppL.demoGuideReady,
+                      coach: 'ciao',
                       child: SizedBox(
                         height: 56,
                         child: ElevatedButton.icon(
@@ -14013,7 +14043,7 @@ class _WorkoutEngineState extends State<WorkoutEngine>
       ),
     );
     overlay.insert(entry);
-    Future.delayed(const Duration(milliseconds: 1800), () {
+    Future.delayed(const Duration(milliseconds: 4300), () {
       if (entry.mounted) entry.remove();
     });
   }
@@ -15574,6 +15604,7 @@ class _WorkoutEngineState extends State<WorkoutEngine>
                                       on: widget.demoMode,
                                       radius: 50,
                                       hint: AppL.demoGuideRest,
+                                      coach: 'recupero',
                                       child: GestureDetector(
                                         onTap: _skipRest,
                                         child: Container(
@@ -15851,6 +15882,63 @@ class _UnlockBadgeState extends State<_UnlockBadge> with SingleTickerProviderSta
   }
 }
 
+// --- COACH: la mascotte. Clip in assets/coach: ciao, spiega, peso, reps, recupero, record, fine, condividi ---
+class _Coach extends StatelessWidget {
+  final String clip;
+  final double height;
+  const _Coach(this.clip, {required this.height});
+  @override
+  Widget build(BuildContext context) => Image.asset(
+        'assets/coach/$clip.webp',
+        height: height,
+        width: height * 3 / 4,
+        excludeFromSemantics: true,
+        errorBuilder: (_, __, ___) => SizedBox(height: height, width: height * 3 / 4),
+      );
+}
+
+/// Il coach dice una cosa: true se si tocca il pulsante principale.
+Future<bool> coachDialog(BuildContext context, String clip, String testo, {String? ok, String? no}) async =>
+    await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _Coach(clip, height: scala.min(230, MediaQuery.sizeOf(c).height * 0.32)),
+              const SizedBox(height: 14),
+              Text(testo, textAlign: TextAlign.center, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, height: 1.35)),
+              const SizedBox(height: 18),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: appAccentNotifier.value,
+                    foregroundColor: Colors.black,
+                    padding: const EdgeInsets.symmetric(vertical: 13),
+                  ),
+                  onPressed: () => Navigator.pop(c, true),
+                  child: Text(ok ?? AppL.gotIt),
+                ),
+              ),
+              if (no != null) TextButton(onPressed: () => Navigator.pop(c, false), child: Text(no)),
+            ],
+          ),
+        ),
+      ),
+    ) ??
+    false;
+
+/// Spiegazione della prima volta: [pref] ricorda che è già stata vista.
+Future<void> coachUnaVolta(BuildContext context, String pref, String clip, String testo) async {
+  final prefs = await SharedPreferences.getInstance();
+  // se sopra c'è già un'altra schermata o un avviso, si ripresenta la volta dopo
+  if ((prefs.getBool(pref) ?? false) || !context.mounted || ModalRoute.of(context)?.isCurrent != true) return;
+  await prefs.setBool(pref, true);
+  if (context.mounted) await coachDialog(context, clip, testo);
+}
+
 // --- SUGGESTION OVERLAY MODAL ---
 class _SuggestionOverlay extends StatefulWidget {
   final bool isWeight;
@@ -15901,14 +15989,9 @@ class _SuggestionOverlayState extends State<_SuggestionOverlay> with SingleTicke
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Container(
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(color: accent.withAlpha(30), shape: BoxShape.circle),
-                        child: Icon(
-                          widget.isWeight ? Icons.trending_up_rounded : Icons.add_rounded,
-                          color: accent,
-                          size: 26,
-                        ),
+                      _Coach(
+                        widget.isWeight ? 'peso' : 'reps',
+                        height: scala.min(230, MediaQuery.sizeOf(context).height * 0.32),
                       ),
                       const SizedBox(height: 14),
                       Text(
@@ -15961,8 +16044,8 @@ class _RecordOverlayState extends State<_RecordOverlay> with SingleTickerProvide
   @override
   void initState() {
     super.initState();
-    // il chiamante rimuove l'entry a 1800 ms: uscita animata poco prima
-    Future.delayed(const Duration(milliseconds: 1500), () {
+    // il chiamante rimuove l'entry a 4300 ms, quando il coach è diventato coppa: uscita animata poco prima
+    Future.delayed(const Duration(milliseconds: 4000), () {
       if (mounted) _ctrl.reverse();
     });
   }
@@ -16000,8 +16083,8 @@ class _RecordOverlayState extends State<_RecordOverlay> with SingleTickerProvide
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(Icons.emoji_events_rounded, color: gold, size: 28),
-                      const SizedBox(width: 12),
+                      const _Coach('record', height: 92),
+                      const SizedBox(width: 10),
                       Flexible(
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
@@ -16009,6 +16092,7 @@ class _RecordOverlayState extends State<_RecordOverlay> with SingleTickerProvide
                           children: [
                             Text(
                               AppL.newPersonalRecord,
+                              maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
                                 color: dark ? Colors.white : Colors.black87,
@@ -17808,6 +17892,13 @@ Widget testProgressPage({required List<dynamic> history, List<WorkoutDay> routin
     );
 
 @visibleForTesting
+Widget testSuggestionOverlay({required bool isWeight}) =>
+    _SuggestionOverlay(isWeight: isWeight, targetReps: 10, onDismiss: () {});
+
+@visibleForTesting
+Widget testRecordOverlay() => _RecordOverlay(lang: 'it', onDone: () {});
+
+@visibleForTesting
 Widget testWorkoutShareSheet({
   required List<Map<String, dynamic>> exercises,
   Map<String, List<Map<String, dynamic>>> previousResults = const {},
@@ -18749,7 +18840,8 @@ class _TapHere extends StatefulWidget {
   final Widget child;
   final String? hint; // testo sopra il bersaglio
   final bool swipe; // ruota: mano che scorre su e giù; altrimenti freccia verso il tasto
-  const _TapHere({required this.on, required this.child, this.radius = 16, this.hint, this.swipe = false});
+  final String coach; // clip del coach sopra il testo
+  const _TapHere({required this.on, required this.child, this.radius = 16, this.hint, this.swipe = false, this.coach = 'spiega'});
 
   @override
   State<_TapHere> createState() => _TapHereState();
@@ -18838,10 +18930,18 @@ class _TapHereState extends State<_TapHere> with SingleTickerProviderStateMixin 
                           borderRadius: BorderRadius.circular(12),
                           border: Border.all(color: accent, width: 1.5),
                         ),
-                        child: Text(widget.hint!,
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                                color: dark ? Colors.white : Colors.black87, fontSize: 13, height: 1.3)),
+                        // il coach sta nel riquadro: sopra la GIF dell'esercizio si confonderebbe
+                        child: LayoutBuilder(builder: (_, box) {
+                          final largo = box.maxWidth > 230;
+                          final testo = Text(widget.hint!,
+                              textAlign: largo ? TextAlign.start : TextAlign.center,
+                              style: TextStyle(
+                                  color: dark ? Colors.white : Colors.black87, fontSize: 13, height: 1.3));
+                          final coach = _Coach(widget.coach, height: largo ? 110 : 90);
+                          return largo
+                              ? Row(children: [coach, const SizedBox(width: 6), Expanded(child: testo)])
+                              : Column(mainAxisSize: MainAxisSize.min, children: [coach, testo]);
+                        }),
                       ),
                     if (!widget.swipe)
                       Transform.translate(
@@ -20544,6 +20644,9 @@ class _OverallProgressPageState extends State<_OverallProgressPage> {
     SharedPreferences.getInstance().then((p) {
       if (mounted) setState(() => _pesi = leggiPesi(p.getString('body_weight')));
     });
+    if (widget.history.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => coachUnaVolta(context, 'coach_progressi', 'spiega', AppL.onboardingProgressText));
+    }
   }
 
   void _setTab(int t) {

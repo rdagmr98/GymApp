@@ -68,7 +68,7 @@ void main() {
   });
 
   testWidgets('Progressi: fermi in testa, chip accanto al nome, card del singolo esercizio animata', (t) async {
-    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({'coach_progressi': true});
     AppL.setLang('it');
     await t.binding.setSurfaceSize(const Size(344, 882));
     addTearDown(() => t.binding.setSurfaceSize(null));
