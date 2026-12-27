@@ -6959,7 +6959,7 @@ class _ClientMainPageState extends State<ClientMainPage>
               if (kIsWeb && _currentIndex == 0) _buildWebDonationBanner(),
               // streak in vista sulle sezioni di allenamento; Progressi ha la sua
               if (myRoutine.isNotEmpty && _currentIndex <= 2)
-                Padding(padding: const EdgeInsets.fromLTRB(16, 10, 16, 0), child: _buildStreakBanner()),
+                Padding(padding: const EdgeInsets.fromLTRB(16, 10, 16, 0), child: _buildCoachStreak()),
               Expanded(
                 // Swipe da qualunque punto (il bordo è del gesto indietro di Android); grafici e filtri che
                 // scorrono di lato hanno la precedenza. Non drawerEdgeDragWidth: con due menu si rubano il gesto
@@ -7119,23 +7119,13 @@ class _ClientMainPageState extends State<ClientMainPage>
       builder: (_, box) {
         // ponytail: alta quanto intestazione + una fila di GIF; il resto va ai riquadri
         const heroH = 172.0;
-        const coachH = 136.0;
-        final tilesH = scala.max(320.0, box.maxHeight - heroH - coachH - 46);
-        final oggi = DateTime.now().toIso8601String().substring(0, 10);
+        final tilesH = scala.max(350.0, box.maxHeight - heroH - 42);
         return SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               if (day != null) ...[
-                // il coach presenta la card qui sotto
-                if (_resumeDay != null)
-                  _CoachDice('spiega', AppL.coachResume, height: coachH)
-                else if (history.any((h) => h is Map && '${h['date']}'.startsWith(oggi)))
-                  _CoachDice('fine', AppL.coachRest, height: coachH)
-                else
-                  _CoachDice('ciao', AppL.coachToday, height: coachH),
-                const SizedBox(height: 4),
                 _trainDayCard(day, heroH, suggested, accent),
               ] else
                 _buildTrainPage(),
@@ -7144,9 +7134,11 @@ class _ClientMainPageState extends State<ClientMainPage>
                 height: tilesH,
                 child: Column(
                   children: [
-                    Expanded(child: tile(2, Icons.view_list_rounded, AppL.mySchedule, AppL.chooseAndStartShort, collage(dayImgs))),
+                    // lo spazio del coach lo cedono Progressi ed Esercizi, non la scheda (utente 2026-12-27)
+                    Expanded(flex: 4, child: tile(2, Icons.view_list_rounded, AppL.mySchedule, AppL.chooseAndStartShort, collage(dayImgs))),
                     const SizedBox(height: 12),
                     Expanded(
+                      flex: 3,
                       child: Row(children: [
                         Expanded(child: tile(3, Icons.bar_chart_rounded, AppL.progress, AppL.chartsAndRecords, progressVisual)),
                         const SizedBox(width: 12),
@@ -7182,7 +7174,32 @@ class _ClientMainPageState extends State<ClientMainPage>
     );
   }
 
-  /// Streak fissa sopra entrambe le schede: badge dei giorni fatti nel microciclo.
+  /// Intestazione fissa di home e scheda: il coach con accanto streak e fumetto; resta lì quando si scorre.
+  Widget _buildCoachStreak() {
+    final oggi = DateTime.now().toIso8601String().substring(0, 10);
+    final (clip, testo) = _currentIndex != 0
+        ? ('spiega', AppL.coachPick)
+        : _resumeDay != null
+            ? ('spiega', AppL.coachResume)
+            : history.any((h) => h is Map && '${h['date']}'.startsWith(oggi))
+                ? ('fine', AppL.coachRest)
+                : ('ciao', AppL.coachToday);
+    return Row(
+      children: [
+        _Coach(clip, height: (MediaQuery.sizeOf(context).height * 0.16).clamp(100.0, 136.0)),
+        const SizedBox(width: 6),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [_buildStreakBanner(), const SizedBox(height: 8), _Fumetto(testo)],
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// Streak: badge dei giorni fatti nel microciclo.
   Widget _buildStreakBanner() {
     return GestureDetector(
       onTap: _showStreakInfo,
@@ -8522,12 +8539,6 @@ class _ClientMainPageState extends State<ClientMainPage>
     final suggestedName = _suggestedWorkoutName();
     return CustomScrollView(
       slivers: [
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-            child: _CoachDice('spiega', AppL.coachPick, height: 120),
-          ),
-        ),
         // ponytail: le card si dividono l'altezza sotto l'intestazione e riempiono la pagina; sotto i 118 scorrono
         SliverLayoutBuilder(
           builder: (ctx, sc) {
@@ -8535,7 +8546,7 @@ class _ClientMainPageState extends State<ClientMainPage>
             final free = sc.viewportMainAxisExtent - sc.precedingScrollExtent - 112 - (n - 1) * 10;
             final h = (free / n).clamp(118.0, 200.0);
             return SliverPadding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
               sliver: SliverList(
                 delegate: SliverChildBuilderDelegate(
                   (_, i) => Padding(
