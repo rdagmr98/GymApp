@@ -2,7 +2,7 @@ name: gym_app
 description: "GymApp - Track your workouts, build your own schedule"
 publish_to: 'none'
 
-version: 2.0.0+129
+version: 2.0.0+130
 
 environment:
   sdk: ^3.10.4
@@ -38,6 +38,7 @@ flutter:
     - assets/muscle/
     - assets/gif/
     - assets/coach/
+    - assets/spiega/
     - assets/icon_client.png
 
 flutter_launcher_icons:

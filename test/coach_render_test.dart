@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:gym_app/app_l.dart';
+import 'package:gym_app/gif_exercise_catalog.dart';
 import 'package:gym_app/main.dart';
 
 // Il coach in ogni schermata in cui compare, su Fold esterno, Fold interno e 320 dp con testo 1.3: niente overflow. PNG in build/coach_previews/.
@@ -138,9 +139,15 @@ void main() {
     });
 
     final giorno = WorkoutDay(dayName: 'Petto · Tricipiti', exercises: [
-      ExerciseConfig(name: 'Bench Press', targetSets: 3, repsList: [10, 10, 10], recoveryTime: 90, gifFilename: 'barbell-bench-press'),
-      ExerciseConfig(name: 'Squat', targetSets: 3, repsList: [10, 10, 10], recoveryTime: 90, gifFilename: 'barbell-full-squat'),
+      ExerciseConfig(name: 'Bench Press', targetSets: 3, repsList: [10, 10, 10], recoveryTime: 90, gifFilename: 'bench-press'),
+      ExerciseConfig(name: 'Squat', targetSets: 3, repsList: [10, 10, 10], recoveryTime: 90),
     ]);
+    // scheda vera: quattro giorni, da 3 a 11 esercizi
+    final nomi = [for (final e in kGifCatalog.take(11)) e];
+    final settimana = [
+      for (final (n, q) in [('Petto · Tricipiti', 7), ('Dorso · Bicipiti', 6), ('Gambe', 11), ('Spalle e addome', 3)])
+        WorkoutDay(dayName: n, exercises: [for (final e in nomi.take(q)) ExerciseConfig(name: e.name, targetSets: 3, repsList: [10, 10, 10], recoveryTime: 90, gifFilename: e.gifSlug)]),
+    ];
 
     testWidgets('home e sezioni $tag', (tester) async {
       final fatto = [
@@ -156,6 +163,11 @@ void main() {
 
       await apri({});
       await foto(tester, 'home_vuota');
+      await apri({'client_routine': jsonEncode([for (final d in settimana) d.toJson()]), 'client_history': jsonEncode(fatto)});
+      await foto(tester, 'home4');
+      await tester.tap(find.text(AppL.mySchedule).first);
+      await play(tester);
+      await foto(tester, 'scheda4');
       await apri({'client_routine': jsonEncode([giorno.toJson()]), 'client_history': jsonEncode(fatto)});
       expect(find.text(AppL.coachToday), findsOneWidget);
       await foto(tester, 'home');
@@ -219,6 +231,32 @@ void main() {
       }
       await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(seconds: 5));
+    });
+
+    testWidgets('dettaglio in altre lingue $tag', (tester) async {
+      addTearDown(() => AppL.setLang('it'));
+      for (final l in ['de', 'ar']) {
+        AppL.setLang(l);
+        late BuildContext ctx;
+        await pumpAt(tester, size, _app(Scaffold(key: UniqueKey(), body: Builder(builder: (c) { ctx = c; return const SizedBox.expand(); })), b: b), scale: scale);
+        await tester.runAsync(() => rootBundle.loadString('assets/spiega/$l.json')); // resta in cache: niente attesa nel dettaglio
+        showExerciseDetail(ctx, name: 'Bench Press', gifFilename: 'barbell-bench-press');
+        await play(tester);
+        await tester.dragFrom(Offset(size.width / 2, size.height * 0.7), const Offset(0, -300));
+        await play(tester);
+        final avanti = find.byIcon(Icons.arrow_forward_rounded);
+        await tester.ensureVisible(avanti);
+        await play(tester);
+        await foto(tester, 'dettaglio_$l');
+        while (find.textContaining(AppL.tips).evaluate().isEmpty) {
+          await tester.tap(avanti);
+          await tester.pump();
+          expect(tester.takeException(), isNull, reason: '$l $tag');
+        }
+        Navigator.pop(ctx);
+        await play(tester);
+      }
+      await tester.pumpWidget(const SizedBox());
     });
 
     testWidgets('pronto e recupero $tag', (tester) async {

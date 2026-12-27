@@ -1169,6 +1169,14 @@ final List<ExerciseInfo> kAllExercises = () {
   ];
 }();
 
+/// La voce di [kAllExercises] per [e]: una GIF doppione ne resta fuori, vale la voce italiana con la stessa animazione o nome.
+ExerciseInfo canonicalExercise(ExerciseInfo e) => kAllExercises.contains(e)
+    ? e
+    : kAllExercises.firstWhere(
+        (x) => _fold(x.gifSlug) == _fold(e.gifSlug) || _fold(x.name) == _fold(e.name),
+        orElse: () => e,
+      );
+
 /// Muscolo principale ridotto a una chiave, dalle diciture diverse dei due cataloghi.
 /// null = niente alternative sensate (mobilità, cardio, collo, corpo intero).
 String? muscleKey(String muscle) {
