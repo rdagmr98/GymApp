@@ -13528,8 +13528,8 @@ class _Coach extends StatelessWidget {
     'recupero': 248 / 468, 'record': 244 / 468, 'fine': 311 / 468, 'condividi': 242 / 468,
   };
   static const _latoDonna = <String, double>{
-    'ciao': 278 / 482, 'spiega': 255 / 482, 'peso': 378 / 494, 'reps': 329 / 482,
-    'recupero': 248 / 482, 'record': 244 / 482, 'fine': 294 / 482, 'condividi': 240 / 482,
+    'ciao': 227 / 469, 'spiega': 196 / 469, 'peso': 257 / 469, 'reps': 329 / 469,
+    'recupero': 248 / 469, 'record': 244 / 469, 'fine': 247 / 469, 'condividi': 186 / 469,
   };
   static double lato(String clip, bool donna) => (donna ? _latoDonna : _lato)[clip]!;
   static String asset(String clip, bool donna) => 'assets/${donna ? 'coach_f' : 'coach'}/$clip.webp';
