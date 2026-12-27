@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -134,6 +135,53 @@ void main() {
       await coachUnaVolta(ctx, 'coach_ciao', 'condividi', AppL.coachShare);
       await tester.pump(const Duration(seconds: 1));
       expect(find.text(AppL.coachShare), findsNothing);
+    });
+
+    final giorno = WorkoutDay(dayName: 'Petto · Tricipiti', exercises: [
+      ExerciseConfig(name: 'Bench Press', targetSets: 3, repsList: [10, 10, 10], recoveryTime: 90, gifFilename: 'barbell-bench-press'),
+      ExerciseConfig(name: 'Squat', targetSets: 3, repsList: [10, 10, 10], recoveryTime: 90, gifFilename: 'barbell-full-squat'),
+    ]);
+
+    testWidgets('home e sezioni $tag', (tester) async {
+      final fatto = [
+        for (final (g, w) in [(1, 60.0), (8, 65.0)])
+          {'exercise': 'Bench Press', 'dayName': giorno.dayName, 'date': '2026-12-0${g}T18:00:00', 'session_id': 's$g', 'series': [{'s': 1, 'w': w, 'r': 10}]},
+      ];
+      const visti = {'onboarding_done': true, 'lang_chosen': true, 'coach_ciao': true, 'coach_progressi': true, 'warmup_scelto': true};
+      Future<void> apri(Map<String, Object> altro) async {
+        SharedPreferences.setMockInitialValues({...visti, ...altro, 'dark_mode': b == Brightness.dark});
+        await pumpAt(tester, size, RepaintBoundary(key: _shotKey, child: ClientGymApp(key: UniqueKey())), scale: scale);
+        await play(tester);
+      }
+
+      await apri({});
+      await foto(tester, 'home_vuota');
+      await apri({'client_routine': jsonEncode([giorno.toJson()]), 'client_history': jsonEncode(fatto)});
+      expect(find.text(AppL.coachToday), findsOneWidget);
+      await foto(tester, 'home');
+      for (final (n, t) in [('scheda', AppL.mySchedule), ('progressi', AppL.progress), ('esercizi', AppL.exercises)]) {
+        await tester.ensureVisible(find.text(t).first);
+        await tester.pump();
+        await tester.tap(find.text(t).first);
+        await play(tester);
+        await foto(tester, n);
+        await tester.tap(find.byIcon(Icons.arrow_back_rounded));
+        await play(tester);
+      }
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 5));
+    });
+
+    testWidgets('pronto e recupero $tag', (tester) async {
+      await pumpAt(tester, size, _app(WorkoutEngine(day: giorno, history: const [], onDone: (_) {}), b: b), scale: scale);
+      await foto(tester, 'pronto');
+      final dynamic st = tester.state(find.byType(WorkoutEngine));
+      // ignore: avoid_dynamic_calls
+      st.setState(() => st.isRestingFullScreen = true);
+      await play(tester);
+      await foto(tester, 'recupero');
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 5));
     });
 
     testWidgets('prova guidata $tag', (tester) async {

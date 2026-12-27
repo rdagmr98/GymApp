@@ -1299,8 +1299,6 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            _Coach(page.coach, height: MediaQuery.sizeOf(context).height * (page.askName ? 0.24 : 0.34)),
-            const SizedBox(height: 20),
             Text(
               page.title,
               textAlign: TextAlign.center,
@@ -1311,14 +1309,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 letterSpacing: -0.5,
               ),
             ),
-            const SizedBox(height: 16),
-            Text(
-              page.text,
-              textAlign: TextAlign.center,
-              style: TextStyle(color: dark ? Colors.white60 : Colors.black54, fontSize: 16, height: 1.6),
-            ),
+            const SizedBox(height: 18),
+            _CoachDice.sotto(page.coach, page.text, height: MediaQuery.sizeOf(context).height * (page.askName ? 0.3 : 0.44)),
             if (page.askName) ...[
-              const SizedBox(height: 32),
+              const SizedBox(height: 20),
               TextField(
                 controller: _nameCtrl,
                 textAlign: TextAlign.center,
@@ -7015,7 +7009,6 @@ class _ClientMainPageState extends State<ClientMainPage>
   Widget _buildHomePage() {
     final accent = appAccentNotifier.value;
     final dark = _isDarkCtx(context);
-    final muted = dark ? Colors.white54 : Colors.black54;
     final suggested = _suggestedWorkoutName();
     final want = _resumeDay?.dayName ?? suggested;
     final WorkoutDay? day = myRoutine.isEmpty
@@ -7126,18 +7119,23 @@ class _ClientMainPageState extends State<ClientMainPage>
       builder: (_, box) {
         // ponytail: alta quanto intestazione + una fila di GIF; il resto va ai riquadri
         const heroH = 172.0;
-        final tilesH = scala.max(320.0, box.maxHeight - heroH - 70);
+        const coachH = 136.0;
+        final tilesH = scala.max(320.0, box.maxHeight - heroH - coachH - 46);
+        final oggi = DateTime.now().toIso8601String().substring(0, 10);
         return SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               if (day != null) ...[
-                Text(
-                  (_resumeDay != null ? AppL.resumeWorkoutYes : AppL.todaysWorkout).toUpperCase(),
-                  style: TextStyle(color: muted, fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 1.2),
-                ),
-                const SizedBox(height: 8),
+                // il coach presenta la card qui sotto
+                if (_resumeDay != null)
+                  _CoachDice('spiega', AppL.coachResume, height: coachH)
+                else if (history.any((h) => h is Map && '${h['date']}'.startsWith(oggi)))
+                  _CoachDice('fine', AppL.coachRest, height: coachH)
+                else
+                  _CoachDice('ciao', AppL.coachToday, height: coachH),
+                const SizedBox(height: 4),
                 _trainDayCard(day, heroH, suggested, accent),
               ] else
                 _buildTrainPage(),
@@ -8060,18 +8058,8 @@ class _ClientMainPageState extends State<ClientMainPage>
   }
 
   // Avviso a chi aggiorna: true = vuole la prova guidata
-  Future<bool?> _weightFirstNotice() => showDialog<bool>(
-    context: context,
-    builder: (c) => AlertDialog(
-      icon: const _Coach('spiega', height: 170),
-      title: Text(AppL.weightFirstTitle, textAlign: TextAlign.center),
-      content: Text(AppL.weightFirstBody.replaceAll('{p}', AppL.progressionMode)),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(c, true), child: Text(AppL.tutorialStartDemo)),
-        FilledButton(onPressed: () => Navigator.pop(c, false), child: Text(AppL.gotIt)),
-      ],
-    ),
-  );
+  Future<bool> _weightFirstNotice() async =>
+      await coachDialog(context, 'spiega', AppL.weightFirstBody, no: AppL.tutorialStartDemo) == false;
 
   /// true = Impostata, false = Suggerita, null = chiuso senza scegliere (resta com'è).
   Future<bool?> _askProgressionMode() {
@@ -8154,7 +8142,7 @@ class _ClientMainPageState extends State<ClientMainPage>
     if (!(prefs.getBool('weight_first_seen') ?? false)) {
       await prefs.setBool('weight_first_seen', true);
       if (!mounted) return;
-      final demo = history.isEmpty ? !kIsWeb : await _weightFirstNotice() == true;
+      final demo = history.isEmpty ? !kIsWeb : await _weightFirstNotice();
       if (demo && mounted) await runWorkoutDemo(context);
       if (!mounted) return;
     }
@@ -8503,18 +8491,8 @@ class _ClientMainPageState extends State<ClientMainPage>
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.fitness_center, color: accent.withAlpha(80), size: 64),
+            _CoachDice.sotto('ciao', AppL.coachFirstPlan, height: scala.min(260, MediaQuery.sizeOf(context).height * 0.32)),
             const SizedBox(height: 16),
-            Text(
-              AppL.noScheduleLoaded,
-              style: TextStyle(color: _isDarkCtx(context) ? Colors.white60 : Colors.black54, fontSize: 16),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              AppL.createFirstSchedule,
-              style: TextStyle(color: _isDarkCtx(context) ? Colors.white60 : Colors.black54, fontSize: 13),
-            ),
-            const SizedBox(height: 20),
             // avvio rapido: un programma pronto (o una scheda ricevuta) e subito ad allenarsi
             ElevatedButton.icon(
               onPressed: () => _apriCostruttoreScheda(modelli: true),
@@ -8544,6 +8522,12 @@ class _ClientMainPageState extends State<ClientMainPage>
     final suggestedName = _suggestedWorkoutName();
     return CustomScrollView(
       slivers: [
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+            child: _CoachDice('spiega', AppL.coachPick, height: 120),
+          ),
+        ),
         // ponytail: le card si dividono l'altezza sotto l'intestazione e riempiono la pagina; sotto i 118 scorrono
         SliverLayoutBuilder(
           builder: (ctx, sc) {
@@ -8551,7 +8535,7 @@ class _ClientMainPageState extends State<ClientMainPage>
             final free = sc.viewportMainAxisExtent - sc.precedingScrollExtent - 112 - (n - 1) * 10;
             final h = (free / n).clamp(118.0, 200.0);
             return SliverPadding(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
               sliver: SliverList(
                 delegate: SliverChildBuilderDelegate(
                   (_, i) => Padding(
@@ -12294,52 +12278,9 @@ class _WorkoutEngineState extends State<WorkoutEngine>
     }));
   }
 
-  void _showDemoRecapDialog() {
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (c) => AlertDialog(
-        backgroundColor: _isDarkCtx(context) ? const Color(0xFF1C1C1E) : Colors.white,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: Column(
-          children: [
-            const _Coach('fine', height: 170),
-            SizedBox(height: 8),
-            Text(
-              AppL.demoCompleteTitle,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: _isDarkCtx(context) ? Colors.white : Colors.black87,
-                fontWeight: FontWeight.bold,
-                fontSize: 18,
-              ),
-            ),
-          ],
-        ),
-        content: Text(
-          AppL.demoCompleteBody,
-          style: TextStyle(color: _isDarkCtx(context) ? Colors.white70 : Colors.black87, fontSize: 14),
-          textAlign: TextAlign.center,
-        ),
-        actionsAlignment: MainAxisAlignment.center,
-        actions: [
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.amber,
-              foregroundColor: Colors.black,
-            ),
-            onPressed: () {
-              Navigator.pop(c);
-              Navigator.pop(context);
-            },
-            child: Text(
-              AppL.startRealWorkout,
-              style: TextStyle(fontWeight: FontWeight.bold),
-            ),
-          ),
-        ],
-      ),
-    );
+  Future<void> _showDemoRecapDialog() async {
+    await coachDialog(context, 'fine', AppL.demoCompleteBody, ok: AppL.startRealWorkout);
+    if (mounted) Navigator.pop(context);
   }
 
   bool _finished = false;
@@ -12384,7 +12325,7 @@ class _WorkoutEngineState extends State<WorkoutEngine>
     if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
     await prefs.setString('coach_share_last', DateTime.now().toIso8601String());
     if (!mounted) return;
-    if (await coachDialog(context, 'condividi', AppL.coachShare, ok: AppL.share, no: AppL.coachLinkNo) && mounted) {
+    if (await coachDialog(context, 'condividi', AppL.coachShare, ok: AppL.share, no: AppL.coachLinkNo) == true && mounted) {
       await _shareWorkoutResult(context);
     }
   }
@@ -12489,7 +12430,7 @@ class _WorkoutEngineState extends State<WorkoutEngine>
                 child: Row(
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  _Coach('fine', height: MediaQuery.textScalerOf(context).scale(1) > 1.15 ? 90 : 124),
+                  _Coach('fine', height: MediaQuery.textScalerOf(context).scale(1) > 1.15 ? 110 : 160),
                   const SizedBox(width: 6),
                   Expanded(
                     child: Column(
@@ -12518,16 +12459,14 @@ class _WorkoutEngineState extends State<WorkoutEngine>
                             fontWeight: FontWeight.w600,
                           ),
                         ),
-                        const SizedBox(height: 6),
-                        Text(
+                        const SizedBox(height: 8),
+                        _Fumetto(
                           records.isNotEmpty
                               ? AppL.coachRecord
                               : improved.isNotEmpty
                               ? AppL.coachBetter.replaceAll('{n}', '${improved.length}')
                               : AppL.coachSame,
-                          maxLines: 3,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(color: Colors.white, fontSize: 13.5, fontWeight: FontWeight.w600, height: 1.25),
+                          size: 14,
                         ),
                       ],
                     ),
@@ -12590,9 +12529,9 @@ class _WorkoutEngineState extends State<WorkoutEngine>
                   // la foto è la parte più grande; badge e testi alla loro misura naturale (utente 2026-12-08).
                   // La foto prende tutto lo spazio che resta (schermata a tutto schermo, utente 2026-12-10):
                   // heroMin è solo il minimo quando il contenuto è lungo e si scorre.
-                  final heroMin = isWide
+                  final heroMin = (isWide
                       ? (box.maxHeight * 0.28).clamp(170.0, 280.0)
-                      : (box.maxHeight * 0.26).clamp(150.0, 260.0);
+                      : (box.maxHeight * 0.26).clamp(150.0, 260.0)) * MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.6);
                   final minPageH = scala.max(0.0, box.maxHeight - 24.0);
                   final badgeAreaW = scala.max(120.0, box.maxWidth - 66.0);
                   final pillsMaxW = scala.max(180.0, (box.maxWidth - 60.0) * 0.52);
@@ -13191,7 +13130,7 @@ class _WorkoutEngineState extends State<WorkoutEngine>
     return LayoutBuilder(
       builder: (ctx, box) {
         // la GIF prende lo spazio: sul Fold esterno quasi metà schermo, sul tablet non oltre 460
-        final gifH = (box.maxHeight * 0.42).clamp(200.0, 460.0);
+        final gifH = (box.maxHeight * (widget.demoMode ? 0.42 : 0.36)).clamp(190.0, 460.0);
         return SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
           child: Column(
@@ -13202,10 +13141,14 @@ class _WorkoutEngineState extends State<WorkoutEngine>
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text(
-                      (exI == 0 ? AppL.getReadyFirstEx : AppL.getReadyThisEx).toUpperCase(),
-                      style: TextStyle(color: accent, fontSize: 12, fontWeight: FontWeight.w800, letterSpacing: 1.2),
-                    ),
+                    // nella prova guidata il coach parla già accanto al pulsante
+                    if (widget.demoMode)
+                      Text(
+                        AppL.getReadyFirstEx.toUpperCase(),
+                        style: TextStyle(color: accent, fontSize: 12, fontWeight: FontWeight.w800, letterSpacing: 1.2),
+                      )
+                    else
+                      _CoachDice('ciao', exI == 0 ? AppL.getReadyFirstEx : AppL.getReadyThisEx, height: 120),
                     const SizedBox(height: 4),
                     Text(
                       localizedExerciseName(ex.name),
@@ -15397,7 +15340,9 @@ class _WorkoutEngineState extends State<WorkoutEngine>
         child: LayoutBuilder(
           builder: (ctx, box) {
             // cerchio grande come prima: 85% della metà alta (richiesta utente 2026-12-06)
-            final double ringSize = scala.min((box.maxHeight - 40) / 2 * 0.85, box.maxWidth * 0.85).clamp(80.0, 320.0);
+            // solo su schermi bassi col testo ingrandito cede un po' di posto alla card, che altrimenti non ci sta
+            final quota = box.maxHeight / MediaQuery.textScalerOf(ctx).scale(1) < 560 ? 0.68 : 0.85;
+            final double ringSize = scala.min((box.maxHeight - 40) / 2 * quota, box.maxWidth * 0.85).clamp(80.0, 320.0);
             return SingleChildScrollView(
               child: Column(
                 children: [
@@ -15426,9 +15371,22 @@ class _WorkoutEngineState extends State<WorkoutEngine>
                               Positioned.fill(
                                 child: CustomPaint(painter: _RestRingPainter(progress: progress, color: accent)),
                               ),
-                              Text(
-                                '$_bgCounter',
-                                style: TextStyle(fontSize: ringSize * 0.38, fontWeight: FontWeight.w100, color: fg),
+                              Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  // nella prova guidata sta già accanto a SALTA
+                                  if (!widget.demoMode) _Coach('recupero', height: ringSize * 0.42),
+                                  Text(
+                                    '$_bgCounter',
+                                    textScaler: TextScaler.noScaling, // è già in proporzione all'anello
+                                    style: TextStyle(
+                                      fontSize: ringSize * (widget.demoMode ? 0.38 : 0.3),
+                                      fontWeight: widget.demoMode ? FontWeight.w100 : FontWeight.w300,
+                                      height: 1.1,
+                                      color: fg,
+                                    ),
+                                  ),
+                                ],
                               ),
                             ],
                           ),
@@ -15887,29 +15845,116 @@ class _Coach extends StatelessWidget {
   final String clip;
   final double height;
   const _Coach(this.clip, {required this.height});
+  // larghezza/altezza di ogni clip (ritagliate sulla figura): il posto è giusto anche prima che si carichi
+  static const _lato = {
+    'ciao': 304 / 468, 'spiega': 264 / 468, 'peso': 384 / 455, 'reps': 329 / 468,
+    'recupero': 248 / 468, 'record': 244 / 468, 'fine': 308 / 468, 'condividi': 242 / 468,
+  };
   @override
   Widget build(BuildContext context) => Image.asset(
         'assets/coach/$clip.webp',
         height: height,
-        width: height * 3 / 4,
+        width: height * _lato[clip]!,
         excludeFromSemantics: true,
-        errorBuilder: (_, __, ___) => SizedBox(height: height, width: height * 3 / 4),
+        errorBuilder: (_, __, ___) => SizedBox(height: height, width: height * _lato[clip]!),
       );
 }
 
-/// Il coach dice una cosa: true se si tocca il pulsante principale.
-Future<bool> coachDialog(BuildContext context, String clip, String testo, {String? ok, String? no}) async =>
-    await showDialog<bool>(
+/// Fumetto con la punta verso il coach: di lato (verso l'inizio della riga) o in basso.
+class _Fumetto extends StatelessWidget {
+  final String testo;
+  final double size;
+  final bool sotto;
+  const _Fumetto(this.testo, {this.size = 16, this.sotto = false});
+  @override
+  Widget build(BuildContext context) => CustomPaint(
+        painter: _FumettoPainter(
+          sotto: sotto,
+          rtl: Directionality.of(context) == TextDirection.rtl,
+          bordo: appAccentNotifier.value,
+        ),
+        child: Padding(
+          padding: EdgeInsetsDirectional.fromSTEB(sotto ? 16 : 24, 11, 14, sotto ? 23 : 11),
+          child: Text(
+            testo,
+            textAlign: sotto ? TextAlign.center : TextAlign.start,
+            style: TextStyle(color: Colors.black87, fontSize: size, fontWeight: FontWeight.w700, height: 1.25),
+          ),
+        ),
+      );
+}
+
+class _FumettoPainter extends CustomPainter {
+  final bool sotto, rtl;
+  final Color bordo;
+  const _FumettoPainter({required this.sotto, required this.rtl, required this.bordo});
+  @override
+  void paint(Canvas canvas, Size s) {
+    const punta = 12.0;
+    final box = sotto ? Rect.fromLTWH(0, 0, s.width, s.height - punta) : Rect.fromLTWH(punta, 0, s.width - punta, s.height);
+    final coda = Path();
+    if (sotto) {
+      final x = s.width / 2;
+      coda.addPolygon([Offset(x - 11, box.bottom - 2), Offset(x, s.height), Offset(x + 11, box.bottom - 2)], true);
+    } else {
+      final y = s.height / 2;
+      coda.addPolygon([Offset(punta + 2, y - 10), Offset(0, y), Offset(punta + 2, y + 10)], true);
+    }
+    final forma = Path.combine(
+      PathOperation.union,
+      Path()..addRRect(RRect.fromRectAndRadius(box, const Radius.circular(18))),
+      coda,
+    );
+    if (rtl && !sotto) {
+      canvas.translate(s.width, 0);
+      canvas.scale(-1, 1);
+    }
+    canvas.drawPath(forma, Paint()..color = Colors.white);
+    canvas.drawPath(
+      forma,
+      Paint()
+        ..color = bordo
+        ..style = PaintingStyle.stroke
+        ..strokeJoin = StrokeJoin.round
+        ..strokeWidth = 2,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_FumettoPainter o) => o.sotto != sotto || o.rtl != rtl || o.bordo != bordo;
+}
+
+/// Il coach che parla: fumetto accanto, oppure sopra di lui con [_CoachDice.sotto].
+class _CoachDice extends StatelessWidget {
+  final String clip, testo;
+  final double height;
+  final double size;
+  final bool sotto;
+  const _CoachDice(this.clip, this.testo, {required this.height, this.size = 16}) : sotto = false;
+  const _CoachDice.sotto(this.clip, this.testo, {required this.height, this.size = 18}) : sotto = true;
+  @override
+  Widget build(BuildContext context) {
+    final coach = _Coach(clip, height: height);
+    return sotto
+        ? Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [_Fumetto(testo, size: size, sotto: true), const SizedBox(height: 4), coach],
+          )
+        : Row(children: [coach, const SizedBox(width: 6), Flexible(child: _Fumetto(testo, size: size))]);
+  }
+}
+
+/// Il coach dice una cosa: true = pulsante principale, false = [no], null = chiuso senza scegliere.
+Future<bool?> coachDialog(BuildContext context, String clip, String testo, {String? ok, String? no}) => showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
+        insetPadding: const EdgeInsets.symmetric(horizontal: 28, vertical: 24),
         content: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              _Coach(clip, height: scala.min(230, MediaQuery.sizeOf(c).height * 0.32)),
-              const SizedBox(height: 14),
-              Text(testo, textAlign: TextAlign.center, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, height: 1.35)),
-              const SizedBox(height: 18),
+              _CoachDice.sotto(clip, testo, height: scala.min(320, MediaQuery.sizeOf(c).height * 0.38)),
+              const SizedBox(height: 16),
               SizedBox(
                 width: double.infinity,
                 child: FilledButton(
@@ -15919,7 +15964,7 @@ Future<bool> coachDialog(BuildContext context, String clip, String testo, {Strin
                     padding: const EdgeInsets.symmetric(vertical: 13),
                   ),
                   onPressed: () => Navigator.pop(c, true),
-                  child: Text(ok ?? AppL.gotIt),
+                  child: Text(ok ?? AppL.gotIt, textAlign: TextAlign.center),
                 ),
               ),
               if (no != null) TextButton(onPressed: () => Navigator.pop(c, false), child: Text(no)),
@@ -15927,8 +15972,7 @@ Future<bool> coachDialog(BuildContext context, String clip, String testo, {Strin
           ),
         ),
       ),
-    ) ??
-    false;
+    );
 
 /// Spiegazione della prima volta: [pref] ricorda che è già stata vista.
 Future<void> coachUnaVolta(BuildContext context, String pref, String clip, String testo) async {
@@ -15979,8 +16023,8 @@ class _SuggestionOverlayState extends State<_SuggestionOverlay> with SingleTicke
               child: GestureDetector(
                 onTap: () {},
                 child: Container(
-                  margin: const EdgeInsets.symmetric(horizontal: 40),
-                  padding: const EdgeInsets.fromLTRB(24, 26, 24, 20),
+                  margin: const EdgeInsets.symmetric(horizontal: 28),
+                  padding: const EdgeInsets.fromLTRB(20, 24, 20, 20),
                   decoration: BoxDecoration(
                     color: dark ? const Color(0xFF1C1C1E) : Colors.white,
                     borderRadius: BorderRadius.circular(20),
@@ -15989,19 +16033,11 @@ class _SuggestionOverlayState extends State<_SuggestionOverlay> with SingleTicke
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      _Coach(
+                      _CoachDice.sotto(
                         widget.isWeight ? 'peso' : 'reps',
-                        height: scala.min(230, MediaQuery.sizeOf(context).height * 0.32),
-                      ),
-                      const SizedBox(height: 14),
-                      Text(
                         title,
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          color: dark ? Colors.white : Colors.black87,
-                          fontSize: 18,
-                          fontWeight: FontWeight.w700,
-                        ),
+                        size: 20,
+                        height: scala.min(320, MediaQuery.sizeOf(context).height * 0.38),
                       ),
                       const SizedBox(height: 20),
                       SizedBox(
@@ -16083,31 +16119,9 @@ class _RecordOverlayState extends State<_RecordOverlay> with SingleTickerProvide
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const _Coach('record', height: 92),
-                      const SizedBox(width: 10),
-                      Flexible(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              AppL.newPersonalRecord,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: dark ? Colors.white : Colors.black87,
-                                fontSize: 16,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                            Text(
-                              AppL.keepPushing,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(color: dark ? Colors.white60 : Colors.black54, fontSize: 13),
-                            ),
-                          ],
-                        ),
-                      ),
+                      _Coach('record', height: MediaQuery.textScalerOf(context).scale(1) > 1.15 ? 110 : 140),
+                      const SizedBox(width: 6),
+                      Flexible(child: _Fumetto('${AppL.newPersonalRecord}\n${AppL.keepPushing}', size: MediaQuery.textScalerOf(context).scale(1) > 1.15 ? 14 : 17)),
                     ],
                   ),
                 ),
@@ -18933,14 +18947,9 @@ class _TapHereState extends State<_TapHere> with SingleTickerProviderStateMixin 
                         // il coach sta nel riquadro: sopra la GIF dell'esercizio si confonderebbe
                         child: LayoutBuilder(builder: (_, box) {
                           final largo = box.maxWidth > 230;
-                          final testo = Text(widget.hint!,
-                              textAlign: largo ? TextAlign.start : TextAlign.center,
-                              style: TextStyle(
-                                  color: dark ? Colors.white : Colors.black87, fontSize: 13, height: 1.3));
-                          final coach = _Coach(widget.coach, height: largo ? 110 : 90);
                           return largo
-                              ? Row(children: [coach, const SizedBox(width: 6), Expanded(child: testo)])
-                              : Column(mainAxisSize: MainAxisSize.min, children: [coach, testo]);
+                              ? _CoachDice(widget.coach, widget.hint!, height: 130, size: 15)
+                              : _CoachDice.sotto(widget.coach, widget.hint!, height: 100, size: 14);
                         }),
                       ),
                     if (!widget.swipe)
@@ -21246,7 +21255,10 @@ class _OverallProgressPageState extends State<_OverallProgressPage> {
           Expanded(
             child: n == 0 && _tab != 3
                 ? Center(
-                    child: Text(AppL.noData, style: TextStyle(color: muted, fontSize: 16)),
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.all(24),
+                      child: _CoachDice.sotto('ciao', AppL.coachNoData, height: scala.min(300, MediaQuery.sizeOf(context).height * 0.36)),
+                    ),
                   )
                 : _tab == 1
                 ? _listBelowFold(
@@ -21278,6 +21290,12 @@ class _OverallProgressPageState extends State<_OverallProgressPage> {
                     ad: widget.buildAd(),
                     children: switch (_tab) {
                       0 => [
+                        _CoachDice(
+                          up.isEmpty ? 'spiega' : 'fine',
+                          up.isEmpty ? AppL.coachNoData : AppL.coachUp.replaceAll('{n}', '${up.length}'),
+                          height: 120,
+                        ),
+                        const SizedBox(height: 10),
                         _buildStatsRow(allPoints, accent),
                         const SizedBox(height: 14),
                         section(
@@ -21562,6 +21580,12 @@ class _CatalogoEserciziState extends State<_CatalogoEsercizi> {
     final list = _q.trim().length >= 2 ? searchExercises(_q, pool: pool) : pool.toList();
     return CustomScrollView(
       slivers: [
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+            child: _CoachDice('spiega', AppL.coachCatalog, height: 120),
+          ),
+        ),
         SliverToBoxAdapter(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
