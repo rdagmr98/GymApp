@@ -238,7 +238,7 @@ const Map<String, String> _kBackup = {
   'disable_weight_keyboard': 'b', 'dark_mode': 'b', 'weight_first_seen': 'b', 'warmup_scelto': 'b',
   'progression_asked': 'b', 'share_layout': 'i',
   'share_filtro': 'i', 'share_coach': 'b', 'coach_donna': 'b', 'coach_scelto': 'b',
-  'coach_ciao': 'b', 'coach_progressi': 'b', 'coach_share_last': 's',
+  'coach_ciao': 'b', 'coach_progressi': 'b', 'coach_share_no': 's',
 };
 String? _tipoBackup(String k) => k.startsWith('last_session_date_') ? 's' : _kBackup[k];
 
@@ -9957,6 +9957,7 @@ class _WorkoutEngineState extends State<WorkoutEngine>
   bool _finished = false;
   // il badge di oggi si sblocca quando il riepilogo si vede davvero, cioè dopo l'interstitial
   bool _unlockReady = false;
+  bool _condiviso = false; // aperta la card: il dito sul pulsante ha finito
 
   // Pubblicità e promemoria donazione a fine allenamento; il riepilogo è già la schermata del motore.
   void _afterFinish() {
@@ -9985,20 +9986,19 @@ class _WorkoutEngineState extends State<WorkoutEngine>
     }
   }
 
-  /// Dopo un record, al massimo ogni due settimane, il coach propone la sharecard (sul web non c'è).
+  /// A fine allenamento il coach propone la sharecard (sul web non c'è). Dopo un «no» torna a chiederlo
+  /// per i record, altrimenti dopo due settimane; il dito sul pulsante Condividi c'è sempre.
   Future<void> _invitaACondividere() async {
     if (kIsWeb || widget.demoMode) return;
-    if (sessionRecords(widget.history, _allCompletedExercises, _sessionId).isEmpty) return;
+    final record = sessionRecords(widget.history, _allCompletedExercises, _sessionId).isNotEmpty;
     final prefs = await SharedPreferences.getInstance();
-    final last = DateTime.tryParse(prefs.getString('coach_share_last') ?? '');
-    if (last != null && DateTime.now().difference(last).inDays < 14) return;
-    await Future<void>.delayed(const Duration(milliseconds: 2500)); // prima si guarda il riepilogo
+    final no = DateTime.tryParse(prefs.getString('coach_share_no') ?? '');
+    if (!record && no != null && DateTime.now().difference(no).inDays < 14) return;
+    await Future<void>.delayed(const Duration(milliseconds: 1500)); // prima si guarda il riepilogo
     if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
-    await prefs.setString('coach_share_last', DateTime.now().toIso8601String());
-    if (!mounted) return;
-    if (await coachDialog(context, 'condividi', AppL.coachShare, ok: AppL.share, no: AppL.coachLinkNo) == true && mounted) {
-      await _shareWorkoutResult(context);
-    }
+    final si = await coachDialog(context, 'condividi', record ? AppL.coachShare : AppL.coachShareDone, ok: AppL.share, no: AppL.coachLinkNo);
+    if (si == false) await prefs.setString('coach_share_no', DateTime.now().toIso8601String());
+    if (si == true && mounted) await _shareWorkoutResult(context);
   }
 
   /// Serie migliorate oggi rispetto alla stessa serie della volta scorsa (stesso metro di Dettagli):
@@ -10613,7 +10613,12 @@ class _WorkoutEngineState extends State<WorkoutEngine>
                 children: [
                   if (!kIsWeb) ...[
                     Expanded(
-                      child: _tonalButton(Icons.share_rounded, AppL.share, primary, () => _shareWorkoutResult(c), height: 52),
+                      child: _TapHere(
+                        on: _unlockReady && !_condiviso && !widget.demoMode,
+                        dito: true,
+                        radius: 14,
+                        child: _tonalButton(Icons.share_rounded, AppL.share, primary, () => _shareWorkoutResult(c), height: 52),
+                      ),
                     ),
                     const SizedBox(width: 10),
                   ],
@@ -11066,6 +11071,7 @@ class _WorkoutEngineState extends State<WorkoutEngine>
   }
 
   Future<void> _shareWorkoutResult(BuildContext ctx) async {
+    setState(() => _condiviso = true);
     final startMs = int.tryParse(_sessionId);
     final rawMins = startMs == null
         ? 0
@@ -13691,7 +13697,7 @@ class _CoachSopraState extends State<CoachSopra> with SingleTickerProviderStateM
   void _cambiaPosa(_CoachState p, String prima) {
     if (p != _qui) return;
     if (_volo.isAnimating) {
-      setState(() => _posaA = p.widget.clip);
+      _posaA = p.widget.clip; // niente setState: siamo nella build della pagina, e il volo la rilegge a ogni fotogramma
     } else if (p.corrente) {
       final da = p._ultimo;
       // siamo dentro la build della pagina: si parte a fotogramma finito
@@ -13771,7 +13777,7 @@ class _CoachSopraState extends State<CoachSopra> with SingleTickerProviderStateM
           widget.child,
           if (_da != null)
             IgnorePointer(
-              child: AnimatedBuilder(animation: _volo, builder: (_, __) => Stack(children: [_inVolo()])),
+              child: AnimatedBuilder(animation: _volo, builder: (_, __) => Stack(children: [if (_da != null) _inVolo()])),
             ),
         ],
       );
@@ -16451,6 +16457,9 @@ Widget testWorkoutShareSheet({
       progressPercent: progressPercent,
       allSessionNames: allSessionNames,
     );
+
+@visibleForTesting
+Widget testCoach(String clip, {double height = 120}) => _Coach(clip, height: height);
 
 @visibleForTesting
 Widget testWorkoutRecap({
