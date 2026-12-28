@@ -226,20 +226,20 @@ void main() {
       await play(tester);
       await tester.pump(const Duration(seconds: 1));
       expect(visti(), 1);
-      final casa = tester.getCenter(coach.first);
+      final casa = tester.getRect(coach.first).bottomCenter;
       await tester.ensureVisible(find.text(AppL.exercises).first);
       await tester.pump();
-      final tocco = tester.getCenter(find.text(AppL.exercises).first);
-      await tester.tapAt(tocco);
+      await tester.tap(find.text(AppL.exercises).first);
       await tester.pump(); // la sezione si apre
       await tester.pump(); // parte il salto
-      for (var i = 1; i <= 8; i++) {
+      for (var i = 1; i <= 6; i++) {
         await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 40)));
-        await tester.pump(const Duration(milliseconds: 100));
+        await tester.pump(const Duration(milliseconds: 50));
         await foto(tester, 'volo$i');
-        if (i == 4) {
-          final dove = tester.getCenter(coach.last);
-          expect((dove - tocco).distance, lessThan((dove - casa).distance), reason: 'passa dal punto toccato');
+        for (final e in coach.evaluate()) {
+          final box = e.renderObject! as RenderBox;
+          final piedi = box.localToGlobal(box.size.bottomCenter(Offset.zero));
+          expect((piedi - casa).distance, lessThan(30), reason: 'tra le sezioni non si sposta');
         }
       }
       await tester.pump(const Duration(milliseconds: 300));

@@ -13608,7 +13608,7 @@ class _CoachState extends State<_Coach> {
 }
 
 /// Il coach sta davanti all'app, non dentro (utente 2026-12-28): quando cambia pagina, popup o fase salta sopra a tutto
-/// dal posto vecchio al nuovo e a mezz'aria cambia posa. Se i due posti coincidono passa dal punto toccato.
+/// dal posto vecchio al nuovo e a mezz'aria cambia posa. Se i due posti coincidono resta fermo e cambia solo posa.
 /// Da fermo lo disegna il posto stesso: così scorre con la pagina e non copre mai niente.
 class CoachSopra extends StatefulWidget {
   final Widget child;
@@ -13634,10 +13634,8 @@ class CoachSopra extends StatefulWidget {
 class _CoachSopraState extends State<CoachSopra> with SingleTickerProviderStateMixin {
   late final AnimationController _volo;
   _CoachState? _qui; // dove sta, o dove sta andando
-  Rect? _da, _via, _ora;
+  Rect? _da, _ora;
   String _posaDa = 'ciao', _posaA = 'ciao';
-  Offset? _tocco;
-  DateTime _toccoAlle = DateTime(0);
 
   @override
   void initState() {
@@ -13678,23 +13676,7 @@ class _CoachSopraState extends State<CoachSopra> with SingleTickerProviderStateM
     final da = _volo.isAnimating ? _ora! : prima?.posto ?? a.translate(-a.right - 20, 0);
     prima?.nascondi(true);
     _qui = meta;
-    final t = _tocco;
-    final passa = t != null &&
-        prima != null &&
-        (da.center - a.center).distance < 80 &&
-        (t - a.center).distance > 120 &&
-        DateTime.now().difference(_toccoAlle).inMilliseconds < 1500;
-    final h = a.height * 0.8, w = a.width * 0.8;
-    final via = passa
-        ? Rect.fromLTWH(
-            (t.dx - w / 2).clamp(0.0, scala.max(0.0, schermo.width - w)),
-            (t.dy - h).clamp(0.0, scala.max(0.0, schermo.height - h)),
-            w,
-            h,
-          )
-        : null;
-    _tocco = null;
-    _parti(da, via, _volo.isAnimating && _volo.value < 0.5 ? _posaDa : _posaA, meta.widget.clip);
+    _parti(da, _volo.isAnimating && _volo.value < 0.5 ? _posaDa : _posaA, meta.widget.clip);
   }
 
   void _cambiaPosa(_CoachState p, String prima) {
@@ -13705,12 +13687,12 @@ class _CoachSopraState extends State<CoachSopra> with SingleTickerProviderStateM
       final da = p._ultimo;
       // siamo dentro la build della pagina: si parte a fotogramma finito
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && p.mounted && p == _qui && da != null) _parti(da, null, prima, p.widget.clip);
+        if (mounted && p.mounted && p == _qui && da != null) _parti(da, prima, p.widget.clip);
       });
     }
   }
 
-  void _parti(Rect da, Rect? via, String posaDa, String posaA) {
+  void _parti(Rect da, String posaDa, String posaA) {
     if (MediaQuery.disableAnimationsOf(context)) {
       _posaA = posaA;
       return _atterra();
@@ -13718,14 +13700,16 @@ class _CoachSopraState extends State<CoachSopra> with SingleTickerProviderStateM
     _qui!.nascondi(true);
     setState(() {
       _da = _ora = da;
-      _via = via;
       _posaDa = posaDa;
       _posaA = posaA;
     });
     _volo
-      ..duration = Duration(milliseconds: via != null ? 860 : 520)
+      ..duration = Duration(milliseconds: _fermo(da, _qui!.posto ?? da) ? 240 : 520)
       ..forward(from: 0);
   }
+
+  /// Stesso posto (home e sezioni): lui non si muove, cambia solo posa mentre la pagina cambia dietro.
+  static bool _fermo(Rect a, Rect b) => (a.bottomCenter - b.bottomCenter).distance < 80 && (a.height - b.height).abs() < 40;
 
   void _atterra() {
     _volo.stop();
@@ -13735,23 +13719,14 @@ class _CoachSopraState extends State<CoachSopra> with SingleTickerProviderStateM
 
   Widget _inVolo() {
     final v = _volo.value, a = _qui?.posto ?? _da!;
-    final Rect r0, r1;
-    final double t;
-    if (_via == null) {
-      (r0, r1, t) = (_da!, a, v);
-    } else if (v < 0.5) {
-      (r0, r1, t) = (_da!, _via!, v * 2);
-    } else {
-      (r0, r1, t) = (_via!, a, v * 2 - 1);
-    }
-    final e = Curves.easeInOut.transform(t), arco = scala.sin(scala.pi * t);
-    final base = Rect.lerp(r0, r1, e)!;
-    final lungo = (r1.center - r0.center).distance;
-    final alto = lungo < 80 ? 26.0 : 64.0;
-    final r = _ora = base.translate(0, -scala.min(alto * arco, scala.max(0.0, base.top)));
+    final r0 = _da!, t = v;
+    final fermo = _fermo(r0, a);
+    final e = Curves.easeInOut.transform(t), arco = fermo ? 0.0 : scala.sin(scala.pi * t);
+    final base = Rect.lerp(r0, a, e)!;
+    final r = _ora = base.translate(0, -scala.min(64 * arco, scala.max(0.0, base.top)));
     // si allunga in salita e si schiaccia appena quando tocca terra, sempre coi piedi fermi
-    final molla = 0.07 * arco - (t > 0.86 ? 0.06 * scala.sin(scala.pi * (t - 0.86) / 0.14) : 0.0);
-    final piega = ((r1.center.dx - r0.center.dx) / 900).clamp(-0.16, 0.16) * arco;
+    final molla = 0.07 * arco - (!fermo && t > 0.86 ? 0.06 * scala.sin(scala.pi * (t - 0.86) / 0.14) : 0.0);
+    final piega = ((a.center.dx - r0.center.dx) / 900).clamp(-0.16, 0.16) * arco;
     final cambio = _posaDa == _posaA ? 1.0 : ((v - 0.38) / 0.24).clamp(0.0, 1.0);
     Widget figura(String clip, double op) => op == 0
         ? const SizedBox.shrink()
@@ -13781,22 +13756,15 @@ class _CoachSopraState extends State<CoachSopra> with SingleTickerProviderStateM
   }
 
   @override
-  Widget build(BuildContext context) => Listener(
-        behavior: HitTestBehavior.translucent,
-        onPointerUp: (e) {
-          _tocco = e.position;
-          _toccoAlle = DateTime.now();
-        },
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            widget.child,
-            if (_da != null)
-              IgnorePointer(
-                child: AnimatedBuilder(animation: _volo, builder: (_, __) => Stack(children: [_inVolo()])),
-              ),
-          ],
-        ),
+  Widget build(BuildContext context) => Stack(
+        fit: StackFit.expand,
+        children: [
+          widget.child,
+          if (_da != null)
+            IgnorePointer(
+              child: AnimatedBuilder(animation: _volo, builder: (_, __) => Stack(children: [_inVolo()])),
+            ),
+        ],
       );
 }
 
