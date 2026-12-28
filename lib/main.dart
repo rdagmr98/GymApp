@@ -506,9 +506,11 @@ class _ClientGymAppState extends State<ClientGymApp> {
           themeMode: themeMode,
           // Android 15+ con targetSdk 35+ impone l'edge-to-edge (setDecorFitsSystemWindows ignorato): con i 3 tasti
           // la barra copriva i pulsanti in fondo. Tutto sopra la barra, anche bottom sheet e dialog.
-          builder: (context, child) => ColoredBox(
-            color: Theme.of(context).scaffoldBackgroundColor,
-            child: SafeArea(top: false, left: false, right: false, child: child!),
+          builder: (context, child) => CoachSopra(
+            child: ColoredBox(
+              color: Theme.of(context).scaffoldBackgroundColor,
+              child: SafeArea(top: false, left: false, right: false, child: child!),
+            ),
           ),
           home: const GymAppHome(),
         ),
@@ -13517,7 +13519,8 @@ class _UnlockBadgeState extends State<_UnlockBadge> with SingleTickerProviderSta
 }
 
 // --- COACH: la mascotte. Clip in assets/coach: ciao, spiega, peso, reps, recupero, record, fine, condividi ---
-class _Coach extends StatelessWidget {
+/// Ogni [_Coach] è un posto dove il coach può stare: quello vero è uno solo e ci arriva saltando ([CoachSopra]).
+class _Coach extends StatefulWidget {
   final String clip;
   final double height;
   final bool? donna; // null = quella scelta dall'utente
@@ -13535,18 +13538,265 @@ class _Coach extends StatelessWidget {
   static String asset(String clip, bool donna) => 'assets/${donna ? 'coach_f' : 'coach'}/$clip.webp';
 
   @override
-  Widget build(BuildContext context) => ValueListenableBuilder(
-        valueListenable: coachDonna,
-        builder: (_, scelta, __) {
-          final d = donna ?? scelta, w = height * lato(clip, d);
-          return Image.asset(
-            asset(clip, d),
-            height: height,
+  State<_Coach> createState() => _CoachState();
+}
+
+class _CoachState extends State<_Coach> {
+  bool nascosto = false;
+  bool _segue = false;
+  ModalRoute<Object?>? _pagina;
+  bool get corrente => _pagina?.isCurrent ?? true;
+  bool get inArrivo => _pagina?.animation?.status == AnimationStatus.forward; // la pagina sta ancora entrando
+  Rect? _ultimo; // per ripartire da qui anche quando la pagina non c'è più
+
+  Rect? get posto {
+    if (!mounted) return _ultimo;
+    final box = context.findRenderObject();
+    if (box is! RenderBox || !box.attached || !box.hasSize) return _ultimo;
+    return _ultimo = MatrixUtils.transformRect(box.getTransformTo(null), Offset.zero & box.size);
+  }
+
+  void nascondi(bool v) {
+    if (mounted && nascosto != v) setState(() => nascosto = v);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // la coppia da scegliere e le pagine che si sfogliano col dito restano ferme al loro posto
+    final segue = CoachSopra._host != null && widget.donna == null && Scrollable.maybeOf(context, axis: Axis.horizontal) == null;
+    _pagina = ModalRoute.of(context);
+    if (segue && !_segue) {
+      _segue = nascosto = true;
+      CoachSopra._posti.add(this);
+    }
+    if (_segue) CoachSopra._aggiorna();
+  }
+
+  @override
+  void didUpdateWidget(_Coach old) {
+    super.didUpdateWidget(old);
+    if (_segue && old.clip != widget.clip) CoachSopra._host?._cambiaPosa(this, old.clip);
+  }
+
+  @override
+  void dispose() {
+    if (CoachSopra._posti.remove(this)) CoachSopra._aggiorna();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_segue) WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? posto : null);
+    return ValueListenableBuilder(
+      valueListenable: coachDonna,
+      builder: (_, scelta, __) {
+        final d = widget.donna ?? scelta, w = widget.height * _Coach.lato(widget.clip, d);
+        return Opacity(
+          opacity: nascosto ? 0 : 1,
+          child: Image.asset(
+            _Coach.asset(widget.clip, d),
+            height: widget.height,
             width: w,
             excludeFromSemantics: true,
-            errorBuilder: (_, __, ___) => SizedBox(height: height, width: w),
+            errorBuilder: (_, __, ___) => SizedBox(height: widget.height, width: w),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// Il coach sta davanti all'app, non dentro (utente 2026-12-28): quando cambia pagina, popup o fase salta sopra a tutto
+/// dal posto vecchio al nuovo e a mezz'aria cambia posa. Se i due posti coincidono passa dal punto toccato.
+/// Da fermo lo disegna il posto stesso: così scorre con la pagina e non copre mai niente.
+class CoachSopra extends StatefulWidget {
+  final Widget child;
+  const CoachSopra({super.key, required this.child});
+  static _CoachSopraState? _host;
+  static final _posti = <_CoachState>[];
+  static bool _inAttesa = false;
+
+  static void _aggiorna() {
+    if (_inAttesa || _host == null) return;
+    _inAttesa = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _inAttesa = false;
+      _host?._scegli();
+    });
+    WidgetsBinding.instance.scheduleFrame();
+  }
+
+  @override
+  State<CoachSopra> createState() => _CoachSopraState();
+}
+
+class _CoachSopraState extends State<CoachSopra> with SingleTickerProviderStateMixin {
+  late final AnimationController _volo;
+  _CoachState? _qui; // dove sta, o dove sta andando
+  Rect? _da, _via, _ora;
+  String _posaDa = 'ciao', _posaA = 'ciao';
+  Offset? _tocco;
+  DateTime _toccoAlle = DateTime(0);
+
+  @override
+  void initState() {
+    super.initState();
+    CoachSopra._host = this;
+    _volo = AnimationController(vsync: this)
+      ..addStatusListener((s) {
+        if (s == AnimationStatus.completed) _atterra();
+      });
+  }
+
+  @override
+  void dispose() {
+    if (CoachSopra._host == this) CoachSopra._host = null;
+    _volo.dispose();
+    super.dispose();
+  }
+
+  void _scegli() {
+    if (!mounted) return;
+    final schermo = (Offset.zero & MediaQuery.sizeOf(context)).inflate(1);
+    _CoachState? meta;
+    for (final p in CoachSopra._posti) {
+      final r = p.posto;
+      if (!p.corrente || r == null || r.isEmpty) continue;
+      if (p.inArrivo || schermo.contains(r.topLeft) && schermo.contains(r.bottomRight)) {
+        meta = p;
+      } else if (p != _qui) {
+        p.nascondi(false); // fuori vista: quando ci si scorre sopra deve esserci
+      }
+    }
+    if (meta == null || meta == _qui) {
+      if (_volo.isAnimating && !(_qui?.mounted ?? false)) _atterra();
+      return;
+    }
+    final prima = _qui, a = meta.posto!;
+    // la prima volta arriva da fuori, di lato
+    final da = _volo.isAnimating ? _ora! : prima?.posto ?? a.translate(-a.right - 20, 0);
+    prima?.nascondi(true);
+    _qui = meta;
+    final t = _tocco;
+    final passa = t != null &&
+        prima != null &&
+        (da.center - a.center).distance < 80 &&
+        (t - a.center).distance > 120 &&
+        DateTime.now().difference(_toccoAlle).inMilliseconds < 1500;
+    final h = a.height * 0.8, w = a.width * 0.8;
+    final via = passa
+        ? Rect.fromLTWH(
+            (t.dx - w / 2).clamp(0.0, scala.max(0.0, schermo.width - w)),
+            (t.dy - h).clamp(0.0, scala.max(0.0, schermo.height - h)),
+            w,
+            h,
+          )
+        : null;
+    _tocco = null;
+    _parti(da, via, _volo.isAnimating && _volo.value < 0.5 ? _posaDa : _posaA, meta.widget.clip);
+  }
+
+  void _cambiaPosa(_CoachState p, String prima) {
+    if (p != _qui) return;
+    if (_volo.isAnimating) {
+      setState(() => _posaA = p.widget.clip);
+    } else if (p.corrente) {
+      final da = p._ultimo;
+      // siamo dentro la build della pagina: si parte a fotogramma finito
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && p.mounted && p == _qui && da != null) _parti(da, null, prima, p.widget.clip);
+      });
+    }
+  }
+
+  void _parti(Rect da, Rect? via, String posaDa, String posaA) {
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _posaA = posaA;
+      return _atterra();
+    }
+    _qui!.nascondi(true);
+    setState(() {
+      _da = _ora = da;
+      _via = via;
+      _posaDa = posaDa;
+      _posaA = posaA;
+    });
+    _volo
+      ..duration = Duration(milliseconds: via != null ? 860 : 520)
+      ..forward(from: 0);
+  }
+
+  void _atterra() {
+    _volo.stop();
+    _qui?.nascondi(false);
+    if (mounted) setState(() => _da = null);
+  }
+
+  Widget _inVolo() {
+    final v = _volo.value, a = _qui?.posto ?? _da!;
+    final Rect r0, r1;
+    final double t;
+    if (_via == null) {
+      (r0, r1, t) = (_da!, a, v);
+    } else if (v < 0.5) {
+      (r0, r1, t) = (_da!, _via!, v * 2);
+    } else {
+      (r0, r1, t) = (_via!, a, v * 2 - 1);
+    }
+    final e = Curves.easeInOut.transform(t), arco = scala.sin(scala.pi * t);
+    final base = Rect.lerp(r0, r1, e)!;
+    final lungo = (r1.center - r0.center).distance;
+    final alto = lungo < 80 ? 26.0 : 64.0;
+    final r = _ora = base.translate(0, -scala.min(alto * arco, scala.max(0.0, base.top)));
+    // si allunga in salita e si schiaccia appena quando tocca terra, sempre coi piedi fermi
+    final molla = 0.07 * arco - (t > 0.86 ? 0.06 * scala.sin(scala.pi * (t - 0.86) / 0.14) : 0.0);
+    final piega = ((r1.center.dx - r0.center.dx) / 900).clamp(-0.16, 0.16) * arco;
+    final cambio = _posaDa == _posaA ? 1.0 : ((v - 0.38) / 0.24).clamp(0.0, 1.0);
+    Widget figura(String clip, double op) => op == 0
+        ? const SizedBox.shrink()
+        : Opacity(
+            opacity: op,
+            child: Image.asset(
+              _Coach.asset(clip, coachDonna.value),
+              height: r.height,
+              fit: BoxFit.fitHeight,
+              gaplessPlayback: true,
+              excludeFromSemantics: true,
+              errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+            ),
           );
+    return Positioned(
+      // riquadro largo e centrato: le pose hanno larghezze diverse
+      left: r.center.dx - r.height,
+      top: r.top,
+      width: r.height * 2,
+      height: r.height,
+      child: Transform(
+        alignment: Alignment.bottomCenter,
+        transform: Matrix4.rotationZ(piega)..multiply(Matrix4.diagonal3Values(1 - molla, 1 + molla, 1)),
+        child: Stack(alignment: Alignment.bottomCenter, children: [figura(_posaDa, scala.min(1, 2 - 2 * cambio)), figura(_posaA, scala.min(1, 2 * cambio))]),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => Listener(
+        behavior: HitTestBehavior.translucent,
+        onPointerUp: (e) {
+          _tocco = e.position;
+          _toccoAlle = DateTime.now();
         },
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            widget.child,
+            if (_da != null)
+              IgnorePointer(
+                child: AnimatedBuilder(animation: _volo, builder: (_, __) => Stack(children: [_inVolo()])),
+              ),
+          ],
+        ),
       );
 }
 

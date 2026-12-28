@@ -214,6 +214,54 @@ void main() {
       await tester.pump(const Duration(seconds: 5));
     });
 
+    testWidgets('il coach segue la navigazione $tag', (tester) async {
+      final coach = find.byWidgetPredicate((w) => w is Image && '${w.image}'.contains('assets/coach/'));
+      // quanti se ne vedono davvero: i posti vuoti hanno opacità 0
+      int visti() => coach.evaluate().where((e) => (e.findAncestorWidgetOfExactType<Opacity>()?.opacity ?? 1) > 0).length;
+      SharedPreferences.setMockInitialValues({
+        'onboarding_done': true, 'lang_chosen': true, 'coach_scelto': true, 'coach_progressi': true, 'warmup_scelto': true,
+        'dark_mode': b == Brightness.dark, 'client_routine': jsonEncode([for (final d in settimana) d.toJson()]),
+      });
+      await pumpAt(tester, size, RepaintBoundary(key: _shotKey, child: ClientGymApp(key: UniqueKey())), scale: scale);
+      await play(tester);
+      await tester.pump(const Duration(seconds: 1));
+      expect(visti(), 1);
+      final casa = tester.getCenter(coach.first);
+      await tester.ensureVisible(find.text(AppL.exercises).first);
+      await tester.pump();
+      final tocco = tester.getCenter(find.text(AppL.exercises).first);
+      await tester.tapAt(tocco);
+      await tester.pump(); // la sezione si apre
+      await tester.pump(); // parte il salto
+      for (var i = 1; i <= 8; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 40)));
+        await tester.pump(const Duration(milliseconds: 100));
+        await foto(tester, 'volo$i');
+        if (i == 4) {
+          final dove = tester.getCenter(coach.last);
+          expect((dove - tocco).distance, lessThan((dove - casa).distance), reason: 'passa dal punto toccato');
+        }
+      }
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump();
+      expect(visti(), 1);
+      expect(coach.evaluate().length, 1, reason: 'atterrato: resta solo quello della pagina');
+      // popup sopra la pagina: ci salta dentro, e alla chiusura torna
+      coachDialog(tester.element(find.byType(TextField)), 'record', 'Prova');
+      await play(tester);
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump();
+      expect(visti(), 1);
+      await foto(tester, 'volo_popup');
+      Navigator.pop(tester.element(find.text('Prova')));
+      await play(tester);
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump();
+      expect(visti(), 1);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 5));
+    });
+
     testWidgets('dettaglio e costruttore $tag', (tester) async {
       late BuildContext ctx;
       await pumpAt(tester, size, _app(Scaffold(body: Builder(builder: (c) { ctx = c; return const SizedBox.expand(); })), b: b), scale: scale);
