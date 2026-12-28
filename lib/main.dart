@@ -836,12 +836,15 @@ Future<void> maybeShowVoluntaryDonationReminder(BuildContext context, {bool reco
 Future<void> chiediNotificheUnaVolta(BuildContext context) async {
   if (kIsWeb) return;
   final prefs = await SharedPreferences.getInstance();
-  if (prefs.getBool('notif_asked') ?? false) return;
-  await prefs.setBool('notif_asked', true);
+  if (prefs.getBool('exact_asked') ?? false) return;
+  await prefs.setBool('exact_asked', true);
   final android = flutterLocalNotificationsPlugin
       .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
-  // chi aggiorna l'app le ha già concesse: niente spiegazione
-  if (android == null || (await android.areNotificationsEnabled() ?? false)) return;
+  if (android == null) return;
+  // chi aggiorna ha già le notifiche, ma da Android 14 gli allarmi esatti vanno concessi a mano
+  final notifiche = await android.areNotificationsEnabled() ?? false;
+  final esatti = await android.canScheduleExactNotifications() ?? true;
+  if (notifiche && esatti) return;
   if (!context.mounted) return;
   await showDialog<void>(
     context: context,
@@ -855,8 +858,8 @@ Future<void> chiediNotificheUnaVolta(BuildContext context) async {
       actions: [TextButton(onPressed: () => Navigator.pop(c), child: Text(AppL.continueBtn))],
     ),
   );
-  await android.requestNotificationsPermission();
-  await android.requestExactAlarmsPermission();
+  if (!notifiche) await android.requestNotificationsPermission();
+  if (!esatti) await android.requestExactAlarmsPermission();
 }
 
 /// Allenamenti senza pubblicità a schermo intero, per la prima impressione.
@@ -3501,6 +3504,15 @@ class _ClientMainPageState extends State<ClientMainPage>
                   _mostraPromoScreen();
                 },
                 sub: AppL.proTrainer,
+              ),
+              // Google Play la vuole raggiungibile anche dall'app
+              _navSettingRow(
+                Icons.privacy_tip_outlined,
+                'Privacy policy',
+                () => launchUrl(
+                  Uri.parse('https://rdagmr98.github.io/privacy-policy.html'),
+                  mode: LaunchMode.externalApplication,
+                ),
               ),
               // web (iPhone): offerta libera sempre a portata, mai blocchi
               if (kIsWeb)

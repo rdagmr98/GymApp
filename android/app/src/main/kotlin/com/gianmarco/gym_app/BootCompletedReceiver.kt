@@ -46,9 +46,9 @@ class BootCompletedReceiver : BroadcastReceiver() {
 
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
-            alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, targetTime, pendingIntent)
+            alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, targetTime, pendingIntent)
         } else {
-            alarmManager.setExact(AlarmManager.RTC_WAKEUP, targetTime, pendingIntent)
+            alarmManager.set(AlarmManager.RTC_WAKEUP, targetTime, pendingIntent)
         }
 
         prefs.edit().putString("flutter.streak_reminder_next_fire", targetTime.toString()).apply()
