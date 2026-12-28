@@ -181,7 +181,7 @@ void main() {
       await play(tester);
       await foto(tester, 'scheda4');
       await apri({'client_routine': jsonEncode([giorno.toJson()]), 'client_history': jsonEncode(fatto)});
-      expect(find.text(AppL.coachToday), findsOneWidget);
+      expect(find.textContaining(AppL.coachToday.split('▶').first, findRichText: true), findsWidgets);
       await foto(tester, 'home');
       for (final (n, t) in [('scheda', AppL.mySchedule), ('progressi', AppL.progress), ('esercizi', AppL.exercises)]) {
         await tester.ensureVisible(find.text(t).first);
@@ -270,6 +270,42 @@ void main() {
       await foto(tester, 'tocco_sotto');
       await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(seconds: 5));
+    });
+
+    testWidgets('il dito indica cosa toccare $tag', (tester) async {
+      final dito = find.byIcon(Icons.touch_app_rounded);
+      final oggi = DateTime.now().toIso8601String();
+      // a ogni frase il suo bersaglio: il dito deve toccarlo, e il tocco deve funzionare
+      Future<void> apri(String nome, Map<String, Object> altro) async {
+        SharedPreferences.setMockInitialValues({
+          'onboarding_done': true, 'lang_chosen': true, 'coach_scelto': true, 'coach_progressi': true, 'warmup_scelto': true,
+          'dark_mode': b == Brightness.dark,
+          // nomi diversi a ogni giro: il coach ripete una frase una volta sola per avvio
+          'client_routine': jsonEncode([WorkoutDay(dayName: '$nome $tag', exercises: giorno.exercises).toJson()]),
+          ...altro,
+        });
+        await pumpAt(tester, size, RepaintBoundary(key: _shotKey, child: ClientGymApp(key: UniqueKey())), scale: scale);
+        await play(tester);
+      }
+
+      await apri('Gambe', {});
+      expect(dito, findsOneWidget);
+      expect(tester.getRect(dito).overlaps(tester.getRect(find.byIcon(Icons.play_arrow_rounded).first)), isTrue);
+      await tester.pump(const Duration(seconds: 9));
+      await tester.pump();
+      expect(dito, findsNothing, reason: 'finita la frase il dito se ne va');
+      if (tag == 'fold_esterno') {
+        await apri('Dorso', {
+          'client_history': jsonEncode([{'exercise': 'Squat', 'dayName': 'Dorso $tag', 'date': oggi, 'session_id': 'x', 'series': [{'s': 1, 'w': 60.0, 'r': 10}]}]),
+        });
+        await foto(tester, 'gia_allenato');
+        expect(dito, findsOneWidget);
+        await tester.tapAt(tester.getCenter(dito));
+        await play(tester);
+        expect(find.text(AppL.tabCalendar), findsOneWidget, reason: 'dove indica il dito si apre Progressi');
+      }
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 9));
     });
 
     testWidgets('mai davanti alla pubblicità $tag', (tester) async {

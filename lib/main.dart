@@ -4790,7 +4790,7 @@ class _ClientMainPageState extends State<ClientMainPage>
                     Expanded(
                       flex: 3,
                       child: Row(children: [
-                        Expanded(child: tile(3, Icons.bar_chart_rounded, AppL.progress, AppL.chartsAndRecords, progressVisual)),
+                        Expanded(child: _CoachMira('progressi', child: tile(3, Icons.bar_chart_rounded, AppL.progress, AppL.chartsAndRecords, progressVisual))),
                         const SizedBox(width: 12),
                         Expanded(
                           child: tile(
@@ -4827,14 +4827,15 @@ class _ClientMainPageState extends State<ClientMainPage>
   /// Intestazione fissa di home e scheda: la streak, e cosa dice il coach in primo piano.
   Widget _buildCoachStreak() {
     final oggi = DateTime.now().toIso8601String().substring(0, 10);
-    final (clip, testo) = _currentIndex != 0
-        ? ('spiega', AppL.coachPick)
+    final giorno = localizeMixedLabel(_resumeDay?.dayName ?? _suggestedWorkoutName() ?? myRoutine.first.dayName).replaceAll(' · ', '\u00a0· ');
+    final (clip, testo, mira) = _currentIndex != 0
+        ? ('spiega', AppL.coachPick, 'play')
         : _resumeDay != null
-            ? ('spiega', AppL.coachResume)
+            ? ('spiega', AppL.coachResume.replaceAll('{n}', giorno), 'play')
             : history.any((h) => h is Map && '${h['date']}'.startsWith(oggi))
-                ? ('fine', AppL.coachRest)
-                : ('ciao', AppL.coachToday);
-    return _CoachFrase(clip, testo, sopra: _buildStreakBanner());
+                ? ('fine', AppL.coachRest.replaceAll('{p}', AppL.progress), 'progressi')
+                : ('ciao', AppL.coachToday.replaceAll('{n}', giorno), 'play');
+    return _CoachFrase(clip, testo, mira: mira, sopra: _buildStreakBanner());
   }
 
   /// Streak: badge dei giorni fatti nel microciclo.
@@ -6151,7 +6152,7 @@ class _ClientMainPageState extends State<ClientMainPage>
             _CoachDice.sotto('ciao', AppL.coachFirstPlan, height: scala.min(260, MediaQuery.sizeOf(context).height * 0.32)),
             const SizedBox(height: 16),
             // avvio rapido: un programma pronto (o una scheda ricevuta) e subito ad allenarsi
-            ElevatedButton.icon(
+            _TapHere(on: true, dito: true, child: ElevatedButton.icon(
               onPressed: () => _apriCostruttoreScheda(modelli: true),
               icon: const Icon(Icons.bolt_rounded, size: 20),
               label: Text(AppL.readyMadeOrImport),
@@ -6160,7 +6161,7 @@ class _ClientMainPageState extends State<ClientMainPage>
                 foregroundColor: Colors.black,
                 padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
               ),
-            ),
+            )),
             const SizedBox(height: 10),
             OutlinedButton.icon(
               onPressed: () => _apriCostruttoreScheda(guidata: true),
@@ -6361,16 +6362,20 @@ class _ClientMainPageState extends State<ClientMainPage>
                   )
                 else
                   const SizedBox(width: 8),
-                GestureDetector(
-                  onTap: avvia,
-                  child: Container(
-                    width: 44,
-                    height: 44,
-                    decoration: BoxDecoration(
-                      color: isSuggested ? accent : accent.withAlpha(30),
-                      shape: BoxShape.circle,
+                _CoachMira(
+                  isSuggested || menuIndex == null ? 'play' : null,
+                  radius: 22,
+                  child: GestureDetector(
+                    onTap: avvia,
+                    child: Container(
+                      width: 44,
+                      height: 44,
+                      decoration: BoxDecoration(
+                        color: isSuggested ? accent : accent.withAlpha(30),
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(Icons.play_arrow_rounded, size: 26, color: isSuggested ? Colors.black : accent),
                     ),
-                    child: Icon(Icons.play_arrow_rounded, size: 26, color: isSuggested ? Colors.black : accent),
                   ),
                 ),
               ],
@@ -8585,7 +8590,7 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
                     child: _CoachDice.sotto('ciao', AppL.coachFirstPlan, height: scala.min(240, MediaQuery.sizeOf(context).height * 0.28)),
                   ),
                   const SizedBox(height: 16),
-                  ElevatedButton.icon(
+                  _TapHere(on: true, dito: true, child: ElevatedButton.icon(
                     onPressed: _creaSchedaGuidata,
                     icon: const Icon(Icons.auto_fix_high_rounded),
                     label: Text(AppL.guidedSetupUpper),
@@ -8594,7 +8599,7 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
                       foregroundColor: Colors.black,
                       padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 14),
                     ),
-                  ),
+                  )),
                 ],
               ),
             )
@@ -10881,8 +10886,9 @@ class _WorkoutEngineState extends State<WorkoutEngine>
                     ],
                     const SizedBox(height: 16),
                     _TapHere(
-                      on: widget.demoMode,
-                      hint: AppL.demoGuideReady,
+                      on: true,
+                      dito: !widget.demoMode,
+                      hint: widget.demoMode ? AppL.demoGuideReady : null,
                       coach: 'ciao',
                       child: SizedBox(
                         height: 56,
@@ -10910,7 +10916,7 @@ class _WorkoutEngineState extends State<WorkoutEngine>
     );
     if (widget.demoMode) return pagina;
     return Column(children: [
-      _CoachTesta('ciao', exI == 0 ? AppL.getReadyFirstEx : AppL.getReadyThisEx, sopra: Padding(padding: const EdgeInsetsDirectional.only(start: 8), child: nome)),
+      _CoachTesta('ciao', AppL.coachReady, sopra: Padding(padding: const EdgeInsetsDirectional.only(start: 8), child: nome)),
       Expanded(child: pagina),
     ]);
   }
@@ -13842,12 +13848,27 @@ class _Fumetto extends StatelessWidget {
         ),
         child: Padding(
           padding: EdgeInsetsDirectional.fromSTEB(sotto ? 16 : 24, 11, 14, sotto ? 23 : 11),
-          child: child ?? Text(
-            testo,
-            textAlign: sotto ? TextAlign.center : TextAlign.start,
-            style: TextStyle(color: Colors.black87, fontSize: size, fontWeight: FontWeight.w700, height: 1.25),
-          ),
+          child: child ?? frase(testo, size, sotto ? TextAlign.center : TextAlign.start),
         ),
+      );
+
+  /// Testo del coach: ▶ diventa l'icona del pulsante vero, così si riconosce.
+  static Widget frase(String t, double size, [TextAlign align = TextAlign.start]) => Text.rich(
+        TextSpan(children: [
+          for (final (i, p) in t.split('▶').indexed) ...[
+            if (i > 0)
+              WidgetSpan(
+                alignment: PlaceholderAlignment.middle,
+                child: Container(
+                  decoration: BoxDecoration(color: appAccentNotifier.value, shape: BoxShape.circle),
+                  child: Icon(Icons.play_arrow_rounded, size: size * 1.25, color: Colors.black),
+                ),
+              ),
+            TextSpan(text: p),
+          ],
+        ]),
+        textAlign: align,
+        style: TextStyle(color: Colors.black87, fontSize: size, fontWeight: FontWeight.w700, height: 1.25),
       );
 }
 
@@ -13940,8 +13961,10 @@ class _CoachTesta extends StatelessWidget {
 class _CoachFrase extends StatefulWidget {
   final String clip, testo;
   final Widget? sopra;
-  const _CoachFrase(this.clip, this.testo, {this.sopra});
-  static final ora = ValueNotifier<(String, String)?>(null);
+  final String? mira; // il [_CoachMira] da far lampeggiare mentre parla
+  const _CoachFrase(this.clip, this.testo, {this.sopra, this.mira});
+  static final ora = ValueNotifier<(String, String, String?)?>(null);
+  static final mirato = ValueNotifier<String?>(null);
   static _CoachFraseState? _chi;
   @override
   State<_CoachFrase> createState() => _CoachFraseState();
@@ -13951,7 +13974,7 @@ class _CoachFraseState extends State<_CoachFrase> {
   void _passa() {
     _CoachFrase._chi = this;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && _CoachFrase._chi == this) _CoachFrase.ora.value = (widget.clip, widget.testo);
+      if (mounted && _CoachFrase._chi == this) _CoachFrase.ora.value = (widget.clip, widget.testo, widget.mira);
     });
   }
 
@@ -13981,6 +14004,21 @@ class _CoachFraseState extends State<_CoachFrase> {
   Widget build(BuildContext context) => widget.sopra == null
       ? const SizedBox.shrink()
       : Padding(padding: const EdgeInsets.fromLTRB(16, 10, 16, 0), child: widget.sopra);
+}
+
+/// Quello che il coach dice di toccare: mentre lo dice, qui lampeggia un anello con un dito.
+class _CoachMira extends StatelessWidget {
+  final String? id; // null = mai indicato
+  final double radius;
+  final Widget child;
+  const _CoachMira(this.id, {this.radius = 16, required this.child});
+  @override
+  Widget build(BuildContext context) => id == null
+      ? child
+      : ValueListenableBuilder(
+          valueListenable: _CoachFrase.mirato,
+          builder: (_, m, __) => _TapHere(on: m == id, dito: true, radius: radius, child: child),
+        );
 }
 
 /// Segna dov'è il nativo in fondo a una pagina: il coach in primo piano non deve mai coprirlo (regole AdMob).
@@ -14025,20 +14063,29 @@ class _CoachDavanti extends StatefulWidget {
 
 class _CoachDavantiState extends State<_CoachDavanti> {
   static final _dette = <String>{};
-  bool _parla = false, _via = false;
+  bool _parla = false, _via = false, _davanti = false;
   Timer? _zitto;
 
   @override
   void initState() {
     super.initState();
     _CoachFrase.ora.addListener(_nuova);
-    _nuova();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // sotto un popup aspetta: parla quando la pagina torna in vista
+    final d = ModalRoute.isCurrentOf(context) ?? true;
+    if (d && !_davanti) WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _nuova() : null);
+    _davanti = d;
   }
 
   @override
   void dispose() {
     _CoachFrase.ora.removeListener(_nuova);
     _zitto?.cancel();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _CoachFrase.mirato.value = null);
     super.dispose();
   }
 
@@ -14046,12 +14093,14 @@ class _CoachDavantiState extends State<_CoachDavanti> {
     _zitto?.cancel();
     _via = false;
     final ora = _CoachFrase.ora.value;
-    _parla = ora != null && _dette.add(ora.$2);
-    if (_parla) _zitto = Timer(const Duration(seconds: 4), _taci);
+    _parla = _davanti && ora != null && _dette.add(ora.$2);
+    _CoachFrase.mirato.value = _parla ? ora!.$3 : null;
+    if (_parla) _zitto = Timer(const Duration(seconds: 8), _taci);
     if (mounted) setState(() {});
   }
 
   void _taci() {
+    _CoachFrase.mirato.value = null;
     if (mounted) setState(() => _parla = false);
   }
 
@@ -14099,10 +14148,7 @@ class _CoachDavantiState extends State<_CoachDavanti> {
                             '',
                             child: Directionality(
                               textDirection: dir,
-                              child: Text(
-                                ora.$2,
-                                style: const TextStyle(color: Colors.black87, fontSize: 16, fontWeight: FontWeight.w700, height: 1.25),
-                              ),
+                              child: _Fumetto.frase(ora.$2, 16),
                             ),
                           ),
                         ),
@@ -17323,7 +17369,8 @@ class _TapHere extends StatefulWidget {
   final String? hint; // testo sopra il bersaglio
   final bool swipe; // ruota: mano che scorre su e giù; altrimenti freccia verso il tasto
   final String coach; // clip del coach sopra il testo
-  const _TapHere({required this.on, required this.child, this.radius = 16, this.hint, this.swipe = false, this.coach = 'spiega'});
+  final bool dito; // dito che tocca sopra il bersaglio, al posto della freccia
+  const _TapHere({this.dito = false, required this.on, required this.child, this.radius = 16, this.hint, this.swipe = false, this.coach = 'spiega'});
 
   @override
   State<_TapHere> createState() => _TapHereState();
@@ -17394,7 +17441,24 @@ class _TapHereState extends State<_TapHere> with SingleTickerProviderStateMixin 
                 ),
               ),
             ),
-          if (widget.on && (widget.hint != null || !widget.swipe))
+          if (widget.on && widget.dito)
+            PositionedDirectional(
+              end: -6,
+              bottom: -16,
+              child: IgnorePointer(
+                child: Transform.scale(
+                  scale: 1.1 - 0.2 * v,
+                  alignment: Alignment.topCenter,
+                  child: const Icon(
+                    Icons.touch_app_rounded,
+                    size: 38,
+                    color: Colors.white,
+                    shadows: [Shadow(color: Colors.black, blurRadius: 3), Shadow(color: Colors.black, blurRadius: 8)],
+                  ),
+                ),
+              ),
+            )
+          else if (widget.on && (widget.hint != null || !widget.swipe))
             Positioned(
               left: 0,
               right: 0,
@@ -19215,7 +19279,7 @@ class _OverallProgressPageState extends State<_OverallProgressPage> {
   }
 
   List<Widget> _pesoCorporeo(Color accent, Color muted, Color fg, Widget Function(String, Widget) section) {
-    final add = ElevatedButton.icon(
+    final add = _CoachMira('peso', child: ElevatedButton.icon(
       onPressed: _aggiungiPeso,
       style: ElevatedButton.styleFrom(
         backgroundColor: accent,
@@ -19224,7 +19288,7 @@ class _OverallProgressPageState extends State<_OverallProgressPage> {
       ),
       icon: const Icon(Icons.add_rounded),
       label: Text(AppL.bodyWeightAdd),
-    );
+    ));
     if (_pesi.isEmpty) {
       return [
         const SizedBox(height: 40),
@@ -19465,10 +19529,11 @@ class _OverallProgressPageState extends State<_OverallProgressPage> {
       );
     }
 
+    final mirato = (_tab == 1 ? down.firstOrNull : null) ?? up.firstOrNull;
     Widget exercises(Iterable<_ExTrend> lista) => Column(
       children: [
         for (final t in lista)
-          InkWell(
+          _CoachMira(identical(t, mirato) ? 'esercizio' : null, child: InkWell(
             borderRadius: BorderRadius.circular(12),
             onTap: () => _openExercise(t.name),
             child: Padding(
@@ -19535,7 +19600,7 @@ class _OverallProgressPageState extends State<_OverallProgressPage> {
                 Icon(Icons.chevron_right_rounded, color: muted, size: 18),
               ]),
             ),
-          ),
+          )),
       ],
     );
 
@@ -19621,7 +19686,9 @@ class _OverallProgressPageState extends State<_OverallProgressPage> {
                 Builder(builder: (_) {
                   final date = DateTime(m.year, m.month, d);
                   final s = sessions[date];
-                  return InkWell(
+                  // il coach indica l'ultimo allenamento del mese che si vede
+                  final ultimo = s != null && !sessions.keys.any((k) => k.isAfter(date) && k.year == m.year && k.month == m.month);
+                  return _CoachMira(ultimo ? 'calendario' : null, radius: 12, child: InkWell(
                     borderRadius: BorderRadius.circular(12),
                     onTap: s == null ? null : () => open(s),
                     child: Container(
@@ -19640,7 +19707,7 @@ class _OverallProgressPageState extends State<_OverallProgressPage> {
                         ),
                       ),
                     ),
-                  );
+                  ));
                 }),
             ],
           ),
@@ -19663,16 +19730,18 @@ class _OverallProgressPageState extends State<_OverallProgressPage> {
             switch (_tab) {
               0 => _CoachFrase(
                   up.isEmpty ? 'spiega' : 'fine',
-                  up.isEmpty ? AppL.coachKeepOn : AppL.coachUp.replaceAll('{n}', '${up.length}'),
+                  mira: 'esercizio',
+                  up.isEmpty ? AppL.coachChart : AppL.coachUp.replaceAll('{n}', '${up.length}'),
                   sopra: _buildStatsRow(allPoints, accent),
                 ),
               1 => _CoachFrase(
                   down.isEmpty ? 'fine' : 'reps',
-                  down.isEmpty ? AppL.coachUp.replaceAll('{n}', '${up.length}') : AppL.coachUnlock.replaceAll('{n}', '${down.length}'),
+                  mira: 'esercizio',
+                  down.isEmpty ? (up.isEmpty ? AppL.coachChart : AppL.coachUp.replaceAll('{n}', '${up.length}')) : AppL.coachUnlock.replaceAll('{n}', '${down.length}'),
                   sopra: _buildStatsRow(allPoints, accent),
                 ),
-              2 => _CoachFrase('spiega', AppL.coachCalendar, sopra: _buildStatsRow(allPoints, accent)),
-              _ => _CoachFrase('peso', AppL.coachWeight, sopra: _pesi.isEmpty ? null : _pesoStats(accent, fg)),
+              2 => _CoachFrase('spiega', AppL.coachCalendar, mira: 'calendario', sopra: _buildStatsRow(allPoints, accent)),
+              _ => _CoachFrase('peso', AppL.coachWeight.replaceAll('{b}', AppL.bodyWeightAdd), mira: 'peso', sopra: _pesi.isEmpty ? null : _pesoStats(accent, fg)),
             },
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
@@ -20059,6 +20128,7 @@ class _CatalogoEserciziState extends State<_CatalogoEsercizi> {
               : _cat == null && _q.trim().length < 2
                   ? AppL.coachCatalog
                   : AppL.coachCount.replaceAll('{n}', '${list.length}'),
+          mira: 'catalogo',
           sopra: TextField(
             onChanged: (v) => setState(() => _q = v),
             decoration: InputDecoration(
@@ -20097,7 +20167,7 @@ class _CatalogoEserciziState extends State<_CatalogoEsercizi> {
               childCount: list.length,
               (_, i) {
                 final e = list[i];
-                return GestureDetector(
+                return _CoachMira(i == 0 ? 'catalogo' : null, radius: 12, child: GestureDetector(
                   onTap: () => showExerciseDetail(context, name: e.name, gifFilename: e.gifSlug),
                   child: Container(
                     clipBehavior: Clip.antiAlias,
@@ -20137,7 +20207,7 @@ class _CatalogoEserciziState extends State<_CatalogoEsercizi> {
                       ],
                     ),
                   ),
-                );
+                ));
               },
             ),
           ),
