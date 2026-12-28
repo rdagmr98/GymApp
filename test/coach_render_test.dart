@@ -79,9 +79,11 @@ void main() {
 
   Future<void> pumpAt(WidgetTester tester, Size size, Widget w, {double scale = 1}) async {
     await tester.binding.setSurfaceSize(size);
+    tester.view.physicalSize = size * tester.view.devicePixelRatio; // anche MediaQuery
     tester.platformDispatcher.textScaleFactorTestValue = scale;
     addTearDown(() {
       tester.binding.setSurfaceSize(null);
+      tester.view.resetPhysicalSize();
       tester.platformDispatcher.clearTextScaleFactorTestValue();
     });
     await tester.pumpWidget(w);
@@ -258,6 +260,32 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
       await tester.pump();
       expect(visti(), 1);
+      // in primo piano ma i tocchi lo attraversano: sotto c'è un esercizio e si apre
+      await tester.pump(const Duration(seconds: 6));
+      await tester.pump(const Duration(seconds: 1));
+      final campo = tester.element(find.byType(TextField));
+      await tester.tapAt(tester.getCenter(coach.first));
+      await play(tester);
+      expect(ModalRoute.of(campo)!.isCurrent, false, reason: 'si è aperto il dettaglio');
+      await foto(tester, 'tocco_sotto');
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 5));
+    });
+
+    testWidgets('mai davanti alla pubblicità $tag', (tester) async {
+      await pumpAt(tester, size, _app(Scaffold(body: testCoachDavanti(const SizedBox(height: 300, key: Key('ad')))), b: b), scale: scale);
+      final coach = find.byWidgetPredicate((w) => w is Image && '${w.image}'.contains('assets/coach/'));
+      expect(tester.getRect(coach).bottom, lessThan(size.height));
+      await tester.drag(find.byType(SingleChildScrollView), const Offset(0, -150));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(tester.getRect(coach).top, greaterThanOrEqualTo(size.height), reason: 'si toglie');
+      await tester.drag(find.byType(SingleChildScrollView), const Offset(0, 400));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(tester.getRect(coach).bottom, lessThan(size.height), reason: 'torna');
       await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(seconds: 5));
     });

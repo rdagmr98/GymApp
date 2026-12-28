@@ -72,7 +72,7 @@ Widget _belowFold({
           constraints: BoxConstraints(minHeight: scala.max(0.0, box.maxHeight - padding.vertical)),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
         ),
-        ad,
+        _SottoPiega(ad),
       ],
     ),
   ),
@@ -91,7 +91,7 @@ Widget _listBelowFold({
       sliver: SliverList(delegate: SliverChildBuilderDelegate(itemBuilder, childCount: itemCount)),
     ),
     const SliverFillRemaining(hasScrollBody: false, child: SizedBox.shrink()),
-    SliverToBoxAdapter(child: ad),
+    SliverToBoxAdapter(child: _SottoPiega(ad)),
   ],
 );
 
@@ -4610,7 +4610,7 @@ class _ClientMainPageState extends State<ClientMainPage>
               Expanded(
                 // Swipe da qualunque punto (il bordo è del gesto indietro di Android); grafici e filtri che
                 // scorrono di lato hanno la precedenza. Non drawerEdgeDragWidth: con due menu si rubano il gesto
-                child: Builder(builder: (ctx) => GestureDetector(
+                child: _CoachDavanti(child: Builder(builder: (ctx) => GestureDetector(
                   onHorizontalDragStart: (_) => _menuDrag = 0,
                   onHorizontalDragUpdate: (d) {
                     final prima = _menuDrag;
@@ -4634,7 +4634,7 @@ class _ClientMainPageState extends State<ClientMainPage>
                   ),
                   _ => const _CatalogoEsercizi(),
                 },
-                )),
+                ))),
               ),
               if (_bannerAdLoaded && _bannerAd != null && !kIsWeb)
                 SizedBox(
@@ -4719,11 +4719,14 @@ class _ClientMainPageState extends State<ClientMainPage>
                           Icon(icon, color: accent, size: 20),
                           const SizedBox(width: 6),
                           Expanded(
-                            child: Text(
-                              label,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w900),
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: AlignmentDirectional.centerStart,
+                              child: Text(
+                                label,
+                                maxLines: 1,
+                                style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w900),
+                              ),
                             ),
                           ),
                         ]),
@@ -4821,7 +4824,7 @@ class _ClientMainPageState extends State<ClientMainPage>
     );
   }
 
-  /// Intestazione fissa di home e scheda: il coach con accanto streak e fumetto; resta lì quando si scorre.
+  /// Intestazione fissa di home e scheda: la streak, e cosa dice il coach in primo piano.
   Widget _buildCoachStreak() {
     final oggi = DateTime.now().toIso8601String().substring(0, 10);
     final (clip, testo) = _currentIndex != 0
@@ -4831,7 +4834,7 @@ class _ClientMainPageState extends State<ClientMainPage>
             : history.any((h) => h is Map && '${h['date']}'.startsWith(oggi))
                 ? ('fine', AppL.coachRest)
                 : ('ciao', AppL.coachToday);
-    return _CoachTesta(clip, testo, sopra: _buildStreakBanner());
+    return _CoachFrase(clip, testo, sopra: _buildStreakBanner());
   }
 
   /// Streak: badge dei giorni fatti nel microciclo.
@@ -13609,7 +13612,7 @@ class _CoachState extends State<_Coach> {
 
 /// Il coach sta davanti all'app, non dentro (utente 2026-12-28): quando cambia pagina, popup o fase salta sopra a tutto
 /// dal posto vecchio al nuovo e a mezz'aria cambia posa. Se i due posti coincidono resta fermo e cambia solo posa.
-/// Da fermo lo disegna il posto stesso: così scorre con la pagina e non copre mai niente.
+/// Da fermo lo disegna il posto stesso; nelle sezioni il posto è l'angolo in basso ([_CoachDavanti]).
 class CoachSopra extends StatefulWidget {
   final Widget child;
   const CoachSopra({super.key, required this.child});
@@ -13656,7 +13659,7 @@ class _CoachSopraState extends State<CoachSopra> with SingleTickerProviderStateM
 
   void _scegli() {
     if (!mounted) return;
-    final schermo = (Offset.zero & MediaQuery.sizeOf(context)).inflate(1);
+    final schermo = (Offset.zero & (context.findRenderObject()! as RenderBox).size).inflate(1);
     _CoachState? meta;
     for (final p in CoachSopra._posti) {
       final r = p.posto;
@@ -13908,17 +13911,16 @@ class _CoachDice extends StatelessWidget {
   }
 }
 
-/// Il coach in testa a ogni sezione, sempre nello stesso punto: accanto [sopra] (streak, numeri, ricerca) e il
-/// fumetto. Va fuori da ciò che scorre, così resta lì (utente 2026-12-27).
+/// Il coach nella pagina, con accanto [sopra] e il fumetto (prima di ogni esercizio).
 class _CoachTesta extends StatelessWidget {
   final String clip, testo;
-  final Widget? sopra;
-  const _CoachTesta(this.clip, this.testo, {this.sopra});
+  final Widget sopra;
+  const _CoachTesta(this.clip, this.testo, {required this.sopra});
   @override
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
         child: Row(
-          crossAxisAlignment: sopra == null ? CrossAxisAlignment.center : CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             _Coach(clip, height: (MediaQuery.sizeOf(context).height * 0.16).clamp(100.0, 136.0)),
             const SizedBox(width: 6),
@@ -13926,12 +13928,196 @@ class _CoachTesta extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
-                children: [if (sopra != null) ...[sopra!, const SizedBox(height: 8)], _Fumetto(testo)],
+                children: [sopra, const SizedBox(height: 8), _Fumetto(testo)],
               ),
             ),
           ],
         ),
       );
+}
+
+/// Testata di una sezione: mostra [sopra] a tutta larghezza e passa posa e frase al coach in primo piano.
+class _CoachFrase extends StatefulWidget {
+  final String clip, testo;
+  final Widget? sopra;
+  const _CoachFrase(this.clip, this.testo, {this.sopra});
+  static final ora = ValueNotifier<(String, String)?>(null);
+  static _CoachFraseState? _chi;
+  @override
+  State<_CoachFrase> createState() => _CoachFraseState();
+}
+
+class _CoachFraseState extends State<_CoachFrase> {
+  void _passa() {
+    _CoachFrase._chi = this;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _CoachFrase._chi == this) _CoachFrase.ora.value = (widget.clip, widget.testo);
+    });
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _passa();
+  }
+
+  @override
+  void didUpdateWidget(_CoachFrase old) {
+    super.didUpdateWidget(old);
+    _passa();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_CoachFrase._chi != this) return; // un'altra sezione ha già preso la parola
+      _CoachFrase._chi = null;
+      _CoachFrase.ora.value = null;
+    });
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.sopra == null
+      ? const SizedBox.shrink()
+      : Padding(padding: const EdgeInsets.fromLTRB(16, 10, 16, 0), child: widget.sopra);
+}
+
+/// Segna dov'è il nativo in fondo a una pagina: il coach in primo piano non deve mai coprirlo (regole AdMob).
+class _SottoPiega extends StatefulWidget {
+  final Widget child;
+  const _SottoPiega(this.child);
+  static final _vivi = <_SottoPiegaState>{};
+  /// Bordo alto del primo nativo, in coordinate schermo.
+  static double get inizio => _vivi.fold(double.infinity, (m, s) {
+        final b = s.context.findRenderObject();
+        return b is RenderBox && b.attached && b.hasSize && b.size.height > 0 ? scala.min(m, b.localToGlobal(Offset.zero).dy) : m;
+      });
+  @override
+  State<_SottoPiega> createState() => _SottoPiegaState();
+}
+
+class _SottoPiegaState extends State<_SottoPiega> {
+  @override
+  void initState() {
+    super.initState();
+    _SottoPiega._vivi.add(this);
+  }
+
+  @override
+  void dispose() {
+    _SottoPiega._vivi.remove(this);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
+
+/// Il coach in primo piano, nell'angolo in basso (utente 2026-12-28). I tocchi attraversano
+/// lui e il fumetto, che sparisce da solo e dice ogni frase una volta per avvio; lui si abbassa quando arriva la pubblicità in fondo alla pagina.
+class _CoachDavanti extends StatefulWidget {
+  final Widget child;
+  const _CoachDavanti({required this.child});
+  @override
+  State<_CoachDavanti> createState() => _CoachDavantiState();
+}
+
+class _CoachDavantiState extends State<_CoachDavanti> {
+  static final _dette = <String>{};
+  bool _parla = false, _via = false;
+  Timer? _zitto;
+
+  @override
+  void initState() {
+    super.initState();
+    _CoachFrase.ora.addListener(_nuova);
+    _nuova();
+  }
+
+  @override
+  void dispose() {
+    _CoachFrase.ora.removeListener(_nuova);
+    _zitto?.cancel();
+    super.dispose();
+  }
+
+  void _nuova() {
+    _zitto?.cancel();
+    _via = false;
+    final ora = _CoachFrase.ora.value;
+    _parla = ora != null && _dette.add(ora.$2);
+    if (_parla) _zitto = Timer(const Duration(seconds: 4), _taci);
+    if (mounted) setState(() {});
+  }
+
+  void _taci() {
+    if (mounted) setState(() => _parla = false);
+  }
+
+  bool _scorre(Notification n) {
+    if (n is ScrollUpdateNotification || n is ScrollMetricsNotification) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final box = mounted ? context.findRenderObject() as RenderBox? : null;
+        if (box == null || !box.hasSize) return;
+        final via = _SottoPiega.inizio < box.localToGlobal(box.size.bottomLeft(Offset.zero)).dy - 1;
+        if (via != _via) setState(() => _via = via);
+      });
+    }
+    return false;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ora = _CoachFrase.ora.value;
+    final dir = Directionality.of(context);
+    final h = (MediaQuery.sizeOf(context).height * 0.13).clamp(84.0, 116.0);
+    return NotificationListener<Notification>(
+      onNotification: _scorre,
+      child: Stack(
+        children: [
+          Positioned.fill(child: widget.child),
+          if (ora != null)
+            PositionedDirectional(
+              start: 16,
+              end: 8,
+              bottom: 68, // in piedi sopra le scritte dei riquadri e i pulsanti in fondo
+              child: IgnorePointer(child: AnimatedSlide(
+                offset: Offset(0, _via ? 2.1 : 0),
+                duration: const Duration(milliseconds: 220),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    Flexible(
+                      child: AnimatedOpacity(
+                        opacity: _parla ? 1 : 0,
+                        duration: const Duration(milliseconds: 200),
+                        // direzione rovesciata: la punta va verso il coach, che qui sta alla fine della riga
+                        child: Directionality(
+                          textDirection: dir == TextDirection.rtl ? TextDirection.ltr : TextDirection.rtl,
+                          child: _Fumetto(
+                            '',
+                            child: Directionality(
+                              textDirection: dir,
+                              child: Text(
+                                ora.$2,
+                                style: const TextStyle(color: Colors.black87, fontSize: 16, fontWeight: FontWeight.w700, height: 1.25),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    _Coach(ora.$1, height: h),
+                  ],
+                ),
+              )),
+            ),
+        ],
+      ),
+    );
+  }
 }
 
 /// Dettaglio esercizio: il coach spiega esecuzione e consigli una frase alla volta (tocco = avanti).
@@ -16168,6 +16354,14 @@ class _ExerciseShareSheetState extends State<_ExerciseShareSheet> with _ShareStu
     );
   }
 }
+
+@visibleForTesting
+Widget testCoachDavanti(Widget ad) => _CoachDavanti(
+      child: Column(children: [
+        const _CoachFrase('ciao', 'Prova'),
+        Expanded(child: _belowFold(ad: ad, children: const [])),
+      ]),
+    );
 
 @visibleForTesting
 Widget testProgressPage({required List<dynamic> history, List<WorkoutDay> routine = const []}) => _OverallProgressPage(
@@ -19467,18 +19661,18 @@ class _OverallProgressPageState extends State<_OverallProgressPage> {
           // senza dati il coach sta già grande al centro della pagina
           if (n > 0 || _tab == 3)
             switch (_tab) {
-              0 => _CoachTesta(
+              0 => _CoachFrase(
                   up.isEmpty ? 'spiega' : 'fine',
                   up.isEmpty ? AppL.coachKeepOn : AppL.coachUp.replaceAll('{n}', '${up.length}'),
                   sopra: _buildStatsRow(allPoints, accent),
                 ),
-              1 => _CoachTesta(
+              1 => _CoachFrase(
                   down.isEmpty ? 'fine' : 'reps',
                   down.isEmpty ? AppL.coachUp.replaceAll('{n}', '${up.length}') : AppL.coachUnlock.replaceAll('{n}', '${down.length}'),
                   sopra: _buildStatsRow(allPoints, accent),
                 ),
-              2 => _CoachTesta('spiega', AppL.coachCalendar, sopra: _buildStatsRow(allPoints, accent)),
-              _ => _CoachTesta('peso', AppL.coachWeight, sopra: _pesi.isEmpty ? null : _pesoStats(accent, fg)),
+              2 => _CoachFrase('spiega', AppL.coachCalendar, sopra: _buildStatsRow(allPoints, accent)),
+              _ => _CoachFrase('peso', AppL.coachWeight, sopra: _pesi.isEmpty ? null : _pesoStats(accent, fg)),
             },
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
@@ -19858,7 +20052,7 @@ class _CatalogoEserciziState extends State<_CatalogoEsercizi> {
     final list = _q.trim().length >= 2 ? searchExercises(_q, pool: pool) : pool.toList();
     return Column(
       children: [
-        _CoachTesta(
+        _CoachFrase(
           'spiega',
           list.isEmpty
               ? AppL.coachNone
