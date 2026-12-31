@@ -102,10 +102,11 @@ class MainActivity : FlutterActivity() {
         handleSchedaIntent(intent, warmStart = true)
     }
 
-    private fun timerFinishedPendingIntent(title: String = "", body: String = ""): PendingIntent {
+    private fun timerFinishedPendingIntent(title: String = "", body: String = "", endAt: Long = 0L): PendingIntent {
         val intent = Intent(this, TimerFinishedReceiver::class.java).apply {
             putExtra("title", title)
             putExtra("body", body)
+            putExtra("endAt", endAt)
         }
         return PendingIntent.getBroadcast(
             this,
@@ -117,7 +118,7 @@ class MainActivity : FlutterActivity() {
 
     private fun scheduleTimerFinishedNotification(delayMs: Long, title: String, body: String) {
         val alarmManager = getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        val pendingIntent = timerFinishedPendingIntent(title, body)
+        val pendingIntent = timerFinishedPendingIntent(title, body, SystemClock.elapsedRealtime() + delayMs.coerceAtLeast(0L))
         alarmManager.cancel(pendingIntent)
         val triggerAt = System.currentTimeMillis() + delayMs.coerceAtLeast(0L)
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
@@ -339,6 +340,19 @@ class MainActivity : FlutterActivity() {
                                 collapsedViews.setTextViewText(R.id.notif_time_c, timeStr)
                             }
 
+                            // Fine recupero senza permesso «Sveglie e promemoria»: allo zero è il sistema a far scadere
+                            // il countdown (setTimeoutAfter, allarme esatto suo) e il deleteIntent mostra l'avviso.
+                            // Codice 1003: il 1002 è dell'allarme, che viene annullato a parte.
+                            val timeoutIntent = PendingIntent.getBroadcast(
+                                this, 1003,
+                                Intent(this, TimerFinishedReceiver::class.java).apply {
+                                    addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
+                                    putExtra("title", args["title"] as? String ?: "")
+                                    putExtra("endAt", chronometerBase)
+                                },
+                                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                            )
+
                             val launchIntent = Intent(this, MainActivity::class.java).apply {
                                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
                             }
@@ -359,6 +373,8 @@ class MainActivity : FlutterActivity() {
                                 .setCustomBigContentView(bigViews)
                                 .setStyle(NotificationCompat.DecoratedCustomViewStyle())
                                 .setContentIntent(launchPendingIntent)
+                                .setTimeoutAfter(durationMs.coerceAtLeast(1L))
+                                .setDeleteIntent(timeoutIntent)
                                 .build()
 
                             val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager

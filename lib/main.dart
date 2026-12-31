@@ -9635,6 +9635,8 @@ class _WorkoutEngineState extends State<WorkoutEngine>
             category: AndroidNotificationCategory.message,
             visibility: NotificationVisibility.public,
             ticker: AppL.backToWorkoutTicker,
+            usesChronometer: true, // da quanto è finito il recupero
+            when: DateTime.now().millisecondsSinceEpoch,
           ),
         ),
       );
@@ -9654,6 +9656,7 @@ class _WorkoutEngineState extends State<WorkoutEngine>
       _gymFileChannel.invokeMethod('showTimerNotification', {
         'time': timeStr,
         'subtitle': subtitle,
+        'title': AppL.getBackToWorkout,
         'channel': 'timer_gym_cd',
         'remainingSeconds': remaining,
         'token': timerRunId,
@@ -11349,9 +11352,15 @@ class _WorkoutEngineState extends State<WorkoutEngine>
       final remaining = _endTime!.difference(DateTime.now()).inSeconds;
 
       if (remaining <= 0) {
-        _clearCountdownNotification();
+        // In background ci pensa Android (TimerFinishedReceiver): togliere qui il countdown toglierebbe
+        // anche la sua scadenza, cioè l'avviso.
         if (_appLifecycleState == AppLifecycleState.resumed) {
-          _showTimerFinishedNotificationNow();
+          if (DateTime.now().difference(_endTime!).inSeconds < 2) {
+            _clearCountdownNotification();
+            _showTimerFinishedNotificationNow();
+          } else {
+            _clearTimerNotifications(); // rientro a recupero già finito: avviso già dato
+          }
         }
         _eseguiFeedbackFineTimer();
         t.cancel();
