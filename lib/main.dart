@@ -134,7 +134,12 @@ class _SelfNativeAdState extends State<_SelfNativeAd> {
   @override
   void initState() {
     super.initState();
-    if (kIsWeb) return;
+    if (!kIsWeb) _load();
+  }
+
+  Future<void> _load() async {
+    await adsReady;
+    if (!mounted) return;
     _ad = NativeAd(
       adUnitId: widget.adUnitId,
       factoryId: kWorkoutNativeAdFactoryId,
@@ -374,9 +379,6 @@ Future<void> cercaEsercizioSuYoutube(String nomeEsercizio) async {
   }
 }
 
-// Flag globale: notifiche pronte
-bool _notificationsReady = false;
-
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   // niente rotazione: in palestra il telefono si gira di continuo (utente 2026-12-06)
@@ -390,7 +392,6 @@ void main() async {
     android: initAndroid,
   );
   await flutterLocalNotificationsPlugin.initialize(initSettings);
-  _notificationsReady = true;
 
   if (!kIsWeb && Platform.isAndroid) {
     final androidPlugin = flutterLocalNotificationsPlugin
@@ -429,21 +430,6 @@ void main() async {
     );
   }
 
-  // Inizializza MobileAds PRIMA di runApp — stesso pattern di app_cliente (evita crash ads)
-  try {
-    if (!kIsWeb) {
-      await MobileAds.instance.initialize();
-      // Registra il telefono di sviluppo come test device AdMob: gli annunci
-      // mostrati qui diventano test ads, i click accidentali non contano
-      // come invalid traffic e non rischiano il ban dell'account.
-      await MobileAds.instance.updateRequestConfiguration(
-        RequestConfiguration(
-          testDeviceIds: ['AB9A963A409B8CE72B2204636633BD87'],
-        ),
-      );
-    }
-  } catch (_) {}
-
   // App content above system bars (not edge-to-edge under nav bar).
   await SystemChrome.setEnabledSystemUIMode(
     SystemUiMode.manual,
@@ -456,16 +442,24 @@ void main() async {
   );
 
   runApp(const ClientGymApp());
-  _initPluginsBackground();
+  if (!kIsWeb) AdManager.instance.loadInterstitial();
 }
 
-Future<void> _initPluginsBackground() async {
-  // Precarica annuncio interstitial (MobileAds già inizializzato in main)
-  if (!kIsWeb) {
-    try {
-      AdManager.instance.loadInterstitial();
-    } catch (_) {}
-  }
+/// SDK degli annunci pronto. Parte dopo il primo fotogramma utile invece di trattenere l'avvio: ogni annuncio
+/// lo aspetta prima di caricarsi (caricarne uno prima di initialize mandava in crash).
+final Future<void> adsReady = _initAds();
+
+Future<void> _initAds() async {
+  if (kIsWeb) return;
+  try {
+    await MobileAds.instance.initialize();
+    // Registra il telefono di sviluppo come test device AdMob: gli annunci
+    // mostrati qui diventano test ads, i click accidentali non contano
+    // come invalid traffic e non rischiano il ban dell'account.
+    await MobileAds.instance.updateRequestConfiguration(
+      RequestConfiguration(testDeviceIds: ['AB9A963A409B8CE72B2204636633BD87']),
+    );
+  } catch (_) {}
 }
 
 class ClientGymApp extends StatefulWidget {
@@ -675,15 +669,7 @@ const String kOverallProgressNativeAdUnitId =
     'ca-app-pub-2556899149200560/8735561710';
 const String kTutorialNativeAdUnitId = 'ca-app-pub-2556899149200560/4047708794';
 const String kChooseExerciseNativeAdUnitId = 'ca-app-pub-2556899149200560/4310484557';
-const String _webDonationPromptedAtKey = 'web_donation_prompted_at';
-const String _webDonationProceededAtKey = 'web_donation_proceeded_at';
-const String _webDonationReceiptKey = 'web_donation_receipt_id';
 const String _webIosInstallHintSeenKey = 'web_ios_install_hint_seen';
-const String _webDonationBannerDismissedAtKey = 'web_donation_banner_dismissed_at';
-const Duration _webDonationGracePeriod = Duration(days: 30);
-const Duration _webDonationBannerHideDuration = Duration(days: 7);
-// ponytail: blocco donazione disattivato, riattivare mettendo true per ripristinare l'app che si blocca
-const bool kWebDonationLockEnabled = false;
 const String _webDonationVoluntaryLastShownKey = 'web_donation_voluntary_last_shown_at';
 const String _webWorkoutsDoneKey = 'web_workouts_done';
 
@@ -697,74 +683,10 @@ Future<void> openPaypalDonationPage([int? eur]) async {
   await launchUrl(uri, mode: LaunchMode.externalApplication);
 }
 
-Future<void> _recordWebDonationPromptIfNeeded() async {
-  if (!kIsWeb) return;
-  final prefs = await SharedPreferences.getInstance();
-  if (prefs.getString(_webDonationPromptedAtKey) == null) {
-    await prefs.setString(
-      _webDonationPromptedAtKey,
-      DateTime.now().toIso8601String(),
-    );
-  }
-}
-
-Future<void> _recordWebDonationProceed(String receiptId) async {
-  if (!kIsWeb) return;
-  final prefs = await SharedPreferences.getInstance();
-  await prefs.setString(
-    _webDonationProceededAtKey,
-    DateTime.now().toIso8601String(),
-  );
-  await prefs.setString(_webDonationReceiptKey, receiptId.trim().toUpperCase());
-}
-
-Future<bool> _isWebDonationLocked() async {
-  if (!kIsWeb) return false;
-  final prefs = await SharedPreferences.getInstance();
-  final acknowledgedAtRaw = prefs.getString(_webDonationProceededAtKey);
-  final receiptId = prefs.getString(_webDonationReceiptKey)?.trim() ?? '';
-  if (acknowledgedAtRaw != null && receiptId.isNotEmpty) return false;
-  final promptedAtRaw = prefs.getString(_webDonationPromptedAtKey);
-  if (promptedAtRaw == null) return false;
-  final promptedAt = DateTime.tryParse(promptedAtRaw);
-  if (promptedAt == null) return false;
-  return DateTime.now().difference(promptedAt) >= _webDonationGracePeriod;
-}
-
-Future<({bool locked, bool acknowledged, int daysLeft})>
-getWebDonationGateState() async {
-  if (!kIsWeb || !kWebDonationLockEnabled) {
-    return (locked: false, acknowledged: true, daysLeft: 999);
-  }
-  final prefs = await SharedPreferences.getInstance();
-  final now = DateTime.now();
-  final promptedAtRaw = prefs.getString(_webDonationPromptedAtKey);
-  final acknowledgedAtRaw = prefs.getString(_webDonationProceededAtKey);
-  final receiptId = prefs.getString(_webDonationReceiptKey)?.trim() ?? '';
-
-  DateTime? promptedAt = DateTime.tryParse(promptedAtRaw ?? '');
-  final acknowledgedAt = DateTime.tryParse(acknowledgedAtRaw ?? '');
-  if (promptedAt == null) {
-    promptedAt = now;
-    await prefs.setString(_webDonationPromptedAtKey, now.toIso8601String());
-  }
-
-  final anchor = acknowledgedAt ?? promptedAt;
-  final daysSince = now.difference(anchor).inDays;
-  final daysLeft = scala.max(0, _webDonationGracePeriod.inDays - daysSince);
-  return (
-    locked: acknowledgedAt == null || receiptId.isEmpty
-        ? daysSince >= _webDonationGracePeriod.inDays
-        : false,
-    acknowledged: acknowledgedAt != null && receiptId.isNotEmpty,
-    daysLeft: daysLeft,
-  );
-}
-
 /// Offerta libera sul web (iPhone): nei momenti felici, traguardi di allenamenti o un record, mai un blocco.
 /// Traguardo al massimo una volta a settimana, record al massimo una volta al mese.
 Future<void> maybeShowVoluntaryDonationReminder(BuildContext context, {bool record = false}) async {
-  if (!kIsWeb || kWebDonationLockEnabled) return;
+  if (!kIsWeb) return;
   final prefs = await SharedPreferences.getInstance();
   final done = (prefs.getInt(_webWorkoutsDoneKey) ?? 0) + 1;
   await prefs.setInt(_webWorkoutsDoneKey, done);
@@ -873,142 +795,69 @@ class AdManager {
   AdManager._();
   static final AdManager instance = AdManager._();
 
-  InterstitialAd? _finishInterstitialAd;
-  InterstitialAd? _startInterstitialAd;
-  bool _isFinishAdLoaded = false;
-  bool _isStartAdLoaded = false;
-
-  static const String _finishInterstitialAdUnitId =
-      'ca-app-pub-2556899149200560/4751310597';
-  static const String _startInterstitialAdUnitId =
-      'ca-app-pub-2556899149200560/8622605985';
   static const String bannerAdUnitId = 'ca-app-pub-2556899149200560/2699862325';
+  final _finish = _Interstitial('ca-app-pub-2556899149200560/4751310597');
+  final _start = _Interstitial('ca-app-pub-2556899149200560/8622605985');
 
   void loadInterstitial() {
-    _loadFinishInterstitial();
-    _loadStartInterstitial();
+    if (kIsWeb) return;
+    _finish.load();
+    _start.load();
   }
 
-  void _loadFinishInterstitial() {
-    InterstitialAd.load(
-      adUnitId: _finishInterstitialAdUnitId,
-      request: const AdRequest(),
-      adLoadCallback: InterstitialAdLoadCallback(
-        onAdLoaded: (ad) {
-          _finishInterstitialAd = ad;
-          _isFinishAdLoaded = true;
-          ad.fullScreenContentCallback = FullScreenContentCallback(
-            onAdDismissedFullScreenContent: (ad) {
-              ad.dispose();
-              _finishInterstitialAd = null;
-              _isFinishAdLoaded = false;
-              _loadFinishInterstitial();
-            },
-            onAdFailedToShowFullScreenContent: (ad, error) {
-              ad.dispose();
-              _finishInterstitialAd = null;
-              _isFinishAdLoaded = false;
-              _loadFinishInterstitial();
-            },
-          );
-        },
-        onAdFailedToLoad: (error) {
-          _isFinishAdLoaded = false;
-          debugPrint('Finish interstitial failed to load: $error');
-        },
-      ),
-    );
+  void showInterstitialThenRun(VoidCallback onComplete) => _finish.showThen(onComplete);
+  void showStartInterstitialThenRun(VoidCallback onComplete) => _start.showThen(onComplete);
+}
+
+/// Annuncio a schermo intero: uno solo caricato o in arrivo per volta (due richieste insieme ne buttavano uno).
+class _Interstitial {
+  _Interstitial(this.adUnitId);
+  final String adUnitId;
+  InterstitialAd? _ad;
+  bool _loading = false;
+
+  Future<void> load() async {
+    if (_ad != null || _loading) return;
+    _loading = true;
+    await adsReady;
+    try {
+      await InterstitialAd.load(
+        adUnitId: adUnitId,
+        request: const AdRequest(),
+        adLoadCallback: InterstitialAdLoadCallback(
+          onAdLoaded: (ad) {
+            _loading = false;
+            _ad = ad;
+          },
+          onAdFailedToLoad: (error) {
+            _loading = false;
+            debugPrint('interstitial $adUnitId failed to load: $error');
+          },
+        ),
+      );
+    } catch (_) {
+      _loading = false;
+    }
   }
 
-  void _loadStartInterstitial() {
-    InterstitialAd.load(
-      adUnitId: _startInterstitialAdUnitId,
-      request: const AdRequest(),
-      adLoadCallback: InterstitialAdLoadCallback(
-        onAdLoaded: (ad) {
-          _startInterstitialAd = ad;
-          _isStartAdLoaded = true;
-          ad.fullScreenContentCallback = FullScreenContentCallback(
-            onAdDismissedFullScreenContent: (ad) {
-              ad.dispose();
-              _startInterstitialAd = null;
-              _isStartAdLoaded = false;
-              _loadStartInterstitial();
-            },
-            onAdFailedToShowFullScreenContent: (ad, error) {
-              ad.dispose();
-              _startInterstitialAd = null;
-              _isStartAdLoaded = false;
-              _loadStartInterstitial();
-            },
-          );
-        },
-        onAdFailedToLoad: (error) {
-          _isStartAdLoaded = false;
-          debugPrint('Start interstitial failed to load: $error');
-        },
-      ),
-    );
-  }
-
-  void showInterstitialThenRun(VoidCallback onComplete) {
-    if (kIsWeb) {
+  void showThen(VoidCallback onComplete) {
+    final ad = _ad;
+    if (kIsWeb || ad == null) {
+      if (!kIsWeb) load();
       onComplete();
       return;
     }
-    if (_isFinishAdLoaded && _finishInterstitialAd != null) {
-      _finishInterstitialAd!.fullScreenContentCallback =
-          FullScreenContentCallback(
-            onAdDismissedFullScreenContent: (ad) {
-              ad.dispose();
-              _finishInterstitialAd = null;
-              _isFinishAdLoaded = false;
-              _loadFinishInterstitial();
-              onComplete();
-            },
-            onAdFailedToShowFullScreenContent: (ad, error) {
-              ad.dispose();
-              _finishInterstitialAd = null;
-              _isFinishAdLoaded = false;
-              _loadFinishInterstitial();
-              onComplete();
-            },
-          );
-      _finishInterstitialAd!.show();
-    } else {
-      _loadFinishInterstitial();
+    _ad = null;
+    void chiudi(InterstitialAd ad) {
+      ad.dispose();
+      load();
       onComplete();
     }
-  }
-
-  void showStartInterstitialThenRun(VoidCallback onComplete) {
-    if (kIsWeb) {
-      onComplete();
-      return;
-    }
-    if (_isStartAdLoaded && _startInterstitialAd != null) {
-      _startInterstitialAd!.fullScreenContentCallback =
-          FullScreenContentCallback(
-            onAdDismissedFullScreenContent: (ad) {
-              ad.dispose();
-              _startInterstitialAd = null;
-              _isStartAdLoaded = false;
-              _loadStartInterstitial();
-              onComplete();
-            },
-            onAdFailedToShowFullScreenContent: (ad, error) {
-              ad.dispose();
-              _startInterstitialAd = null;
-              _isStartAdLoaded = false;
-              _loadStartInterstitial();
-              onComplete();
-            },
-          );
-      _startInterstitialAd!.show();
-    } else {
-      _loadStartInterstitial();
-      onComplete();
-    }
+    ad.fullScreenContentCallback = FullScreenContentCallback(
+      onAdDismissedFullScreenContent: chiudi,
+      onAdFailedToShowFullScreenContent: (ad, _) => chiudi(ad),
+    );
+    ad.show();
   }
 }
 
@@ -1427,12 +1276,6 @@ Future<int> updateStreak(String dayName, List<String> totalSessionNames) async {
   await prefs.setString('last_workout_date', now.toIso8601String());
 
   return streak;
-}
-
-/// Legge il valore attuale della streak.
-Future<int> getStreak() async {
-  final prefs = await SharedPreferences.getInstance();
-  return prefs.getInt('streak_count') ?? 0;
 }
 
 /// Legge streak count + sessioni completate nel microciclo corrente.
@@ -2088,19 +1931,10 @@ ExerciseInfo? resolveExerciseInfo(String rawName) {
   final cleaned = rawName.trim();
   final direct = findAnyExercise(cleaned);
   if (direct != null) return direct;
+  if (!cleaned.contains('/')) return null;
   for (final part in cleaned.split('/')) {
-    final normalizedPart = part.trim();
-    final info = findAnyExercise(normalizedPart);
+    final info = findAnyExercise(part.trim());
     if (info != null) return info;
-  }
-  final normalized = normalizeExerciseLookup(cleaned);
-  for (final ex in [...kGifCatalog, ...kExerciseCatalog]) {
-    final candidates = <String>{ex.name, ex.nameEn, ...ex.aliases, ex.gifSlug};
-    for (final candidate in candidates) {
-      if (normalizeExerciseLookup(candidate) == normalized) {
-        return ex;
-      }
-    }
   }
   return null;
 }
@@ -3063,10 +2897,6 @@ class _ClientMainPageState extends State<ClientMainPage>
   };
   final Map<String, NativeAd> _libraryAds = {}; // solo i nativi già caricati
   final Set<Ad> _libraryImpressed = {};
-  bool _webDonationLocked = false;
-  bool _webDonationAcknowledged = false;
-  bool _webDonationBannerHidden = false;
-  int _webDonationDaysLeft = _webDonationGracePeriod.inDays;
 
   @override
   void initState() {
@@ -3088,7 +2918,6 @@ class _ClientMainPageState extends State<ClientMainPage>
     });
     checkAndScheduleStreakNotification(_appLang);
     scheduleStreakReminder(_appLang);
-    _refreshWebDonationGate();
     _maybeShowIosInstallHint();
     WidgetsBinding.instance.addPostFrameCallback((_) => _checkMiuiWidget());
     // chi aveva già l'app non ha scelto il coach nel benvenuto: lo sceglie una volta qui
@@ -3101,9 +2930,7 @@ class _ClientMainPageState extends State<ClientMainPage>
         return null;
       });
     }
-    try {
-      AdManager.instance.loadInterstitial();
-    } catch (_) {}
+    AdManager.instance.loadInterstitial();
   }
 
   @override
@@ -3139,22 +2966,19 @@ class _ClientMainPageState extends State<ClientMainPage>
     super.dispose();
   }
 
-  void _mostraMessaggio(String msg) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
-  }
-
   Future<void> _loadLanguage() async {
     final prefs = await SharedPreferences.getInstance();
     final lang = prefs.getString('app_lang') ?? 'it';
     AppL.setLang(lang);
     if (mounted) {
       setState(() => _appLang = lang);
-      _refreshWebDonationGate();
     }
   }
 
-  void _loadBannerAd() {
+  Future<void> _loadBannerAd() async {
     if (kIsWeb) return;
+    await adsReady;
+    if (!mounted) return;
     try {
       _bannerAd = BannerAd(
         adUnitId: AdManager.bannerAdUnitId,
@@ -3180,7 +3004,9 @@ class _ClientMainPageState extends State<ClientMainPage>
     _libraryAdUnits.keys.forEach(_loadLibraryNativeAd);
   }
 
-  void _loadLibraryNativeAd(String placement) {
+  Future<void> _loadLibraryNativeAd(String placement) async {
+    await adsReady;
+    if (!mounted) return;
     NativeAd(
       adUnitId: _libraryAdUnits[placement]!,
       factoryId: kWorkoutNativeAdFactoryId,
@@ -4501,7 +4327,7 @@ class _ClientMainPageState extends State<ClientMainPage>
     if (prefs.getBool('warmup_scelto') == true || !mounted) return;
     await prefs.setBool('warmup_scelto', true);
     final tutti = [for (final d in myRoutine) ...d.exercises.where((e) => !e.isCardio)];
-    if (tutti.isEmpty || tutti.any((e) => e.warmup)) return;
+    if (!mounted || tutti.isEmpty || tutti.any((e) => e.warmup)) return;
     final scelti = {
       for (final d in myRoutine)
         for (final e in d.exercises.where((e) => !e.isCardio).take(1)) e,
@@ -4615,7 +4441,6 @@ class _ClientMainPageState extends State<ClientMainPage>
         children: [
           Column(
             children: [
-              if (kIsWeb && _currentIndex == 0) _buildWebDonationBanner(),
               // streak in vista sulle sezioni di allenamento; Progressi ha la sua
               if (myRoutine.isNotEmpty && _currentIndex <= 2)
                 _buildCoachStreak(),
@@ -4656,7 +4481,6 @@ class _ClientMainPageState extends State<ClientMainPage>
                 ),
             ],
           ),
-          _buildWebDonationOverlay(),
         ],
       ),
     ));
@@ -4940,6 +4764,7 @@ class _ClientMainPageState extends State<ClientMainPage>
                         borderRadius: BorderRadius.circular(12),
                         child: Image.asset(
                           muscleAssetPath(day.muscleImage),
+                          cacheWidth: 256,
                           width: 52,
                           height: 44,
                           fit: BoxFit.contain,
@@ -5296,39 +5121,6 @@ class _ClientMainPageState extends State<ClientMainPage>
     return '$diff ${AppL.daysAgo}';
   }
 
-  Future<void> _dismissWebDonationBanner() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(
-      _webDonationBannerDismissedAtKey,
-      DateTime.now().toIso8601String(),
-    );
-    if (mounted) setState(() => _webDonationBannerHidden = true);
-  }
-
-  Future<void> _refreshWebDonationGate() async {
-    if (!kIsWeb) return;
-    final gate = await getWebDonationGateState();
-    if (!mounted) return;
-    bool bannerHidden = false;
-    if (!gate.locked) {
-      final prefs = await SharedPreferences.getInstance();
-      final raw = prefs.getString(_webDonationBannerDismissedAtKey);
-      if (raw != null) {
-        final dismissedAt = DateTime.tryParse(raw);
-        if (dismissedAt != null &&
-            DateTime.now().difference(dismissedAt) < _webDonationBannerHideDuration) {
-          bannerHidden = true;
-        }
-      }
-    }
-    setState(() {
-      _webDonationLocked = gate.locked;
-      _webDonationAcknowledged = gate.acknowledged;
-      _webDonationDaysLeft = gate.daysLeft;
-      _webDonationBannerHidden = bannerHidden;
-    });
-  }
-
   Future<void> _maybeShowIosInstallHint() async {
     if (!kIsWeb) return;
     try {
@@ -5435,296 +5227,6 @@ class _ClientMainPageState extends State<ClientMainPage>
     await prefs.setBool('widget_hint_shown', true);
   }
 
-  Future<bool> _acknowledgeWebDonation() async {
-    final textCtrl = TextEditingController();
-    final receiptId = await showDialog<String>(
-      context: context,
-      builder: (c) => AlertDialog(
-        backgroundColor: _isDarkCtx(context) ? const Color(0xFF1C1C1E) : Colors.white,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: Text(
-          AppL.enterPaypalTxIdTitle,
-          textAlign: TextAlign.center,
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              AppL.enterPaypalTxIdDesc,
-              textAlign: TextAlign.center,
-              style: TextStyle(color: _isDarkCtx(context) ? Colors.white70 : Colors.black87, fontSize: 13),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: textCtrl,
-              autofocus: true,
-              textCapitalization: TextCapitalization.characters,
-              style: TextStyle(color: _isDarkCtx(context) ? Colors.white : Colors.black87),
-              decoration: InputDecoration(
-                hintText: AppL.paypalTxIdExample,
-                hintStyle: TextStyle(color: _isDarkCtx(context) ? Colors.white38 : Colors.black38),
-                enabledBorder: OutlineInputBorder(
-                  borderSide: BorderSide(color: _isDarkCtx(context) ? Colors.white24 : Colors.black26),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                focusedBorder: OutlineInputBorder(
-                  borderSide: BorderSide(
-                    color: Theme.of(c).colorScheme.primary,
-                  ),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(c),
-            child: Text(AppL.cancel),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.pop(c, textCtrl.text.trim()),
-            child: Text(AppL.confirm),
-          ),
-        ],
-      ),
-    );
-    final normalized = receiptId?.trim().toUpperCase() ?? '';
-    if (!RegExp(r'^[A-Z0-9]{10,24}$').hasMatch(normalized)) {
-      if (mounted && normalized.isNotEmpty) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              AppL.enterValidPaypalTxId,
-            ),
-          ),
-        );
-      }
-      return false;
-    }
-    await _recordWebDonationProceed(normalized);
-    await _refreshWebDonationGate();
-    return true;
-  }
-
-  Future<bool> _handleWebDonationStartGate() async {
-    final gate = await getWebDonationGateState();
-    if (!gate.locked) return true;
-    if (!mounted) return false;
-    final proceed = await showDialog<bool>(
-      context: context,
-      barrierDismissible: false,
-      builder: (c) => AlertDialog(
-        backgroundColor: _isDarkCtx(context) ? const Color(0xFF1C1C1E) : Colors.white,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: Text(
-          AppL.monthlyDonationRequired,
-          textAlign: TextAlign.center,
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              AppL.monthlyDonationBody,
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 12),
-            Text(
-              AppL.monthlyDonationAfterHint,
-              textAlign: TextAlign.center,
-              style: TextStyle(color: _isDarkCtx(context) ? Colors.white60 : Colors.black54, fontSize: 12),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(c, false),
-            child: Text(AppL.closeApp),
-          ),
-          OutlinedButton(
-            onPressed: () async {
-              await openPaypalDonationPage();
-            },
-            child: Text(AppL.openPayPal),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.pop(c, true),
-            child: Text(
-              AppL.enterTxIdBtn,
-            ),
-          ),
-        ],
-      ),
-    );
-    if (proceed == true) {
-      return _acknowledgeWebDonation();
-    }
-    return false;
-  }
-
-  Widget _buildWebDonationBanner() {
-    if (!kIsWeb || !kWebDonationLockEnabled) return const SizedBox.shrink();
-    if (_webDonationBannerHidden && !_webDonationLocked) return const SizedBox.shrink();
-    final accent = Theme.of(context).colorScheme.primary;
-    final dueLabel = _webDonationAcknowledged
-        ? AppL.nextDonationDue(_webDonationDaysLeft)
-        : AppL.donateWithin(_webDonationDaysLeft);
-    return Container(
-      margin: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: _isDarkCtx(context) ? const Color(0xFF1C1C1E) : Colors.grey.shade100,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: _webDonationLocked ? Colors.redAccent : accent.withAlpha(90),
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  AppL.webRequiresMonthlyDonation,
-                  style: TextStyle(
-                    color: _webDonationLocked ? Colors.redAccent : accent,
-                    fontWeight: FontWeight.w800,
-                    fontSize: 13,
-                  ),
-                ),
-              ),
-              if (!_webDonationLocked)
-                IconButton(
-                  icon: Icon(Icons.close_rounded, color: _isDarkCtx(context) ? Colors.white60 : Colors.black54, size: 20),
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(),
-                  onPressed: _dismissWebDonationBanner,
-                ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Text(
-            AppL.webDonationWarningMsg,
-            style: TextStyle(
-              color: _isDarkCtx(context) ? Colors.white70 : Colors.black87,
-              fontSize: 12,
-              height: 1.35,
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            dueLabel,
-            style: TextStyle(
-              color: _webDonationLocked ? Colors.redAccent : Colors.white60,
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              OutlinedButton.icon(
-                onPressed: openPaypalDonationPage,
-                icon: const Icon(Icons.open_in_new_rounded, size: 16),
-                label: Text(AppL.openPayPal),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: accent,
-                  side: BorderSide(color: accent),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: ElevatedButton(
-                  onPressed: _acknowledgeWebDonation,
-                  child: Text(
-                    AppL.enterTxIdBtn,
-                    textAlign: TextAlign.center,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildWebDonationOverlay() {
-    if (!kIsWeb || !kWebDonationLockEnabled || !_webDonationLocked) return const SizedBox.shrink();
-    final accent = Theme.of(context).colorScheme.primary;
-    return Positioned.fill(
-      child: Container(
-        color: Colors.black.withAlpha(220),
-        padding: const EdgeInsets.all(24),
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 520),
-            child: Container(
-              padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                color: _isDarkCtx(context) ? const Color(0xFF1C1C1E) : Colors.white,
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: Colors.redAccent.withAlpha(180)),
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(
-                    Icons.lock_outline_rounded,
-                    color: Colors.redAccent,
-                    size: 42,
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    AppL.webLockedUntilDonation,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: _isDarkCtx(context) ? Colors.white : Colors.black87,
-                      fontSize: 18,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  Text(
-                    AppL.webLockedBody,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(color: _isDarkCtx(context) ? Colors.white70 : Colors.black87, height: 1.35),
-                  ),
-                  const SizedBox(height: 16),
-                  SizedBox(
-                    width: double.infinity,
-                    child: OutlinedButton.icon(
-                      onPressed: openPaypalDonationPage,
-                      icon: const Icon(Icons.open_in_new_rounded),
-                      label: Text(
-                        AppL.openPaypalMe,
-                      ),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: accent,
-                        side: BorderSide(color: accent),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  SizedBox(
-                    width: double.infinity,
-                    child: ElevatedButton(
-                      onPressed: _acknowledgeWebDonation,
-                      child: Text(
-                        AppL.enterTxIdBtn,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
   // Avviso a chi aggiorna: true = vuole la prova guidata
   Future<bool> _weightFirstNotice() async =>
       await coachDialog(context, 'spiega', AppL.weightFirstBody, no: AppL.tutorialStartDemo) == false;
@@ -5800,8 +5302,6 @@ class _ClientMainPageState extends State<ClientMainPage>
       ));
       return;
     }
-    if (!await _handleWebDonationStartGate()) return;
-    if (!mounted) return;
     await chiediNotificheUnaVolta(context);
     if (!mounted) return;
     
@@ -6323,6 +5823,7 @@ class _ClientMainPageState extends State<ClientMainPage>
                     borderRadius: BorderRadius.circular(12),
                     child: Image.asset(
                       muscleAssetPath(d.muscleImage),
+                      cacheWidth: 256,
                       width: mus,
                       height: mus,
                       fit: BoxFit.cover,
@@ -6453,7 +5954,7 @@ class _ClientMainPageState extends State<ClientMainPage>
                 if (myRoutine[i].muscleImage != null)
                   ClipRRect(
                     borderRadius: BorderRadius.circular(12),
-                    child: Image.asset(muscleAssetPath(myRoutine[i].muscleImage), width: 48, height: 48, fit: BoxFit.cover),
+                    child: Image.asset(muscleAssetPath(myRoutine[i].muscleImage), cacheWidth: 256, width: 48, height: 48, fit: BoxFit.cover),
                   ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -8278,6 +7779,7 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
                                             borderRadius: BorderRadius.circular(8),
                                             child: Image.asset(
                                               muscleAssetPath(ex.muscleImages.first),
+                                              cacheWidth: 256,
                                               width: 30,
                                               height: 30,
                                               fit: BoxFit.cover,
@@ -8648,6 +8150,7 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
                             borderRadius: BorderRadius.circular(8),
                             child: Image.asset(
                               muscleAssetPath(day.muscleImage),
+                              cacheWidth: 256,
                               width: 42,
                               height: 42,
                               fit: BoxFit.cover,
@@ -8785,6 +8288,7 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
                                         muscleAssetPath(
                                           exInfo.muscleImages.first,
                                         ),
+                                        cacheWidth: 256,
                                         height: 20,
                                         width: 20,
                                         fit: BoxFit.contain,
@@ -9330,7 +8834,9 @@ class _WorkoutEngineState extends State<WorkoutEngine>
     _workoutAdUnits.keys.forEach(_loadWorkoutNativeAd);
   }
 
-  void _loadWorkoutNativeAd(String placement) {
+  Future<void> _loadWorkoutNativeAd(String placement) async {
+    await adsReady;
+    if (!mounted) return;
     NativeAd(
       adUnitId: _workoutAdUnits[placement]!,
       factoryId: kWorkoutNativeAdFactoryId,
@@ -9991,14 +9497,10 @@ class _WorkoutEngineState extends State<WorkoutEngine>
       return;
     }
     unlock();
-    if (kWebDonationLockEnabled) {
-      _recordWebDonationPromptIfNeeded();
-    } else {
-      maybeShowVoluntaryDonationReminder(
-        context,
-        record: sessionRecords(widget.history, _allCompletedExercises, _sessionId).isNotEmpty,
-      );
-    }
+    maybeShowVoluntaryDonationReminder(
+      context,
+      record: sessionRecords(widget.history, _allCompletedExercises, _sessionId).isNotEmpty,
+    );
   }
 
   /// A fine allenamento il coach propone la sharecard (sul web non c'è). Dopo un «no» torna a chiederlo
@@ -10539,77 +10041,6 @@ class _WorkoutEngineState extends State<WorkoutEngine>
                                     ),
                                   ),
                                 ],
-                                if (kIsWeb && kWebDonationLockEnabled) ...[
-                                  const SizedBox(height: 10),
-                                  Container(
-                                    width: double.infinity,
-                                    padding: const EdgeInsets.all(14),
-                                    decoration: BoxDecoration(
-                                      color: cardBg,
-                                      borderRadius: BorderRadius.circular(16),
-                                      border: Border.all(color: primary.withAlpha(80)),
-                                    ),
-                                    child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          AppL.webMonthlyDonationRequired,
-                                          style: TextStyle(
-                                            color: primary,
-                                            fontWeight: FontWeight.w800,
-                                            fontSize: 13,
-                                          ),
-                                        ),
-                                        const SizedBox(height: 6),
-                                        Text(
-                                          AppL.webMonthlyDonationDialogBody,
-                                          style: TextStyle(
-                                            color: dark ? Colors.white70 : Colors.black87,
-                                            fontSize: 12,
-                                            height: 1.35,
-                                          ),
-                                        ),
-                                        const SizedBox(height: 10),
-                                        Row(
-                                          children: [
-                                            Expanded(
-                                              child: OutlinedButton.icon(
-                                                onPressed: openPaypalDonationPage,
-                                                icon: const Icon(Icons.open_in_new_rounded),
-                                                label: Text(AppL.openPaypal),
-                                                style: OutlinedButton.styleFrom(
-                                                  foregroundColor: primary,
-                                                  side: BorderSide(color: primary),
-                                                ),
-                                              ),
-                                            ),
-                                            const SizedBox(width: 10),
-                                            Expanded(
-                                              child: ElevatedButton(
-                                                onPressed: () async {
-                                                  await openPaypalDonationPage();
-                                                },
-                                                child: Text(
-                                                  AppL.donateOnPaypal,
-                                                  textAlign: TextAlign.center,
-                                                ),
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                        const SizedBox(height: 8),
-                                        Text(
-                                          AppL.noServerAutoVerifyNote,
-                                          style: TextStyle(
-                                            color: dark ? Colors.white60 : Colors.black54,
-                                            fontSize: 11,
-                                            height: 1.3,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ],
                               ],
                             ),
                           ),
@@ -11138,17 +10569,6 @@ class _WorkoutEngineState extends State<WorkoutEngine>
     timerActive = false;
     setState(() { _maxTime = sec; });
     _avviaTimerSeNonAttivo(sec);
-  }
-
-  // Pre-avvia il timer di pausa inter-esercizio se siamo sull'ultima serie
-  void _avviaPausaSeUltimaSerie() {
-    if (!mounted || isRestingFullScreen) return;
-    final ex = widget.day.exercises[exI];
-    if (setN < ex.targetSets) return;
-    if (eserciziCompletati.contains(_slot(ex))) return;
-    if (ex.supersetGroup > 0) return; // le superserie gestiscono il timer in modo diverso
-    final pause = ex.interExercisePause > 0 ? ex.interExercisePause : 120;
-    _avviaTimerConTempo(pause);
   }
 
   String _kg(double w) => '${formatWeightValue(w, usePounds: _displayInPounds)} ${_displayInPounds ? 'lb' : 'kg'}';
@@ -11859,48 +11279,7 @@ class _WorkoutEngineState extends State<WorkoutEngine>
         final bool tuttoFinito =
             eserciziCompletati.length == widget.day.exercises.length;
         if (tuttoFinito) {
-          _bgTimer?.cancel();
-    _stopCardioTimer();
-          await _clearTimerNotifications();
-          if (widget.demoMode) {
-            if (mounted) _showDemoRecapDialog();
-            return;
-          }
-          if (mounted) setState(() => _finished = true);
-          final prefs = await SharedPreferences.getInstance();
-          await prefs.remove(
-            _inProgressKey,
-          ); // Cancella snapshot: permette di rifare l'allenamento
-          final routineStr = prefs.getString('client_routine');
-          if (routineStr != null) {
-            List<dynamic> full = jsonDecode(routineStr);
-            for (int i = 0; i < full.length; i++) {
-              if (full[i]['dayName'] == widget.day.dayName)
-                full[i] = _dayJson();
-            }
-            await prefs.setString('client_routine', jsonEncode(full));
-          }
-          // Aggiorna streak
-          final streak = await updateStreak(
-            widget.day.dayName,
-            widget.allSessionNames,
-          );
-          final sData = await getStreakData();
-          scheduleStreakReminder(AppL.lang, force: true); // reset reminder: prossimo in 48h
-          // Aggiorna widget home screen
-          if (!kIsWeb) {
-            try {
-              await _gymFileChannel.invokeMethod('updateWidget');
-            } catch (_) {}
-          }
-          if (mounted)
-            setState(() {
-              _currentStreak= streak;
-              _streakDoneCount = sData.done.length;
-              _streakTotalCount = widget.allSessionNames.length;
-              _streakDoneNames = sData.done;
-            });
-          if (mounted) _afterFinish();
+          await _concludi();
           return; // Non salvare stato dopo workout completato
         } else if (_nextPendingExerciseIndex(fromExclusive: groupEnd)
             case final nextIndex?) {
@@ -11949,43 +11328,7 @@ class _WorkoutEngineState extends State<WorkoutEngine>
       final bool tuttoFinito =
           eserciziCompletati.length == widget.day.exercises.length;
       if (tuttoFinito) {
-        if (_bgTimer != null) _bgTimer!.cancel();
-        _stopCardioTimer();
-        await _clearTimerNotifications();
-        if (widget.demoMode) {
-          if (mounted) _showDemoRecapDialog();
-          return;
-        }
-        if (mounted) setState(() => _finished = true);
-        final prefs = await SharedPreferences.getInstance();
-        await prefs.remove(
-          _inProgressKey,
-        ); // Cancella snapshot: permette di rifare l'allenamento
-        final routineStr = prefs.getString('client_routine');
-        if (routineStr != null) {
-          List<dynamic> full = jsonDecode(routineStr);
-          for (int i = 0; i < full.length; i++) {
-            if (full[i]['dayName'] == widget.day.dayName) {
-              full[i] = _dayJson();
-            }
-          }
-          await prefs.setString('client_routine', jsonEncode(full));
-        }
-        // Aggiorna streak
-        final streak = await updateStreak(
-          widget.day.dayName,
-          widget.allSessionNames,
-        );
-        final sData = await getStreakData();
-        scheduleStreakReminder(AppL.lang, force: true); // reset reminder: prossimo in 48h
-        if (mounted)
-          setState(() {
-            _currentStreak = streak;
-            _streakDoneCount = sData.done.length;
-            _streakTotalCount = widget.allSessionNames.length;
-            _streakDoneNames = sData.done;
-          });
-        if (mounted) _afterFinish();
+        await _concludi();
         return; // Non salvare stato dopo workout completato
       } else if (_nextPendingExerciseIndex(fromExclusive: exI)
           case final nextIndex?) {
@@ -12012,6 +11355,44 @@ class _WorkoutEngineState extends State<WorkoutEngine>
       }
     }
     _persistInProgress();
+  }
+
+  /// Ultimo esercizio chiuso: riepilogo, scheda e streak salvate, widget aggiornato.
+  Future<void> _concludi() async {
+    _bgTimer?.cancel();
+    _stopCardioTimer();
+    await _clearTimerNotifications();
+    if (widget.demoMode) {
+      if (mounted) _showDemoRecapDialog();
+      return;
+    }
+    if (mounted) setState(() => _finished = true);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_inProgressKey); // Cancella snapshot: permette di rifare l'allenamento
+    final routineStr = prefs.getString('client_routine');
+    if (routineStr != null) {
+      final full = jsonDecode(routineStr) as List;
+      for (int i = 0; i < full.length; i++) {
+        if (full[i]['dayName'] == widget.day.dayName) full[i] = _dayJson();
+      }
+      await prefs.setString('client_routine', jsonEncode(full));
+    }
+    final streak = await updateStreak(widget.day.dayName, widget.allSessionNames);
+    final sData = await getStreakData();
+    scheduleStreakReminder(AppL.lang, force: true); // reset reminder: prossimo in 48h
+    if (!kIsWeb) {
+      try {
+        await _gymFileChannel.invokeMethod('updateWidget');
+      } catch (_) {}
+    }
+    if (!mounted) return;
+    setState(() {
+      _currentStreak = streak;
+      _streakDoneCount = sData.done.length;
+      _streakTotalCount = widget.allSessionNames.length;
+      _streakDoneNames = sData.done;
+    });
+    _afterFinish();
   }
 
   Future<void> _skipRest() async {
@@ -17213,7 +16594,7 @@ class _DrumPickersState extends State<_DrumPickers>
         childDelegate: ListWheelChildBuilderDelegate(
           childCount: items.length,
           builder: (ctx, i) {
-            if (i == null || i < 0 || i >= items.length) return null;
+            if (i < 0 || i >= items.length) return null;
             return buildItem(i);
           },
         ),

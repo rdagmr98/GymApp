@@ -102,6 +102,18 @@ Widget _wrapSheet(Widget child, {Brightness brightness = Brightness.light}) {
   );
 }
 
+void _pluginFinti() {
+  // plugin (AdMob, notifiche, wakelock) senza piattaforma: rispondono "ok, null"
+  final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+  messenger.allMessagesHandler = (channel, handler, message) async {
+    if (handler != null) return handler(message);
+    if (channel.startsWith('flutter/')) return null;
+    if (channel.startsWith('dev.flutter.pigeon.')) return const StandardMessageCodec().encodeMessage(<Object?>[null]);
+    return const StandardMethodCodec().encodeSuccessEnvelope(null);
+  };
+  addTearDown(() => messenger.allMessagesHandler = null);
+}
+
 void main() {
   setUpAll(() async {
     TestWidgetsFlutterBinding.ensureInitialized();
@@ -473,6 +485,7 @@ void main() {
 
   testWidgets('CancellazioneScreen (Gestione Dati) renders PNG cleanly in dark theme',
       (WidgetTester tester) async {
+    _pluginFinti();
     await tester.binding.setSurfaceSize(const Size(412, 915));
     addTearDown(() => tester.binding.setSurfaceSize(null));
 
@@ -601,15 +614,7 @@ void main() {
 
   testWidgets('Menu laterale a 360 dp: righe leggibili, PNG', (WidgetTester tester) async {
     SharedPreferences.setMockInitialValues({'onboarding_done': true, 'lang_chosen': true, 'coach_scelto': true});
-    // plugin (AdMob, notifiche, wakelock) senza piattaforma: rispondono "ok, null"
-    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-    messenger.allMessagesHandler = (channel, handler, message) async {
-      if (handler != null) return handler(message);
-      if (channel.startsWith('flutter/')) return null;
-      if (channel.startsWith('dev.flutter.pigeon.')) return const StandardMessageCodec().encodeMessage(<Object?>[null]);
-      return const StandardMethodCodec().encodeSuccessEnvelope(null);
-    };
-    addTearDown(() => messenger.allMessagesHandler = null);
+    _pluginFinti();
     await tester.binding.setSurfaceSize(const Size(360, 780));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(const ClientGymApp());
