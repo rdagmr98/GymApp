@@ -213,7 +213,7 @@ void main() {
     expect(done, isEmpty);
     await run();
     expect(done.length, 1);
-    await tap(find.text(AppL.skip.toUpperCase()));
+    await tap(find.text(AppL.skip));
     await run();
     expect(done.map((d) => d['slot'] ?? d['exercise']).toSet(), {'Corsa', 'Corsa#2'});
     await tester.pump(const Duration(seconds: 1));

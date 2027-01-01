@@ -243,7 +243,7 @@ const Map<String, String> _kBackup = {
   'disable_weight_keyboard': 'b', 'dark_mode': 'b', 'weight_first_seen': 'b', 'warmup_scelto': 'b',
   'progression_asked': 'b', 'share_layout': 'i',
   'share_filtro': 'i', 'share_coach': 'b', 'share_nuda': 'b', 'coach_donna': 'b', 'coach_scelto': 'b',
-  'coach_ciao': 'b', 'coach_progressi': 'b', 'coach_share_no': 's',
+  'coach_ciao': 'b', 'coach_progressi': 'b', 'coach_share_no': 's', 'coach_dito': 'j',
 };
 String? _tipoBackup(String k) => k.startsWith('last_session_date_') ? 's' : _kBackup[k];
 
@@ -481,7 +481,7 @@ class _ClientGymAppState extends State<ClientGymApp> {
     appAccentNotifier.value = Color(hex);
     final dark = prefs.getBool('dark_mode') ?? true;
     appThemeModeNotifier.value = dark ? ThemeMode.dark : ThemeMode.light;
-    coachDonna.value = prefs.getBool('coach_donna') ?? false;
+    leggiCoach(prefs);
   }
 
   ThemeData _buildLightTheme(Color accent) => gymLightTheme(accent);
@@ -3699,7 +3699,7 @@ class _ClientMainPageState extends State<ClientMainPage>
     await applicaBackup(prefs, dati);
     appAccentNotifier.value = Color(prefs.getInt('accent_color') ?? 0xFF00F2FF);
     appThemeModeNotifier.value = (prefs.getBool('dark_mode') ?? true) ? ThemeMode.dark : ThemeMode.light;
-    coachDonna.value = prefs.getBool('coach_donna') ?? false;
+    leggiCoach(prefs);
     final lang = prefs.getString('app_lang') ?? 'it';
     AppL.setLang(lang);
     final sd = await getStreakData();
@@ -5625,7 +5625,7 @@ class _ClientMainPageState extends State<ClientMainPage>
             OutlinedButton.icon(
               onPressed: () => _apriCostruttoreScheda(guidata: true),
               icon: const Icon(Icons.add_circle_outline, size: 18),
-              label: Text(AppL.createSchedule.toUpperCase()),
+              label: Text(AppL.createSchedule),
               style: OutlinedButton.styleFrom(
                 foregroundColor: accent,
                 side: BorderSide(color: accent.withAlpha(120)),
@@ -7841,7 +7841,7 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
       ..showSnackBar(SnackBar(
         content: Text('${localizeMixedLabel(ex.name)} ${AppL.removedLabel}'),
         action: SnackBarAction(
-          label: AppL.undoAction.toUpperCase(),
+          label: AppL.undoAction,
           onPressed: () {
             if (!mounted) return;
             setState(() {
@@ -10156,6 +10156,8 @@ class _WorkoutEngineState extends State<WorkoutEngine>
     Color accent,
   ) {
     final dark = _isDarkCtx(context);
+    final note = _FumettoNote.ha(ex);
+    final volta = note || widget.demoMode ? null : _oggiProva(ex);
     final gifPath = exerciseGifPath(ex.name, ex.gifFilename);
     const placeholder = Icon(Icons.fitness_center, size: 72, color: Colors.black26);
     final nome = Text(
@@ -10215,13 +10217,13 @@ class _WorkoutEngineState extends State<WorkoutEngine>
                         ),
                       ),
                     ),
-                    if (lastR > 0) ...[
+                    if (lastR > 0 && volta == null) ...[
                       const SizedBox(height: 12),
                       _lastVsGoal(ex),
                     ],
                     const SizedBox(height: 16),
                     _TapHere(
-                      on: true,
+                      on: widget.demoMode || ditoServe('inizia'),
                       dito: !widget.demoMode,
                       hint: widget.demoMode ? AppL.demoGuideReady : null,
                       coach: 'ciao',
@@ -10229,7 +10231,12 @@ class _WorkoutEngineState extends State<WorkoutEngine>
                         height: 56,
                         child: ElevatedButton.icon(
                           onPressed: () {
-                            if (suggerisciAumento && _showWeightSuggestion) _showSuggestionOverlay(isWeight: true, targetReps: targetR);
+                            if (!widget.demoMode) segnaDito('inizia');
+                            if (volta != null && suggerisciAumento) {
+                              _shownSuggestions.add('peso_$exI'); // l'ha già detto il coach qui sopra
+                            } else if (suggerisciAumento && _showWeightSuggestion) {
+                              _showSuggestionOverlay(isWeight: true, targetReps: targetR);
+                            }
                             setState(() {
                               _awaitingFirstExerciseStart = false;
                             });
@@ -10252,10 +10259,10 @@ class _WorkoutEngineState extends State<WorkoutEngine>
     if (widget.demoMode) return pagina;
     return Column(children: [
       _CoachTesta(
-        _FumettoNote.ha(ex) ? 'spiega' : 'ciao',
-        AppL.coachReady,
+        note ? 'spiega' : volta != null ? 'peso' : 'ciao',
+        volta ?? AppL.coachReady,
         sopra: Padding(padding: const EdgeInsetsDirectional.only(start: 8), child: nome),
-        fumetto: _FumettoNote.ha(ex)
+        fumetto: note
             ? GestureDetector(
                 onTap: () => showExerciseDetail(context, name: ex.name, gifFilename: ex.gifFilename, ex: ex),
                 child: _FumettoNote(ex, size: 15, righe: MediaQuery.sizeOf(context).height < 700 ? 2 : 4),
@@ -10601,7 +10608,7 @@ class _WorkoutEngineState extends State<WorkoutEngine>
               children: [_pill(context, _kg(s.w), fontSize: 34), _pill(context, '${s.r} reps', fontSize: 34)],
             ),
             const SizedBox(height: 14),
-            TextButton(onPressed: () => setState(() => _warmup = []), child: Text(AppL.skip.toUpperCase())),
+            TextButton(onPressed: () => setState(() => _warmup = []), child: Text(AppL.skip)),
           ],
         ),
       ),
@@ -10934,7 +10941,7 @@ class _WorkoutEngineState extends State<WorkoutEngine>
                       side: BorderSide(color: _isDarkCtx(context) ? Colors.white24 : Colors.black26),
                       padding: const EdgeInsets.symmetric(vertical: 16),
                     ),
-                    child: Text(AppL.cancel.toUpperCase()),
+                    child: Text(AppL.cancel),
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -11882,7 +11889,7 @@ class _WorkoutEngineState extends State<WorkoutEngine>
           TextButton(
             onPressed: () => Navigator.pop(ctx),
             child: Text(
-              AppL.cancel.toUpperCase(),
+              AppL.cancel,
               style: TextStyle(color: dark ? Colors.white60 : Colors.black54),
             ),
           ),
@@ -11893,7 +11900,7 @@ class _WorkoutEngineState extends State<WorkoutEngine>
               foregroundColor: Colors.black,
             ),
             child: Text(
-              AppL.save.toUpperCase(),
+              AppL.save,
               style: const TextStyle(fontWeight: FontWeight.bold),
             ),
           ),
@@ -12034,6 +12041,19 @@ class _WorkoutEngineState extends State<WorkoutEngine>
         ),
       ],
     );
+  }
+
+  /// Cosa dice il coach prima di un esercizio già fatto: la prima serie della volta scorsa e quella da provare oggi.
+  /// Null se non c'è storico, se oggi non si sale o con i suggerimenti spenti.
+  String? _oggiProva(ExerciseConfig ex) {
+    final l = _getSuggest(ex.name, 1), p = _plan(ex, 1);
+    final r = (l['r'] as num?)?.toInt() ?? 0;
+    if (ex.isCardio || r <= 0 || !_showWeightSuggestion || !p.aumento && p.provaReps == null) return null;
+    String serie(double w, int r) =>
+        w > 0 ? '${formatWeightValue(w, usePounds: _displayInPounds)}\u00a0${_displayInPounds ? 'lb' : 'kg'}\u00a0×\u00a0$r' : '$r\u00a0reps';
+    return AppL.coachLastTime
+        .replaceAll('{u}', serie((l['w'] as num?)?.toDouble() ?? 0, r))
+        .replaceAll('{o}', serie(p.kg, p.reps));
   }
 
   /// Volta scorsa della serie corrente. Toccando spiega il suggerimento.
@@ -12245,12 +12265,14 @@ class _WorkoutEngineState extends State<WorkoutEngine>
 
   Widget _buildRestUI() {
     var ex = widget.day.exercises[exI];
+    var detto = false; // l'aumento l'ha già detto il coach nel fumetto
     // Durante il recupero avvisa solo per l'aumento di peso; le reps restano nella pill.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final suggDelay = _isNewRecord ? const Duration(milliseconds: 2000) : Duration.zero;
       Future.delayed(suggDelay, () {
         if (!mounted || !_showWeightSuggestion) return;
         final p = _plan(ex, setN);
+        if (detto && p.aumento) _shownSuggestions.add('peso_$exI');
         // in avvicinamento il «più peso» arriva al recupero prima del top set
         if (p.aumento && _warmup.isEmpty) _showSuggestionOverlay(isWeight: true, targetReps: p.target);
       });
@@ -12309,10 +12331,14 @@ class _WorkoutEngineState extends State<WorkoutEngine>
     );
 
     // cosa dice il coach dall'anello: le note prima di un esercizio nuovo, la carica prima dell'ultima serie
+    final bool nuovo = nextSet == 1 && prossimoConfig != null && !widget.demoMode;
+    final String? volta = nuovo && wu == null && !_FumettoNote.ha(prossimoConfig) ? _oggiProva(prossimoConfig) : null;
     final Widget? dice = widget.demoMode || prossimoConfig == null
         ? null
-        : nextSet == 1 && _FumettoNote.ha(prossimoConfig)
+        : nuovo && _FumettoNote.ha(prossimoConfig)
             ? _FumettoNote(prossimoConfig, size: 14, righe: 2, sotto: true)
+            : volta != null
+            ? _Fumetto(volta, size: 14, sotto: true)
             : wu == null && totSets > 1 && nextSet == totSets
                 ? _Fumetto(AppL.coachLastSet, size: 15, sotto: true)
                 : null;
@@ -12329,7 +12355,8 @@ class _WorkoutEngineState extends State<WorkoutEngine>
             final alto = box.maxHeight / MediaQuery.textScalerOf(ctx).scale(1);
             // il fumetto solo dove non schiaccia la card: le stesse note le dice comunque durante la serie
             final parla = dice != null && alto >= 680;
-            final quota = alto < 560 ? 0.68 : parla ? 0.74 : 0.85;
+            detto = parla && volta != null;
+            final quota = alto < 560 ? (setN == 1 && widget.day.exercises.length > 1 ? 0.5 : 0.68) : parla ? 0.74 : 0.85;
             final double ringSize = scala.min((box.maxHeight - 40) / 2 * quota, box.maxWidth * 0.85).clamp(80.0, 320.0);
             return SingleChildScrollView(
               child: Column(
@@ -12560,7 +12587,7 @@ class _WorkoutEngineState extends State<WorkoutEngine>
                                             borderRadius: BorderRadius.circular(100),
                                           ),
                                           child: Text(
-                                            AppL.skip.toUpperCase(),
+                                            AppL.skip,
                                             style: TextStyle(letterSpacing: 1, fontWeight: FontWeight.w600, color: fg, fontSize: 16),
                                           ),
                                         ),
@@ -13344,6 +13371,23 @@ class _CoachFraseState extends State<_CoachFrase> {
       : Padding(padding: const EdgeInsets.fromLTRB(16, 10, 16, 0), child: widget.sopra);
 }
 
+/// Quante volte il dito ha già indicato ogni cosa: dopo due si sa dov'è e non torna più da solo.
+final _ditoVisto = <String, int>{};
+bool ditoServe(String id) => (_ditoVisto[id] ?? 0) < 2;
+void segnaDito(String id) {
+  _ditoVisto[id] = (_ditoVisto[id] ?? 0) + 1;
+  SharedPreferences.getInstance().then((p) => p.setString('coach_dito', jsonEncode(_ditoVisto)));
+}
+
+/// Coach scelto e dito già visto, dalle preferenze: all'avvio e dopo un ripristino.
+void leggiCoach(SharedPreferences p) {
+  coachDonna.value = p.getBool('coach_donna') ?? false;
+  _ditoVisto.clear();
+  try {
+    (jsonDecode(p.getString('coach_dito') ?? '{}') as Map).forEach((k, v) => v is int ? _ditoVisto['$k'] = v : null);
+  } catch (_) {} // valore rovinato: il dito si rivede un paio di volte
+}
+
 /// Quello che il coach dice di toccare: mentre lo dice, qui lampeggia un anello con un dito.
 class _CoachMira extends StatelessWidget {
   final String? id; // null = mai indicato
@@ -13390,8 +13434,8 @@ class _SottoPiegaState extends State<_SottoPiega> {
   Widget build(BuildContext context) => widget.child;
 }
 
-/// Il coach in primo piano, nell'angolo in basso (utente 2026-12-28). I tocchi attraversano
-/// lui e il fumetto, che sparisce da solo e dice ogni frase una volta per avvio; lui si abbassa quando arriva la pubblicità in fondo alla pagina.
+/// Il coach in primo piano, nell'angolo in basso (utente 2026-12-28). I tocchi attraversano il fumetto, che sparisce
+/// da solo e dice ogni frase una volta per avvio; toccando lui la ripete (utente 2027-01-01). Si abbassa quando arriva la pubblicità in fondo alla pagina.
 class _CoachDavanti extends StatefulWidget {
   final Widget child;
   const _CoachDavanti({required this.child});
@@ -13432,9 +13476,20 @@ class _CoachDavantiState extends State<_CoachDavanti> {
     _via = false;
     final ora = _CoachFrase.ora.value;
     _parla = _davanti && ora != null && _dette.add(ora.$2);
-    _CoachFrase.mirato.value = _parla ? ora!.$3 : null;
-    if (_parla) _zitto = Timer(const Duration(seconds: 8), _taci);
+    final id = ora?.$3, dito = _parla && id != null && ditoServe(id);
+    if (dito) segnaDito(id);
+    _CoachFrase.mirato.value = dito ? id : null;
+    if (_parla) _zitto = Timer(Duration(seconds: dito ? 8 : 5), _taci);
     if (mounted) setState(() {});
+  }
+
+  /// Toccato: ripete la frase, col dito; se sta già parlando smette.
+  void _tocca() {
+    _zitto?.cancel();
+    if (_parla) return _taci();
+    _CoachFrase.mirato.value = _CoachFrase.ora.value?.$3;
+    _zitto = Timer(const Duration(seconds: 8), _taci);
+    setState(() => _parla = true);
   }
 
   void _taci() {
@@ -13469,14 +13524,14 @@ class _CoachDavantiState extends State<_CoachDavanti> {
               start: 16,
               end: 8,
               bottom: 68, // in piedi sopra le scritte dei riquadri e i pulsanti in fondo
-              child: IgnorePointer(child: AnimatedSlide(
+              child: AnimatedSlide(
                 offset: Offset(0, _via ? 2.1 : 0),
                 duration: const Duration(milliseconds: 220),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.end,
                   children: [
                     Flexible(
-                      child: AnimatedOpacity(
+                      child: IgnorePointer(child: AnimatedOpacity(
                         opacity: _parla ? 1 : 0,
                         duration: const Duration(milliseconds: 200),
                         // direzione rovesciata: la punta va verso il coach, che qui sta alla fine della riga
@@ -13490,13 +13545,22 @@ class _CoachDavantiState extends State<_CoachDavanti> {
                             ),
                           ),
                         ),
-                      ),
+                      )),
                     ),
                     const SizedBox(width: 4),
-                    _Coach(ora.$1, height: h),
+                    // translucent: il tocco è suo, ma trascinando da qui la pagina sotto scorre lo stesso
+                    Semantics(
+                      button: true,
+                      label: ora.$2,
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.translucent,
+                        onTap: _via ? null : _tocca,
+                        child: IgnorePointer(child: _Coach(ora.$1, height: h)),
+                      ),
+                    ),
                   ],
                 ),
-              )),
+              ),
             ),
         ],
       ),
@@ -13801,7 +13865,7 @@ class _RecordOverlayState extends State<_RecordOverlay> with SingleTickerProvide
                     children: [
                       _Coach('record', height: MediaQuery.textScalerOf(context).scale(1) > 1.15 ? 110 : 140),
                       const SizedBox(width: 6),
-                      Flexible(child: _Fumetto('${AppL.newPersonalRecord}\n${AppL.keepPushing}', size: MediaQuery.textScalerOf(context).scale(1) > 1.15 ? 14 : 17)),
+                      Flexible(child: _Fumetto('${AppL.newPersonalRecordTitle}\n${AppL.keepPushing}', size: MediaQuery.textScalerOf(context).scale(1) > 1.15 ? 14 : 17)),
                     ],
                   ),
                 ),
@@ -17728,7 +17792,7 @@ class _CancellazioneScreenState extends State<CancellazioneScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: Text(AppL.cancel.toUpperCase()),
+            child: Text(AppL.cancel),
           ),
           TextButton(
             onPressed: () => Navigator.pop(context, true),
@@ -17775,7 +17839,7 @@ class _CancellazioneScreenState extends State<CancellazioneScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: Text(AppL.cancel.toUpperCase()),
+            child: Text(AppL.cancel),
           ),
           TextButton(
             onPressed: () => Navigator.pop(context, true),
@@ -17803,7 +17867,7 @@ class _CancellazioneScreenState extends State<CancellazioneScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: Text(AppL.cancel.toUpperCase()),
+            child: Text(AppL.cancel),
           ),
           TextButton(
             onPressed: () => Navigator.pop(context, true),
@@ -18221,7 +18285,7 @@ class _DettaglioEsercizioScreenState extends State<_DettaglioEsercizioScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: Text(AppL.cancel.toUpperCase()),
+            child: Text(AppL.cancel),
           ),
           TextButton(
             onPressed: () => Navigator.pop(context, true),
@@ -18258,7 +18322,7 @@ class _DettaglioEsercizioScreenState extends State<_DettaglioEsercizioScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: Text(AppL.cancel.toUpperCase()),
+            child: Text(AppL.cancel),
           ),
           TextButton(
             onPressed: () => Navigator.pop(context, true),
@@ -18362,7 +18426,7 @@ class _DettaglioEsercizioScreenState extends State<_DettaglioEsercizioScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: Text(AppL.cancel.toUpperCase()),
+            child: Text(AppL.cancel),
           ),
           TextButton(
             onPressed: () async {
@@ -18385,7 +18449,7 @@ class _DettaglioEsercizioScreenState extends State<_DettaglioEsercizioScreen> {
               if (mounted) Navigator.pop(context);
             },
             child: Text(
-              AppL.save.toUpperCase(),
+              AppL.save,
               style: TextStyle(color: accent, fontWeight: FontWeight.bold),
             ),
           ),

@@ -260,14 +260,19 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
       await tester.pump();
       expect(visti(), 1);
-      // in primo piano ma i tocchi lo attraversano: sotto c'è un esercizio e si apre
+      // sta davanti a un esercizio: toccato ripete la frase e non apre niente, ritoccato smette
       await tester.pump(const Duration(seconds: 6));
       await tester.pump(const Duration(seconds: 1));
       final campo = tester.element(find.byType(TextField));
       await tester.tapAt(tester.getCenter(coach.first));
       await play(tester);
-      expect(ModalRoute.of(campo)!.isCurrent, false, reason: 'si è aperto il dettaglio');
-      await foto(tester, 'tocco_sotto');
+      expect(ModalRoute.of(campo)!.isCurrent, true, reason: 'sotto non si apre niente');
+      double voce() => tester.widgetList<AnimatedOpacity>(find.byType(AnimatedOpacity)).last.opacity;
+      expect(voce(), 1);
+      await foto(tester, 'ripete');
+      await tester.tapAt(tester.getCenter(coach.first));
+      await play(tester);
+      expect(voce(), 0);
       await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(seconds: 5));
     });
@@ -294,6 +299,8 @@ void main() {
       await tester.pump(const Duration(seconds: 9));
       await tester.pump();
       expect(dito, findsNothing, reason: 'finita la frase il dito se ne va');
+      await apri('Spalle', {'coach_dito': '{"play":2}'});
+      expect(dito, findsNothing, reason: 'già indicato due volte');
       if (tag == 'fold_esterno') {
         await apri('Dorso', {
           'client_history': jsonEncode([{'exercise': 'Squat', 'dayName': 'Dorso $tag', 'date': oggi, 'session_id': 'x', 'series': [{'s': 1, 'w': 60.0, 'r': 10}]}]),
@@ -339,7 +346,7 @@ void main() {
 
       await conferma('note_ultima_serie');
       if (size.height > 800) expect(find.text(AppL.coachLastSet), findsOneWidget);
-      await tester.tap(find.text(AppL.skip.toUpperCase()));
+      await tester.tap(find.text(AppL.skip));
       await play(tester);
       await conferma('note_prossimo');
       await tester.pumpWidget(const SizedBox());
@@ -432,6 +439,34 @@ void main() {
       await foto(tester, 'recupero');
       await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(seconds: 5));
+    });
+
+    testWidgets('il coach ricorda la volta scorsa $tag', (tester) async {
+      SharedPreferences.setMockInitialValues({'warmup_scelto': true, 'weight_first_seen': true, 'progression_asked': true, 'confirm_series_enabled': false});
+      final day = WorkoutDay(dayName: 'Petto', exercises: [
+        for (final (n, g) in [('Panca Piana', 'barbell-bench-press'), ('Squat', 'barbell-squat')])
+          ExerciseConfig(name: n, targetSets: 1, repsList: [8], recoveryTime: 90, gifFilename: g),
+      ]);
+      final ieri = DateTime.now().subtract(const Duration(days: 3)).toIso8601String();
+      final history = [
+        for (final (n, w, r) in [('Panca Piana', 80.0, 10), ('Squat', 100.0, 8)])
+          {'exercise': n, 'dayName': 'Petto', 'date': ieri, 'session_id': 'x', 'series': [{'s': 1, 'w': w, 'r': r}]},
+      ];
+      await pumpAt(tester, size, _app(WorkoutEngine(day: day, history: history, onDone: (_) {}), b: b), scale: scale);
+      await foto(tester, 'ricorda_pronto');
+      String dice(String u, String o) => AppL.coachLastTime.replaceAll('{u}', u).replaceAll('{o}', o).replaceAll('_', '\u00a0');
+      expect(find.text(dice('80_kg_×_10', '82.5_kg_×_8')), findsOneWidget);
+      await tester.ensureVisible(find.text(AppL.startFirstEx));
+      await play(tester);
+      await tester.tap(find.text(AppL.startFirstEx));
+      await play(tester);
+      expect(find.text(AppL.increaseWeight), findsNothing, reason: 'lo ha già detto il coach');
+      await tester.tap(find.text(AppL.confirmSeries).last);
+      await play(tester);
+      await foto(tester, 'ricorda_recupero');
+      if (size.height > 800) expect(find.text(dice('100_kg_×_8', '100_kg_×_9')), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 9));
     });
 
     testWidgets('prova guidata $tag', (tester) async {
