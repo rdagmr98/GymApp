@@ -308,6 +308,44 @@ void main() {
       await tester.pump(const Duration(seconds: 9));
     });
 
+    testWidgets('il coach dice le note $tag', (tester) async {
+      const pt = 'Scapole strette e piedi ben fermi a terra. Scendi in tre secondi, senza rimbalzare sul petto.';
+      const mia = 'sedile al quinto foro, presa larga';
+      SharedPreferences.setMockInitialValues({'warmup_scelto': true, 'weight_first_seen': true, 'progression_asked': true, 'confirm_series_enabled': false});
+      final day = WorkoutDay(dayName: 'Petto', exercises: [
+        for (final (n, g, note, sua) in [('Panca Piana', 'barbell-bench-press', pt, mia), ('Squat', 'barbell-squat', '', mia)])
+          ExerciseConfig(name: n, targetSets: 2, repsList: [10, 10], recoveryTime: 90, gifFilename: g, notePT: note, noteCliente: sua),
+      ]);
+      await pumpAt(tester, size, _app(WorkoutEngine(day: day, history: const [], onDone: (_) {}), b: b), scale: scale);
+      expect(find.text(pt), findsOneWidget);
+      expect(find.text('${AppL.coachYourNote}: $mia'), findsOneWidget);
+      await foto(tester, 'note_pronto');
+      await tester.ensureVisible(find.text(AppL.startFirstEx));
+      await play(tester);
+      await tester.tap(find.text(AppL.startFirstEx));
+      await play(tester);
+      await foto(tester, 'note_serie');
+      await tester.tap(find.byIcon(Icons.edit_note_rounded).first);
+      await play(tester);
+      expect(find.byType(TextField), findsOneWidget);
+      await foto(tester, 'note_foglio');
+      Navigator.pop(tester.element(find.byType(TextField)));
+      await play(tester);
+      Future<void> conferma(String n) async {
+        await tester.tap(find.text(AppL.confirmSeries).last);
+        await play(tester);
+        await foto(tester, n);
+      }
+
+      await conferma('note_ultima_serie');
+      if (size.height > 800) expect(find.text(AppL.coachLastSet), findsOneWidget);
+      await tester.tap(find.text(AppL.skip.toUpperCase()));
+      await play(tester);
+      await conferma('note_prossimo');
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 9));
+    });
+
     testWidgets('mai davanti alla pubblicità $tag', (tester) async {
       await pumpAt(tester, size, _app(Scaffold(body: testCoachDavanti(const SizedBox(height: 300, key: Key('ad')))), b: b), scale: scale);
       final coach = find.byWidgetPredicate((w) => w is Image && '${w.image}'.contains('assets/coach/'));

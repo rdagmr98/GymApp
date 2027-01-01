@@ -768,18 +768,7 @@ Future<void> chiediNotificheUnaVolta(BuildContext context) async {
   final esatti = await android.canScheduleExactNotifications() ?? true;
   if (notifiche && esatti) return;
   if (!context.mounted) return;
-  await showDialog<void>(
-    context: context,
-    builder: (c) => AlertDialog(
-      icon: const Icon(Icons.notifications_active_rounded, size: 36),
-      title: Text(AppL.restTimerAlerts, textAlign: TextAlign.center),
-      content: Text(
-        AppL.restTimerAlertsMsg,
-        textAlign: TextAlign.center,
-      ),
-      actions: [TextButton(onPressed: () => Navigator.pop(c), child: Text(AppL.continueBtn))],
-    ),
-  );
+  await coachDialog(context, 'recupero', AppL.restTimerAlertsMsg, ok: AppL.continueBtn);
   if (!notifiche) await android.requestNotificationsPermission();
   if (!esatti) await android.requestExactAlarmsPermission();
 }
@@ -2114,22 +2103,6 @@ void showExerciseDetail(BuildContext context, {required String name, String? gif
               chip('${ex.repsList.isNotEmpty ? ex.repsList.join('-') : '?'} ${AppL.reps.toLowerCase()}', Icons.numbers_rounded, accent),
               if (ex.recoveryTime > 0) chip('${ex.recoveryTime}s ${AppL.recoverySuffix}', Icons.timer_outlined, muted),
             ]),
-            if (ex.notePT.isNotEmpty) ...[
-              const SizedBox(height: 10),
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: Colors.amber.withAlpha(20),
-                  borderRadius: BorderRadius.circular(12),
-                  border: const Border(left: BorderSide(color: Colors.amber, width: 3)),
-                ),
-                child: Text(
-                  '${AppL.coachNote}: ${ex.notePT}',
-                  style: TextStyle(color: dark ? Colors.amber : Colors.brown.shade700, fontSize: 13),
-                ),
-              ),
-            ],
           ],
           const SizedBox(height: 14),
           if (gifPath != null)
@@ -2144,9 +2117,9 @@ void showExerciseDetail(BuildContext context, {required String name, String? gif
                 errorBuilder: (_, __, ___) => Icon(Icons.fitness_center, size: 80, color: muted),
               ),
             ),
-          if (info != null) ...[
+          if (info != null || ex != null && _FumettoNote.ha(ex)) ...[
             const SizedBox(height: 12),
-            _CoachSpiega(info),
+            _CoachSpiega(info, ex: ex),
           ],
           if (info != null && info.muscleImages.isNotEmpty) ...[
             const SizedBox(height: 12),
@@ -4664,13 +4637,15 @@ class _ClientMainPageState extends State<ClientMainPage>
   Widget _buildCoachStreak() {
     final oggi = DateTime.now().toIso8601String().substring(0, 10);
     final giorno = localizeMixedLabel(_resumeDay?.dayName ?? _suggestedWorkoutName() ?? myRoutine.first.dayName).replaceAll(' · ', '\u00a0· ');
+    final date = [for (final h in history) if (h is Map) ?DateTime.tryParse('${h['date']}')];
+    final assente = date.isEmpty ? 0 : DateTime.now().difference(date.reduce((a, b) => a.isAfter(b) ? a : b)).inDays;
     final (clip, testo, mira) = _currentIndex != 0
         ? ('spiega', AppL.coachPick, 'play')
         : _resumeDay != null
             ? ('spiega', AppL.coachResume.replaceAll('{n}', giorno), 'play')
             : history.any((h) => h is Map && '${h['date']}'.startsWith(oggi))
                 ? ('fine', AppL.coachRest.replaceAll('{p}', AppL.progress), 'progressi')
-                : ('ciao', AppL.coachToday.replaceAll('{n}', giorno), 'play');
+                : ('ciao', (assente >= 4 ? AppL.coachMissed.replaceAll('{g}', '$assente') : AppL.coachToday).replaceAll('{n}', giorno), 'play');
     return _CoachFrase(clip, testo, mira: mira, sopra: _buildStreakBanner());
   }
 
@@ -9042,47 +9017,10 @@ class _WorkoutEngineState extends State<WorkoutEngine>
     if (mounted) Navigator.pop(context);
   }
 
+  /// Torna sempre false: se si esce, chiude la pagina [_saveAndExit].
   Future<bool> _mostraDialogConfermaUscita() async {
-    return await showDialog<bool>(
-          context: context,
-          builder: (context) => AlertDialog(
-            backgroundColor: _isDarkCtx(context) ? const Color(0xFF1C1C1E) : Colors.white,
-            title: Text(
-              AppL.quitWorkout,
-              style: TextStyle(color: _isDarkCtx(context) ? Colors.white : Colors.black87),
-            ),
-            content: Text(
-              AppL.quitWorkoutMsg,
-              style: TextStyle(color: _isDarkCtx(context) ? Colors.white70 : Colors.black87),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(context, false),
-                child: Text(
-                  AppL.cancel.toUpperCase(),
-                  style: TextStyle(color: _isDarkCtx(context) ? Colors.white60 : Colors.black54),
-                ),
-              ),
-              // Nel metodo _mostraDialogConfermaUscita
-              TextButton(
-                onPressed: () async {
-                  // 1. Chiudi il Dialog immediatamente
-                  Navigator.of(context).pop();
-
-                  // 2. Esegui il salvataggio e la chiusura della pagina
-                  await _saveAndExit();
-                },
-                child: Text(
-                  AppL.exitAndSave,
-                  style: TextStyle(
-                    color: Theme.of(context).colorScheme.primary,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ) ??
-        false;
+    if (await coachDialog(context, 'ciao', AppL.quitWorkoutMsg, ok: AppL.exitAndSave, no: AppL.cancel) == true) await _saveAndExit();
+    return false;
   }
 
   // --- NUOVA FUNZIONE NOTIFICA ---
@@ -10236,7 +10174,7 @@ class _WorkoutEngineState extends State<WorkoutEngine>
   }
 
   /// Schermata «Pronto?» prima del primo esercizio: GIF grande in stile home, poi la volta scorsa,
-  /// la nota del coach, il via e gli altri esercizi in ordine. Il nativo sta sotto, si vede scorrendo.
+  /// il via e gli altri esercizi in ordine; le note le dice il coach in testa. Il nativo sta sotto, si vede scorrendo.
   Widget _buildWorkoutReadyScreen(
     ExerciseConfig ex,
     double lastW,
@@ -10310,31 +10248,6 @@ class _WorkoutEngineState extends State<WorkoutEngine>
                       const SizedBox(height: 12),
                       _lastVsGoal(ex),
                     ],
-                    if (ex.notePT.isNotEmpty) ...[
-                      const SizedBox(height: 12),
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Container(
-                            width: 3,
-                            height: 16,
-                            margin: const EdgeInsets.only(top: 1, right: 8),
-                            decoration: BoxDecoration(color: Colors.amber, borderRadius: BorderRadius.circular(2)),
-                          ),
-                          Expanded(
-                            child: Text(
-                              'COACH: ${ex.notePT}',
-                              style: TextStyle(
-                                color: dark ? Colors.amber : const Color(0xFF9A6700),
-                                fontSize: 14,
-                                fontWeight: FontWeight.w600,
-                                height: 1.35,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
                     const SizedBox(height: 16),
                     _TapHere(
                       on: true,
@@ -10367,7 +10280,17 @@ class _WorkoutEngineState extends State<WorkoutEngine>
     );
     if (widget.demoMode) return pagina;
     return Column(children: [
-      _CoachTesta('ciao', AppL.coachReady, sopra: Padding(padding: const EdgeInsetsDirectional.only(start: 8), child: nome)),
+      _CoachTesta(
+        _FumettoNote.ha(ex) ? 'spiega' : 'ciao',
+        AppL.coachReady,
+        sopra: Padding(padding: const EdgeInsetsDirectional.only(start: 8), child: nome),
+        fumetto: _FumettoNote.ha(ex)
+            ? GestureDetector(
+                onTap: () => showExerciseDetail(context, name: ex.name, gifFilename: ex.gifFilename, ex: ex),
+                child: _FumettoNote(ex, size: 15, righe: MediaQuery.sizeOf(context).height < 700 ? 2 : 4),
+              )
+            : null,
+      ),
       Expanded(child: pagina),
     ]);
   }
@@ -12156,14 +12079,13 @@ class _WorkoutEngineState extends State<WorkoutEngine>
   }
 
   /// Testata della schermata ruote: GIF grande (tocco = dettaglio) col nativo stretto accanto,
-  /// sotto una riga con la volta scorsa e il pulsante note, poi la nota del coach se c'è.
+  /// sotto il coach, che dice le note (tocco = foglio note) o, se non ce ne sono, spiega l'esercizio.
   Widget _buildExerciseHeader(ExerciseConfig ex, int timeToUse, double gifH) {
     final dark = _isDarkCtx(context);
     final accent = Theme.of(context).colorScheme.primary;
     final muted = dark ? Colors.white60 : Colors.black54;
     final gif = exerciseGifPath(ex.name, ex.gifFilename);
-    final note = ex.noteCliente.trim();
-    final noteFg = note.isEmpty ? muted : accent;
+    final haNote = _FumettoNote.ha(ex);
     // le animazioni hanno il fondo bianco: riquadro bianco anche col tema scuro, come le miniature della home
     const placeholder = Icon(Icons.fitness_center, size: 64, color: Colors.black26);
     return Padding(
@@ -12198,10 +12120,9 @@ class _WorkoutEngineState extends State<WorkoutEngine>
           const SizedBox(height: 8),
           // niente volta scorsa: kg e reps sono già sulle ruote (richiesta utente 2026-12-06)
           Row(
-            crossAxisAlignment: ex.notePT.isEmpty ? CrossAxisAlignment.center : CrossAxisAlignment.start,
             children: [
               Expanded(
-                child: ex.notePT.isEmpty
+                child: !haNote
                     // nella prova guidata parla già accanto alle ruote
                     ? (widget.demoMode || ex.isCardio
                         ? const SizedBox.shrink()
@@ -12218,28 +12139,19 @@ class _WorkoutEngineState extends State<WorkoutEngine>
                               ]),
                             ),
                           ))
-                    : GestureDetector(
-                        onTap: () => _editaNote(ex, timeToUse),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Container(
-                              width: 3,
-                              height: 14,
-                              margin: const EdgeInsets.only(top: 1, right: 6),
-                              decoration: BoxDecoration(color: Colors.amber, borderRadius: BorderRadius.circular(2)),
-                            ),
-                            Expanded(
-                              child: Text(
-                                'COACH: ${ex.notePT}',
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(color: Colors.amber, fontSize: 12, height: 1.3),
-                              ),
-                            ),
-                          ],
+                    : Row(children: [
+                        GestureDetector(
+                          onTap: () => showExerciseDetail(context, name: ex.name, gifFilename: ex.gifFilename, ex: ex),
+                          child: _Coach('spiega', height: gifH > 200 ? 60 : 44),
                         ),
-                      ),
+                        const SizedBox(width: 4),
+                        Flexible(
+                          child: GestureDetector(
+                            onTap: () => _editaNote(ex, timeToUse),
+                            child: _FumettoNote(ex, size: 13, righe: gifH > 200 ? 3 : 2, matita: true),
+                          ),
+                        ),
+                      ]),
               ),
               const SizedBox(width: 8),
               // avvicinamento a mano su qualsiasi esercizio (utente 2026-12-14)
@@ -12263,27 +12175,27 @@ class _WorkoutEngineState extends State<WorkoutEngine>
                 ),
                 const SizedBox(width: 6),
               ],
-              GestureDetector(
+              if (!haNote) GestureDetector(
                 onTap: () => _editaNote(ex, timeToUse),
                 child: Container(
                   constraints: const BoxConstraints(maxWidth: 170),
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
                   decoration: BoxDecoration(
-                    color: noteFg.withAlpha(dark ? 30 : 20),
-                    border: Border.all(color: noteFg.withAlpha(90)),
+                    color: muted.withAlpha(dark ? 30 : 20),
+                    border: Border.all(color: muted.withAlpha(90)),
                     borderRadius: BorderRadius.circular(100),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(note.isEmpty ? Icons.edit_note_rounded : Icons.sticky_note_2_rounded, size: 16, color: noteFg),
+                      Icon(Icons.edit_note_rounded, size: 16, color: muted),
                       const SizedBox(width: 6),
                       Flexible(
                         child: Text(
-                          note.isEmpty ? AppL.myNotes : note,
+                          AppL.myNotes,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(color: noteFg, fontSize: 12, fontWeight: FontWeight.w600),
+                          style: TextStyle(color: muted, fontSize: 12, fontWeight: FontWeight.w600),
                         ),
                       ),
                     ],
@@ -12305,14 +12217,12 @@ class _WorkoutEngineState extends State<WorkoutEngine>
       isScrollControlled: true,
       builder: (ctx) => Padding(
         padding: EdgeInsets.fromLTRB(20, 20, 20, MediaQuery.of(ctx).viewInsets.bottom + 20),
-        child: Column(
+        child: SingleChildScrollView(child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            if (ex.notePT.isNotEmpty) ...[
-              Text('COACH: ${ex.notePT}', style: const TextStyle(color: Colors.amber, fontSize: 14, height: 1.35)),
-              const SizedBox(height: 14),
-            ],
+            _CoachDice('spiega', ex.notePT.trim().isEmpty ? AppL.coachWriteNote : ex.notePT.trim(), height: 96, size: 15),
+            const SizedBox(height: 14),
             TextField(
               controller: c,
               autofocus: true,
@@ -12330,7 +12240,7 @@ class _WorkoutEngineState extends State<WorkoutEngine>
               },
             ),
           ],
-        ),
+        )),
       ),
     ).then((_) {
       if (mounted) setState(() {});
@@ -12427,6 +12337,15 @@ class _WorkoutEngineState extends State<WorkoutEngine>
             ),
     );
 
+    // cosa dice il coach dall'anello: le note prima di un esercizio nuovo, la carica prima dell'ultima serie
+    final Widget? dice = widget.demoMode || prossimoConfig == null
+        ? null
+        : nextSet == 1 && _FumettoNote.ha(prossimoConfig)
+            ? _FumettoNote(prossimoConfig, size: 14, righe: 2, sotto: true)
+            : wu == null && totSets > 1 && nextSet == totSets
+                ? _Fumetto(AppL.coachLastSet, size: 15, sotto: true)
+                : null;
+
     return Scaffold(
       backgroundColor: dark ? Colors.black : Colors.white,
       body: SafeArea(
@@ -12436,7 +12355,10 @@ class _WorkoutEngineState extends State<WorkoutEngine>
           builder: (ctx, box) {
             // cerchio grande come prima: 85% della metà alta (richiesta utente 2026-12-06)
             // solo su schermi bassi col testo ingrandito cede un po' di posto alla card, che altrimenti non ci sta
-            final quota = box.maxHeight / MediaQuery.textScalerOf(ctx).scale(1) < 560 ? 0.68 : 0.85;
+            final alto = box.maxHeight / MediaQuery.textScalerOf(ctx).scale(1);
+            // il fumetto solo dove non schiaccia la card: le stesse note le dice comunque durante la serie
+            final parla = dice != null && alto >= 680;
+            final quota = alto < 560 ? 0.68 : parla ? 0.74 : 0.85;
             final double ringSize = scala.min((box.maxHeight - 40) / 2 * quota, box.maxWidth * 0.85).clamp(80.0, 320.0);
             return SingleChildScrollView(
               child: Column(
@@ -12447,7 +12369,7 @@ class _WorkoutEngineState extends State<WorkoutEngine>
                       children: [
                         _demoGuide(),
                         const SizedBox(height: 8),
-                        Text(
+                        if (parla) Padding(padding: const EdgeInsets.symmetric(horizontal: 24), child: dice) else Text(
                           'REST',
                           style: TextStyle(
                             color: dark ? Colors.white.withAlpha(80) : Colors.black54,
@@ -13320,6 +13242,49 @@ class _FumettoPainter extends CustomPainter {
   bool shouldRepaint(_FumettoPainter o) => o.sotto != sotto || o.rtl != rtl || o.bordo != bordo;
 }
 
+/// Il coach dice le note di un esercizio: quella di chi ha fatto la scheda e, in colore, quella dell'utente.
+class _FumettoNote extends StatelessWidget {
+  final ExerciseConfig ex;
+  final double size;
+  final int righe; // in tutto, circa: il testo intero sta nel dettaglio e nel foglio note
+  final bool sotto, matita;
+  const _FumettoNote(this.ex, {required this.size, required this.righe, this.sotto = false, this.matita = false});
+  static bool ha(ExerciseConfig ex) => ex.notePT.trim().isNotEmpty || ex.noteCliente.trim().isNotEmpty;
+
+  @override
+  Widget build(BuildContext context) {
+    String riga(String t) => t.trim().replaceAll(RegExp(r'\s+'), ' ');
+    final pt = riga(ex.notePT), mia = riga(ex.noteCliente);
+    Widget testo(String t, Color c, int max) => Text(
+          t,
+          maxLines: max,
+          overflow: TextOverflow.ellipsis,
+          textAlign: sotto ? TextAlign.center : TextAlign.start,
+          style: TextStyle(color: c, fontSize: size, fontWeight: FontWeight.w700, height: 1.25),
+        );
+    final note = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: sotto ? CrossAxisAlignment.center : CrossAxisAlignment.start,
+      children: [
+        if (pt.isNotEmpty) testo(pt, Colors.black87, mia.isEmpty ? righe : scala.max(1, righe - 1)),
+        // con la matita lo spazio è poco: la nota dell'utente si riconosce dal colore
+        if (mia.isNotEmpty) testo(matita ? mia : '${AppL.coachYourNote}: $mia', const Color(0xFF00697A), pt.isEmpty ? righe : righe ~/ 2),
+      ],
+    );
+    return _Fumetto(
+      '',
+      sotto: sotto,
+      child: matita
+          ? Row(mainAxisSize: MainAxisSize.min, children: [
+              Flexible(child: note),
+              const SizedBox(width: 4),
+              Icon(Icons.edit_note_rounded, size: 18, color: Colors.black54, semanticLabel: AppL.myNotes),
+            ])
+          : note,
+    );
+  }
+}
+
 /// Il coach che parla: fumetto accanto, oppure sopra di lui con [_CoachDice.sotto].
 class _CoachDice extends StatelessWidget {
   final String clip, testo;
@@ -13344,7 +13309,8 @@ class _CoachDice extends StatelessWidget {
 class _CoachTesta extends StatelessWidget {
   final String clip, testo;
   final Widget sopra;
-  const _CoachTesta(this.clip, this.testo, {required this.sopra});
+  final Widget? fumetto; // al posto di [testo]
+  const _CoachTesta(this.clip, this.testo, {required this.sopra, this.fumetto});
   @override
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
@@ -13357,7 +13323,7 @@ class _CoachTesta extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
-                children: [sopra, const SizedBox(height: 8), _Fumetto(testo)],
+                children: [sopra, const SizedBox(height: 8), fumetto ?? _Fumetto(testo)],
               ),
             ),
           ],
@@ -13574,26 +13540,32 @@ class _CoachDavantiState extends State<_CoachDavanti> {
   }
 }
 
-/// Dettaglio esercizio: il coach spiega esecuzione e consigli una frase alla volta (tocco = avanti).
+/// Dettaglio esercizio: il coach dice note, esecuzione e consigli una frase alla volta (tocco = avanti).
 class _CoachSpiega extends StatefulWidget {
-  final ExerciseInfo info;
-  const _CoachSpiega(this.info);
+  final ExerciseInfo? info;
+  final ExerciseConfig? ex; // le sue note vengono prima della spiegazione
+  const _CoachSpiega(this.info, {this.ex});
   @override
   State<_CoachSpiega> createState() => _CoachSpiegaState();
 }
 
 class _CoachSpiegaState extends State<_CoachSpiega> {
   int _i = 0;
-  List<(bool, String)> _frasi = const [];
+  late List<(String, Color, String)> _frasi = [
+    for (final f in frasi(widget.ex?.notePT ?? '')) (AppL.coachNote, const Color(0xFF7A3E9D), f),
+    for (final f in frasi(widget.ex?.noteCliente ?? '')) (AppL.coachYourNote, const Color(0xFF7A3E9D), f),
+  ];
 
   @override
   void initState() {
     super.initState();
-    spiegazione(widget.info).then((t) {
+    if (widget.info == null) return;
+    spiegazione(widget.info!).then((t) {
       if (!mounted) return;
       setState(() => _frasi = [
-            for (final f in frasi(t.$1)) (false, f),
-            for (final f in frasi(t.$2)) (true, f),
+            ..._frasi,
+            for (final f in frasi(t.$1)) (AppL.execution, const Color(0xFF00697A), f),
+            for (final f in frasi(t.$2)) (AppL.tips, const Color(0xFF9A6700), f),
           ]);
     });
   }
@@ -13603,9 +13575,9 @@ class _CoachSpiegaState extends State<_CoachSpiega> {
   @override
   Widget build(BuildContext context) {
     if (_frasi.isEmpty) return const SizedBox.shrink();
-    final consiglio = _frasi[_i].$1;
-    final n = _frasi.where((f) => f.$1 == consiglio).length;
-    final k = _frasi.take(_i + 1).where((f) => f.$1 == consiglio).length;
+    final (titolo, colore, _) = _frasi[_i];
+    final n = _frasi.where((f) => f.$1 == titolo).length;
+    final k = _frasi.take(_i + 1).where((f) => f.$1 == titolo).length;
     Widget freccia(IconData icona, int d) => IconButton(
           onPressed: () => _vai(d),
           visualDensity: VisualDensity.compact,
@@ -13624,9 +13596,9 @@ class _CoachSpiegaState extends State<_CoachSpiega> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    '${consiglio ? AppL.tips : AppL.execution}${n > 1 ? ' $k/$n' : ''}',
+                    '$titolo${n > 1 ? ' $k/$n' : ''}',
                     style: TextStyle(
-                      color: consiglio ? const Color(0xFF9A6700) : const Color(0xFF00697A),
+                      color: colore,
                       fontSize: 11,
                       fontWeight: FontWeight.w800,
                       letterSpacing: 1,
@@ -13641,7 +13613,7 @@ class _CoachSpiegaState extends State<_CoachSpiega> {
                         SizedBox(
                           width: double.infinity,
                           child: Text(
-                            f.$2,
+                            f.$3,
                             // l'app resta da sinistra a destra anche in arabo: senza verso, il punto finale va dalla parte sbagliata
                             textDirection: AppL.lang == 'ar' ? TextDirection.rtl : null,
                             style: const TextStyle(color: Colors.black87, fontSize: 14, fontWeight: FontWeight.w600, height: 1.35),

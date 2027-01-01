@@ -7,6 +7,8 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.os.Build
 import androidx.core.app.NotificationCompat
 
@@ -50,6 +52,7 @@ class StreakReminderReceiver : BroadcastReceiver() {
 
         val builder = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_notification)
+            .setLargeIcon(coach(context, prefs.getBoolean("flutter.coach_donna", false)))
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
@@ -64,6 +67,13 @@ class StreakReminderReceiver : BroadcastReceiver() {
 
         rescheduleAt(context, System.currentTimeMillis() + AlarmManager.INTERVAL_DAY, title, body)
     }
+
+    /** Testa e spalle del coach scelto, dal primo fotogramma della clip. Null = notifica senza figura. */
+    private fun coach(context: Context, donna: Boolean) = runCatching {
+        val clip = "flutter_assets/assets/${if (donna) "coach_f" else "coach"}/ciao.webp"
+        val b = context.assets.open(clip).use { BitmapFactory.decodeStream(it) }
+        Bitmap.createBitmap(b, 0, 0, b.width, minOf(b.width, b.height))
+    }.getOrNull()
 
     private fun rescheduleAt(context: Context, triggerAt: Long, title: String?, body: String?) {
         val nextIntent = Intent(context, StreakReminderReceiver::class.java).apply {
