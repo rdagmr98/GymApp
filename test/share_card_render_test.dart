@@ -665,7 +665,7 @@ void main() {
   });
 
   testWidgets('senza sfondo: PNG trasparente ed elementi sulla foto', (tester) async {
-    SharedPreferences.setMockInitialValues({'share_coach': true, 'share_nuda': true});
+    SharedPreferences.setMockInitialValues({'share_coach': true, 'share_nuda': true, 'share_video': true});
     await tester.binding.setSurfaceSize(const Size(390, 1100));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     final points = [
@@ -719,6 +719,10 @@ void main() {
       await tester.pumpWidget(_wrapSheet(foglio));
       await decodifica();
       expect(find.text(AppL.shareStickerHint), findsOneWidget);
+      // l'adesivo è un'immagine anche se l'ultima scelta era il video: figure ferme
+      final mosse = find.byWidgetPredicate((w) => '${w.runtimeType}' == '_MovingGif');
+      expect(mosse, findsNothing);
+      expect(find.byIcon(Icons.movie_outlined), findsNothing);
       await _captureStoryPng(tester, 'build/share_previews/nuda_$nome.png');
       // gli angoli e più di metà dell'immagine devono essere trasparenti
       final vuoti = await tester.runAsync(() async {
@@ -735,6 +739,7 @@ void main() {
       st.setState(() => st.photo = bytes);
       await decodifica();
       await _captureStoryPng(tester, 'build/share_previews/nuda_${nome}_foto.png');
+      expect(mosse, findsWidgets); // con la foto il video torna
     }
     await tester.tap(find.byIcon(Icons.rectangle_rounded));
     await tester.pumpAndSettle();

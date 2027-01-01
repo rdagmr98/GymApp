@@ -13,7 +13,7 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:math' as scala;
 import 'package:url_launcher/url_launcher.dart';
-import 'package:flutter/foundation.dart' show SynchronousFuture, TargetPlatform, defaultTargetPlatform, kIsWeb, visibleForTesting;
+import 'package:flutter/foundation.dart' show SynchronousFuture, TargetPlatform, compute, defaultTargetPlatform, kIsWeb, visibleForTesting;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/timezone.dart' as tz;
 import 'package:timezone/data/latest.dart' as tz_data;
@@ -1105,7 +1105,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                           style: const TextStyle(
                             fontWeight: FontWeight.w900,
                             fontSize: 18,
-                            letterSpacing: 2,
+                            letterSpacing: 1,
                           ),
                         ),
                       ),
@@ -2089,7 +2089,7 @@ void showExerciseDetail(BuildContext context, {required String name, String? gif
               ),
             ),
           ]),
-          if (info != null) ...[
+          if (info != null && (AppL.lang == 'en' ? info.nameEn : info.name).toLowerCase() != localizedExerciseName(name).toLowerCase()) ...[
             const SizedBox(height: 4),
             Text(
               AppL.lang == 'en' ? info.nameEn : info.name,
@@ -2455,7 +2455,7 @@ Future<bool> pickMuscleImage(BuildContext context, WorkoutDay day) async {
                           child: ClipRRect(
                             borderRadius: BorderRadius.circular(12),
                             child: img == null
-                                ? const Center(child: Icon(Icons.auto_awesome_rounded))
+                                ? const Center(child: Icon(Icons.autorenew_rounded))
                                 : Stack(fit: StackFit.expand, children: [
                                     Image.asset(muscleAssetPath(img), fit: BoxFit.cover),
                                     if (file.isEmpty)
@@ -2463,7 +2463,7 @@ Future<bool> pickMuscleImage(BuildContext context, WorkoutDay day) async {
                                         alignment: Alignment.topRight,
                                         child: Padding(
                                           padding: EdgeInsets.all(4),
-                                          child: Icon(Icons.auto_awesome_rounded, size: 16, color: Colors.white),
+                                          child: Icon(Icons.autorenew_rounded, size: 16, color: Colors.white),
                                         ),
                                       ),
                                   ]),
@@ -3102,16 +3102,6 @@ class _ClientMainPageState extends State<ClientMainPage>
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 12),
-            Text(
-              AppL.promoText,
-              style: TextStyle(
-                color: _isDarkCtx(context) ? Colors.white60 : Colors.black54,
-                fontSize: 15,
-                height: 1.5,
-              ),
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 20),
             ...[
               AppL.proFeature1,
               AppL.proFeature2,
@@ -4492,7 +4482,7 @@ class _ClientMainPageState extends State<ClientMainPage>
             );
     }
 
-    Widget tile(int idx, IconData icon, String label, String sub, Widget visual) => GestureDetector(
+    Widget tile(int idx, IconData icon, String label, Widget visual) => GestureDetector(
           onTap: () => setState(() => _currentIndex = idx),
           child: Container(
             foregroundDecoration: BoxDecoration(
@@ -4539,7 +4529,6 @@ class _ClientMainPageState extends State<ClientMainPage>
                             ),
                           ),
                         ]),
-                        Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white70, fontSize: 12)),
                       ],
                     ),
                   ),
@@ -4594,19 +4583,18 @@ class _ClientMainPageState extends State<ClientMainPage>
                 child: Column(
                   children: [
                     // lo spazio del coach lo cedono Progressi ed Esercizi, non la scheda (utente 2026-12-27)
-                    Expanded(flex: 4, child: tile(2, Icons.view_list_rounded, AppL.mySchedule, AppL.chooseAndStartShort, collage(dayImgs))),
+                    Expanded(flex: 4, child: tile(2, Icons.view_list_rounded, AppL.mySchedule, collage(dayImgs))),
                     const SizedBox(height: 12),
                     Expanded(
                       flex: 3,
                       child: Row(children: [
-                        Expanded(child: _CoachMira('progressi', child: tile(3, Icons.bar_chart_rounded, AppL.progress, AppL.chartsAndRecords, progressVisual))),
+                        Expanded(child: _CoachMira('progressi', child: tile(3, Icons.bar_chart_rounded, AppL.progress, progressVisual))),
                         const SizedBox(width: 12),
                         Expanded(
                           child: tile(
                             4,
                             Icons.menu_book_rounded,
                             AppL.exercises,
-                            AppL.byMuscleWithGifs,
                             // esercizio del giorno: una GIF grande, diversa ogni giorno (Allenati ha il collage delle GIF della scheda)
                             Container(
                               color: Colors.white,
@@ -4763,7 +4751,7 @@ class _ClientMainPageState extends State<ClientMainPage>
                         color: accent,
                         fontSize: 16,
                         fontWeight: FontWeight.w900,
-                        letterSpacing: 2,
+                        letterSpacing: 1,
                       ),
                     ),
                   ),
@@ -5525,23 +5513,7 @@ class _ClientMainPageState extends State<ClientMainPage>
                             height: iconSize,
                             decoration: BoxDecoration(
                               borderRadius: BorderRadius.circular(8),
-                              gradient: done
-                                  ? const LinearGradient(
-                                      colors: [
-                                        Color(0xFFFF6B00),
-                                        Color(0xFFFFAB00),
-                                      ],
-                                    )
-                                  : null,
-                              color: done ? null : const Color(0xFF2C2C2E),
-                              boxShadow: done
-                                  ? [
-                                      BoxShadow(
-                                        color: Colors.orange.withAlpha(80),
-                                        blurRadius: 6,
-                                      ),
-                                    ]
-                                  : null,
+                              color: done ? Colors.orange : const Color(0xFF2C2C2E),
                             ),
                             child: ClipRRect(
                               borderRadius: BorderRadius.circular(8),
@@ -5786,7 +5758,6 @@ class _ClientMainPageState extends State<ClientMainPage>
             color: isSuggested ? accent.withAlpha(120) : (dark ? Colors.white.withAlpha(15) : Colors.black12),
             width: isSuggested ? 1.5 : 1,
           ),
-          boxShadow: isSuggested ? [BoxShadow(color: accent.withAlpha(40), blurRadius: 16)] : null,
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -8048,7 +8019,7 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
             child: OutlinedButton.icon(
               onPressed: _mostraTemplateDialog,
               style: OutlinedButton.styleFrom(foregroundColor: accent, minimumSize: const Size(0, 50)),
-              icon: const Icon(Icons.auto_awesome_rounded, size: 20),
+              icon: const Icon(Icons.library_books_outlined, size: 20),
               label: FittedBox(fit: BoxFit.scaleDown, child: Text(AppL.templates)),
             ),
           ),
@@ -8081,7 +8052,7 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
                   const SizedBox(height: 16),
                   _TapHere(on: true, dito: true, child: ElevatedButton.icon(
                     onPressed: _creaSchedaGuidata,
-                    icon: const Icon(Icons.auto_fix_high_rounded),
+                    icon: const Icon(Icons.edit_note_rounded),
                     label: Text(AppL.guidedSetupUpper),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: accent,
@@ -10620,7 +10591,7 @@ class _WorkoutEngineState extends State<WorkoutEngine>
           children: [
             Text(
               '${AppL.warmupUpper} ${_warmupTot - _warmup.length + 1}/$_warmupTot',
-              style: TextStyle(color: accent, fontSize: 14, letterSpacing: 3, fontWeight: FontWeight.w800),
+              style: TextStyle(color: accent, fontSize: 14, letterSpacing: 1, fontWeight: FontWeight.w800),
             ),
             const SizedBox(height: 18),
             Wrap(
@@ -12048,7 +12019,7 @@ class _WorkoutEngineState extends State<WorkoutEngine>
           children: [
             Icon(Icons.history_rounded, size: 11, color: muted),
             const SizedBox(width: 4),
-            Text(AppL.lastTime, style: TextStyle(color: muted, fontSize: 11, letterSpacing: 2)),
+            Text(AppL.lastTime, style: TextStyle(color: muted, fontSize: 11, letterSpacing: 1)),
           ],
         ),
         const SizedBox(height: 4),
@@ -12370,11 +12341,11 @@ class _WorkoutEngineState extends State<WorkoutEngine>
                         _demoGuide(),
                         const SizedBox(height: 8),
                         if (parla) Padding(padding: const EdgeInsets.symmetric(horizontal: 24), child: dice) else Text(
-                          'REST',
+                          AppL.restInProgress.toUpperCase(),
                           style: TextStyle(
                             color: dark ? Colors.white.withAlpha(80) : Colors.black54,
                             fontSize: 12,
-                            letterSpacing: 10,
+                            letterSpacing: 1,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
@@ -12435,7 +12406,7 @@ class _WorkoutEngineState extends State<WorkoutEngine>
                                         child: Text(
                                           AppL.changeExercise,
                                           overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(color: muted, fontSize: 10, letterSpacing: 2),
+                                          style: TextStyle(color: muted, fontSize: 10, letterSpacing: 1),
                                         ),
                                       ),
                                       IconButton(
@@ -12495,7 +12466,7 @@ class _WorkoutEngineState extends State<WorkoutEngine>
                                                             : AppL.nextExerciseUpper,
                                                         maxLines: 1,
                                                         overflow: TextOverflow.ellipsis,
-                                                        style: TextStyle(color: muted, fontSize: 12, letterSpacing: 3, fontWeight: FontWeight.w600),
+                                                        style: TextStyle(color: muted, fontSize: 12, letterSpacing: 1, fontWeight: FontWeight.w600),
                                                       ),
                                                     ),
                                                     if (wu == null && totSets > 0)
@@ -12548,7 +12519,7 @@ class _WorkoutEngineState extends State<WorkoutEngine>
                                                         lastReps > 0
                                                             ? AppL.lastTime.toUpperCase()
                                                             : AppL.targetUpper,
-                                                        style: TextStyle(color: muted, fontSize: 11, letterSpacing: 2),
+                                                        style: TextStyle(color: muted, fontSize: 11, letterSpacing: 1),
                                                       ),
                                                     ],
                                                   ),
@@ -12590,7 +12561,7 @@ class _WorkoutEngineState extends State<WorkoutEngine>
                                           ),
                                           child: Text(
                                             AppL.skip.toUpperCase(),
-                                            style: TextStyle(letterSpacing: 3, fontWeight: FontWeight.w600, color: fg, fontSize: 16),
+                                            style: TextStyle(letterSpacing: 1, fontWeight: FontWeight.w600, color: fg, fontSize: 16),
                                           ),
                                         ),
                                       ),
@@ -12675,9 +12646,6 @@ class _UnlockBadge extends StatefulWidget {
       decoration: BoxDecoration(
         borderRadius: outerRadius,
         color: const Color(0xFF2C2C2E),
-        boxShadow: lit > 0.01
-            ? [BoxShadow(color: Colors.orange.withAlpha((100 * lit).round()), blurRadius: 8)]
-            : null,
       ),
       child: Stack(
         fit: StackFit.expand,
@@ -12688,11 +12656,7 @@ class _UnlockBadge extends StatefulWidget {
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   borderRadius: outerRadius,
-                  gradient: const LinearGradient(
-                    colors: [Color(0xFFFF6B00), Color(0xFFFFAB00)],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  ),
+                  color: Colors.orange,
                 ),
               ),
             ),
@@ -14201,7 +14165,8 @@ Future<bool> _shareCardFile(GlobalKey key, String name, {String text = '', bool 
     final image = await boundary.toImage(pixelRatio: 3.0);
     final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
     if (bytes == null) return false;
-    path = '${(await getTemporaryDirectory()).path}/$name.png';
+    // negli appunti un nome nuovo ogni volta: con lo stesso indirizzo si può incollare la card di prima
+    path = '${(await getTemporaryDirectory()).path}/$name${copy ? '_${DateTime.now().millisecondsSinceEpoch}' : ''}.png';
     await File(path).writeAsBytes(bytes.buffer.asUint8List());
   }
   if (copy && await _gymFileChannel.invokeMethod<bool>('copyImage', {'path': path}) == true) return true;
@@ -14228,7 +14193,8 @@ mixin _ShareStudio<T extends StatefulWidget> on State<T> {
   bool get adesivo => _shareNuda && photo == null;
 
   bool get hasLayouts => true;
-  bool get canVideo => !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+  bool get canVideo => // Android: video e Copia
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
   Timer? _ticker;
 
   @override
@@ -14292,7 +14258,7 @@ mixin _ShareStudio<T extends StatefulWidget> on State<T> {
             _setLayout(v);
             SharedPreferences.getInstance().then((p) => p.setInt('share_layout', v));
           }),
-        if (canVideo)
+        if (canVideo && !adesivo)
           pick(_shareVideo, [
             (false, Icons.image_outlined, AppL.shareAsImage),
             (true, Icons.movie_outlined, 'Video'),
@@ -14328,7 +14294,7 @@ mixin _ShareStudio<T extends StatefulWidget> on State<T> {
   Widget _cardColCoach(bool overPhoto) {
     final card = shareCard(overPhoto);
     if (!_shareCoach) return card;
-    final d = coachDonna.value, clip = hasRecord && _shareVideo ? 'record' : 'fine';
+    final d = coachDonna.value, clip = hasRecord && _shareVideo && !adesivo ? 'record' : 'fine';
     final libera = overPhoto || _shareNuda;
     final h = libera ? 150.0 : 112.0;
     final coach = SizedBox(
@@ -14411,15 +14377,18 @@ mixin _ShareStudio<T extends StatefulWidget> on State<T> {
 
   Widget _stage(BuildContext context) {
     final p = photo;
+    _shareFerma = adesivo;
     if (p == null) {
       final card = RepaintBoundary(key: cardKey, child: _cardColCoach(false));
       if (!_shareNuda) return card;
       // la scacchiera sta fuori dallo scatto: dice solo che lì dietro è trasparente
       return Column(children: [
         ClipRRect(borderRadius: BorderRadius.circular(16), child: CustomPaint(painter: const _Scacchiera(), child: card)),
-        const SizedBox(height: 8),
-        Text(AppL.shareStickerHint,
-            textAlign: TextAlign.center, style: TextStyle(fontSize: 11.5, color: _isDarkCtx(context) ? Colors.white54 : Colors.black54)),
+        if (canVideo) ...[
+          const SizedBox(height: 8),
+          Text(AppL.shareStickerHint,
+              textAlign: TextAlign.center, style: TextStyle(fontSize: 11.5, color: _isDarkCtx(context) ? Colors.white54 : Colors.black54)),
+        ],
       ]);
     }
     final h = MediaQuery.sizeOf(context).height * 0.56;
@@ -15055,9 +15024,19 @@ class _StillGif extends ImageProvider<_StillGif> {
 
 /// Toglie il bianco attorno alla figura e fra le sue parti (gambe, rack); i riflessi piccoli sul corpo restano.
 Future<ui.Image> _scontorna(ui.Image img) async {
-  final w = img.width, h = img.height, n = w * h;
-  final px = (await img.toByteData())!.buffer.asUint8List();
+  final w = img.width, h = img.height;
+  final dati = (await img.toByteData())!.buffer.asUint8List();
   img.dispose();
+  // ~10 ms a fotogramma già su PC: in un video bloccherebbe l'interfaccia per secondi
+  final px = await compute(_senzaBianco, (dati, w, h));
+  final c = Completer<ui.Image>();
+  ui.decodeImageFromPixels(px, w, h, ui.PixelFormat.rgba8888, c.complete);
+  return c.future;
+}
+
+Uint8List _senzaBianco((Uint8List, int, int) img) {
+  final (px, w, h) = img;
+  final n = w * h;
   bool bianco(int i) => px[i * 4] > 245 && px[i * 4 + 1] > 245 && px[i * 4 + 2] > 245;
   final visto = Uint8List(n);
   for (var start = 0; start < n; start++) {
@@ -15080,17 +15059,16 @@ Future<ui.Image> _scontorna(ui.Image img) async {
       px.fillRange(i * 4, i * 4 + 4, 0);
     }
   }
-  final c = Completer<ui.Image>();
-  ui.decodeImageFromPixels(px, w, h, ui.PixelFormat.rgba8888, c.complete);
-  return c.future;
+  return px;
 }
 
 bool _shareVideo = false; // sharecard con le GIF in movimento (video) o immagine
+bool _shareFerma = false; // adesivo trasparente: sempre immagine, figure ferme anche se è scelto il video
 final _shareClock = ValueNotifier<int>(0); // ms: unico orologio delle GIF, così il video è identico all'anteprima
 
 Widget _shareGif(String asset, int height, {bool scontorna = false, AlignmentGeometry alignment = Alignment.center, required ImageErrorWidgetBuilder errorBuilder}) {
   final still = Image(image: _StillGif(asset, height, scontorna), fit: BoxFit.contain, alignment: alignment, errorBuilder: errorBuilder);
-  return _shareVideo ? _MovingGif(asset, height, scontorna, alignment, still, key: ValueKey('$asset$height$scontorna')) : still;
+  return _shareVideo && !_shareFerma ? _MovingGif(asset, height, scontorna, alignment, still, key: ValueKey('$asset$height$scontorna')) : still;
 }
 
 /// GIF mossa da [_shareClock]: per il video serve decidere quale fotogramma si vede a ogni scatto.
@@ -15417,17 +15395,7 @@ Widget _streakBadges(List<String> names, Set<String> doneNames) {
                   height: size,
                   decoration: BoxDecoration(
                     borderRadius: radius,
-                    gradient: doneNames.contains(name)
-                        ? const LinearGradient(
-                            colors: [Color(0xFFFF6B00), Color(0xFFFFAB00)],
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                          )
-                        : null,
-                    color: doneNames.contains(name) ? null : const Color(0xFF2C2C2E),
-                    boxShadow: doneNames.contains(name)
-                        ? [BoxShadow(color: Colors.orange.withAlpha(100), blurRadius: 6)]
-                        : null,
+                    color: doneNames.contains(name) ? Colors.orange : const Color(0xFF2C2C2E),
                   ),
                   child: ClipRRect(
                     borderRadius: radius,
@@ -16495,7 +16463,7 @@ class _DrumPickersState extends State<_DrumPickers>
             style: TextStyle(
               color: _isDarkCtx(context) ? Colors.white54 : Colors.black54,
               fontSize: 22,
-              letterSpacing: 4,
+              letterSpacing: 1,
               fontWeight: FontWeight.w700,
             ),
           ),
