@@ -242,7 +242,7 @@ const Map<String, String> _kBackup = {
   'confirm_series_enabled': 'b', 'show_weight_suggestion': 'b', 'progression_preset': 'b', 'use_pounds': 'b',
   'disable_weight_keyboard': 'b', 'dark_mode': 'b', 'weight_first_seen': 'b', 'warmup_scelto': 'b',
   'progression_asked': 'b', 'share_layout': 'i',
-  'share_filtro': 'i', 'share_coach': 'b', 'coach_donna': 'b', 'coach_scelto': 'b',
+  'share_filtro': 'i', 'share_coach': 'b', 'share_nuda': 'b', 'coach_donna': 'b', 'coach_scelto': 'b',
   'coach_ciao': 'b', 'coach_progressi': 'b', 'coach_share_no': 's',
 };
 String? _tipoBackup(String k) => k.startsWith('last_session_date_') ? 's' : _kBackup[k];
@@ -14184,9 +14184,10 @@ class _WorkoutShareSheetState extends State<_WorkoutShareSheet> with _ShareStudi
 /// [gallery] salva in Galleria, [instagram] apre Instagram (Feed, Storie, Direct li sceglie lui).
 /// Se non riesce (Instagram assente, Android < 10 senza permesso) si apre il foglio di sistema. true = salvata.
 /// Con [_shareVideo] e almeno una GIF esce un video; se la codifica non riesce si ripiega sull'immagine.
-Future<bool> _shareCardFile(GlobalKey key, String name, {String text = '', bool instagram = false, bool gallery = false}) async {
+Future<bool> _shareCardFile(GlobalKey key, String name, {String text = '', bool instagram = false, bool gallery = false, bool copy = false, bool trasparente = false}) async {
   String? path;
-  if (_shareVideo && _MovingGif.live.isNotEmpty) {
+  // il video non ha trasparenza: l'adesivo senza foto è sempre un'immagine
+  if (_shareVideo && !trasparente && _MovingGif.live.isNotEmpty) {
     try {
       path = await _shareCardVideo(key, name);
     } catch (e) {
@@ -14203,6 +14204,7 @@ Future<bool> _shareCardFile(GlobalKey key, String name, {String text = '', bool 
     path = '${(await getTemporaryDirectory()).path}/$name.png';
     await File(path).writeAsBytes(bytes.buffer.asUint8List());
   }
+  if (copy && await _gymFileChannel.invokeMethod<bool>('copyImage', {'path': path}) == true) return true;
   if (gallery && await _gymFileChannel.invokeMethod<bool>('saveImage', {'path': path}) == true) return true;
   if (instagram && await _gymFileChannel.invokeMethod<bool>('shareInstagram', {'path': path}) == true) return false;
   await Share.shareXFiles([XFile(path, mimeType: video ? 'video/mp4' : 'image/png')], text: text);
@@ -14211,6 +14213,8 @@ Future<bool> _shareCardFile(GlobalKey key, String name, {String text = '', bool 
 
 int _shareLayout = 0; // 0 griglia, 1 colonna, 2 striscia
 bool _shareCoach = true; // il coach in piedi sulla card
+bool _shareNuda = false; // senza sfondo: gli elementi stanno direttamente sulla foto, o su un PNG trasparente
+const _ombraNuda = [Shadow(color: Color(0xCC000000), blurRadius: 5, offset: Offset(0, 1)), Shadow(color: Color(0x99000000), blurRadius: 1.5)];
 FiltroFoto _shareFiltro = FiltroFoto.originale;
 
 /// Card da condividere come Strava: foto dalla fotocamera (card già sovrapposta) o dalla galleria,
@@ -14220,7 +14224,8 @@ mixin _ShareStudio<T extends StatefulWidget> on State<T> {
   Uint8List? photo;
   Offset cardShift = Offset.zero; // dalla posizione base: in basso al centro
   double cardScale = 0.8;
-  bool sharing = false, saved = false;
+  bool sharing = false, saved = false, copied = false;
+  bool get adesivo => _shareNuda && photo == null;
 
   bool get hasLayouts => true;
   bool get canVideo => !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
@@ -14235,6 +14240,7 @@ mixin _ShareStudio<T extends StatefulWidget> on State<T> {
       _setVideo(canVideo && (p.getBool('share_video') ?? false));
       setState(() {
         _shareCoach = p.getBool('share_coach') ?? true;
+        _shareNuda = p.getBool('share_nuda') ?? false;
         _shareFiltro = FiltroFoto.values[(p.getInt('share_filtro') ?? 0).clamp(0, FiltroFoto.values.length - 1)];
       });
     });
@@ -14294,6 +14300,13 @@ mixin _ShareStudio<T extends StatefulWidget> on State<T> {
             _setVideo(v);
             SharedPreferences.getInstance().then((p) => p.setBool('share_video', v));
           }),
+        pick(_shareNuda, [
+          (false, Icons.rectangle_rounded, AppL.shareWithBg),
+          (true, Icons.layers_clear_rounded, AppL.shareNoBg),
+        ], (v) {
+          setState(() => _shareNuda = v);
+          SharedPreferences.getInstance().then((p) => p.setBool('share_nuda', v));
+        }),
         pick(_shareCoach, [
           (false, Icons.person_off_outlined, 'Coach'),
           (true, Icons.sports_gymnastics_rounded, 'Coach'),
@@ -14316,14 +14329,15 @@ mixin _ShareStudio<T extends StatefulWidget> on State<T> {
     final card = shareCard(overPhoto);
     if (!_shareCoach) return card;
     final d = coachDonna.value, clip = hasRecord && _shareVideo ? 'record' : 'fine';
-    final h = overPhoto ? 150.0 : 112.0;
+    final libera = overPhoto || _shareNuda;
+    final h = libera ? 150.0 : 112.0;
     final coach = SizedBox(
       height: h,
       width: h * _Coach.lato(clip, d),
       child: _shareGif(_Coach.asset(clip, d), 400, errorBuilder: (_, __, ___) => const SizedBox.shrink()),
     );
     // la card a colonna è stretta: niente fumetto
-    final parla = !overPhoto && !(hasLayouts && _shareLayout == 1);
+    final parla = !libera && !(hasLayouts && _shareLayout == 1);
     final insieme = Stack(
       children: [
         Padding(padding: EdgeInsets.only(top: h - 1), child: card),
@@ -14342,7 +14356,7 @@ mixin _ShareStudio<T extends StatefulWidget> on State<T> {
         ),
       ],
     );
-    return overPhoto
+    return libera
         ? insieme
         : DecoratedBox(
             decoration: BoxDecoration(color: const Color(0xFF0E0E10), borderRadius: BorderRadius.circular(20)),
@@ -14378,13 +14392,13 @@ mixin _ShareStudio<T extends StatefulWidget> on State<T> {
     if (bytes != null && mounted) setState(() => photo = bytes);
   }
 
-  Future<void> _send(String name, String text, {bool instagram = false, bool gallery = false}) async {
+  Future<void> _send(String name, String text, {bool instagram = false, bool gallery = false, bool copy = false}) async {
     if (sharing) return;
     setState(() => sharing = true);
     try {
-      if (await _shareCardFile(cardKey, name, text: text, instagram: instagram, gallery: gallery) && mounted) {
-        setState(() => saved = true);
-        Future.delayed(const Duration(seconds: 2), () => mounted ? setState(() => saved = false) : null);
+      if (await _shareCardFile(cardKey, name, text: text, instagram: instagram, gallery: gallery, copy: copy, trasparente: adesivo) && mounted) {
+        setState(() => copy ? copied = true : saved = true);
+        Future.delayed(const Duration(seconds: 2), () => mounted ? setState(() => saved = copied = false) : null);
       }
     } finally {
       if (mounted) setState(() => sharing = false);
@@ -14397,7 +14411,17 @@ mixin _ShareStudio<T extends StatefulWidget> on State<T> {
 
   Widget _stage(BuildContext context) {
     final p = photo;
-    if (p == null) return RepaintBoundary(key: cardKey, child: _cardColCoach(false));
+    if (p == null) {
+      final card = RepaintBoundary(key: cardKey, child: _cardColCoach(false));
+      if (!_shareNuda) return card;
+      // la scacchiera sta fuori dallo scatto: dice solo che lì dietro è trasparente
+      return Column(children: [
+        ClipRRect(borderRadius: BorderRadius.circular(16), child: CustomPaint(painter: const _Scacchiera(), child: card)),
+        const SizedBox(height: 8),
+        Text(AppL.shareStickerHint,
+            textAlign: TextAlign.center, style: TextStyle(fontSize: 11.5, color: _isDarkCtx(context) ? Colors.white54 : Colors.black54)),
+      ]);
+    }
     final h = MediaQuery.sizeOf(context).height * 0.56;
     return Column(
       children: [
@@ -14488,7 +14512,13 @@ mixin _ShareStudio<T extends StatefulWidget> on State<T> {
             Icon(saved ? Icons.check_rounded : Icons.download_rounded, color: saved ? accent : fg),
             () => _send(name, text, gallery: true),
           ),
-        if (android)
+        if (android && adesivo)
+          action(
+            copied ? AppL.shareCopied : AppL.shareCopy,
+            Icon(copied ? Icons.check_rounded : Icons.content_copy_rounded, color: copied ? accent : fg),
+            () => _send(name, text, copy: true),
+          )
+        else if (android)
           action(
             'Instagram',
             const Icon(Icons.camera_alt_outlined, color: Colors.white),
@@ -14862,10 +14892,11 @@ class _FiltriFoto extends StatelessWidget {
 }
 
 /// Cornice delle card da condividere; [overPhoto] = velo semitrasparente per lasciar vedere la foto.
+/// Senza sfondo ([_shareNuda]) niente riquadro: testo e icone si leggono grazie all'ombra.
 Widget _shareCardFrame({required Color accent, bool overPhoto = false, double width = 360, required Widget child}) => Container(
       width: width,
       padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
+      decoration: _shareNuda ? null : BoxDecoration(
         color: overPhoto ? const Color(0xCC0E0E10) : null, // si legge anche su foto chiare o piene di dettagli
         gradient: overPhoto
             ? null
@@ -14878,8 +14909,32 @@ Widget _shareCardFrame({required Color accent, bool overPhoto = false, double wi
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: accent.withAlpha(110)),
       ),
-      child: child,
+      child: !_shareNuda
+          ? child
+          : DefaultTextStyle.merge(
+              style: const TextStyle(shadows: _ombraNuda),
+              child: IconTheme.merge(data: const IconThemeData(shadows: _ombraNuda), child: child),
+            ),
     );
+
+/// Trasparenza nell'anteprima.
+class _Scacchiera extends CustomPainter {
+  const _Scacchiera();
+  @override
+  void paint(Canvas canvas, Size size) {
+    const l = 12.0;
+    canvas.drawRect(Offset.zero & size, Paint()..color = const Color(0xFF5A5A60));
+    final p = Paint()..color = const Color(0xFF6C6C73);
+    for (var y = 0; y * l < size.height; y++) {
+      for (var x = y % 2; x * l < size.width; x += 2) {
+        canvas.drawRect(Rect.fromLTWH(x * l, y * l, l, l), p);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_Scacchiera old) => false;
+}
 
 /// Pulsante tonale dei punti che aprono le sharecard, uguale ovunque: forma e carattere dal tema.
 Widget _tonalButton(IconData icon, String label, Color color, VoidCallback onTap, {double height = 46}) => FilledButton.icon(
@@ -14936,6 +14991,16 @@ class _ShareRingPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final rect = (Offset.zero & size).deflate(2.5);
+    if (_shareNuda) {
+      canvas.drawOval(
+        rect,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 5
+          ..color = Colors.black54
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2),
+      );
+    }
     final p = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 4;
@@ -14964,7 +15029,8 @@ _ShareRing _shareTrendRing(double pct, int decimals) => _ShareRing(
 class _StillGif extends ImageProvider<_StillGif> {
   final String asset;
   final int height;
-  const _StillGif(this.asset, this.height);
+  final bool scontorna;
+  const _StillGif(this.asset, this.height, this.scontorna);
 
   @override
   Future<_StillGif> obtainKey(ImageConfiguration configuration) => SynchronousFuture(this);
@@ -14977,31 +15043,64 @@ class _StillGif extends ImageProvider<_StillGif> {
         );
         final frame = await codec.getNextFrame();
         codec.dispose();
-        return ImageInfo(image: frame.image, debugLabel: asset);
+        return ImageInfo(image: scontorna ? await _scontorna(frame.image) : frame.image, debugLabel: asset);
       }());
 
   @override
-  bool operator ==(Object other) => other is _StillGif && other.asset == asset && other.height == height;
+  bool operator ==(Object other) => other is _StillGif && other.asset == asset && other.height == height && other.scontorna == scontorna;
 
   @override
-  int get hashCode => Object.hash(asset, height);
+  int get hashCode => Object.hash(asset, height, scontorna);
+}
+
+/// Toglie il bianco attorno alla figura e fra le sue parti (gambe, rack); i riflessi piccoli sul corpo restano.
+Future<ui.Image> _scontorna(ui.Image img) async {
+  final w = img.width, h = img.height, n = w * h;
+  final px = (await img.toByteData())!.buffer.asUint8List();
+  img.dispose();
+  bool bianco(int i) => px[i * 4] > 245 && px[i * 4 + 1] > 245 && px[i * 4 + 2] > 245;
+  final visto = Uint8List(n);
+  for (var start = 0; start < n; start++) {
+    if (visto[start] == 1 || !bianco(start)) continue;
+    visto[start] = 1;
+    final zona = [start];
+    var bordo = false;
+    for (var k = 0; k < zona.length; k++) {
+      final i = zona[k], x = i % w;
+      if (x == 0 || x == w - 1 || i < w || i >= n - w) bordo = true;
+      for (final j in [if (x > 0) i - 1, if (x < w - 1) i + 1, if (i >= w) i - w, if (i < n - w) i + w]) {
+        if (visto[j] == 0 && bianco(j)) {
+          visto[j] = 1;
+          zona.add(j);
+        }
+      }
+    }
+    if (!bordo && zona.length < n * 0.003) continue;
+    for (final i in zona) {
+      px.fillRange(i * 4, i * 4 + 4, 0);
+    }
+  }
+  final c = Completer<ui.Image>();
+  ui.decodeImageFromPixels(px, w, h, ui.PixelFormat.rgba8888, c.complete);
+  return c.future;
 }
 
 bool _shareVideo = false; // sharecard con le GIF in movimento (video) o immagine
 final _shareClock = ValueNotifier<int>(0); // ms: unico orologio delle GIF, così il video è identico all'anteprima
 
-Widget _shareGif(String asset, int height, {AlignmentGeometry alignment = Alignment.center, required ImageErrorWidgetBuilder errorBuilder}) {
-  final still = Image(image: _StillGif(asset, height), fit: BoxFit.contain, alignment: alignment, errorBuilder: errorBuilder);
-  return _shareVideo ? _MovingGif(asset, height, alignment, still, key: ValueKey('$asset$height')) : still;
+Widget _shareGif(String asset, int height, {bool scontorna = false, AlignmentGeometry alignment = Alignment.center, required ImageErrorWidgetBuilder errorBuilder}) {
+  final still = Image(image: _StillGif(asset, height, scontorna), fit: BoxFit.contain, alignment: alignment, errorBuilder: errorBuilder);
+  return _shareVideo ? _MovingGif(asset, height, scontorna, alignment, still, key: ValueKey('$asset$height$scontorna')) : still;
 }
 
 /// GIF mossa da [_shareClock]: per il video serve decidere quale fotogramma si vede a ogni scatto.
 class _MovingGif extends StatefulWidget {
   final String asset;
   final int height;
+  final bool scontorna;
   final AlignmentGeometry alignment;
   final Widget still; // finché carica o se non si apre
-  const _MovingGif(this.asset, this.height, this.alignment, this.still, {super.key});
+  const _MovingGif(this.asset, this.height, this.scontorna, this.alignment, this.still, {super.key});
 
   static final live = <_MovingGifState>{};
 
@@ -15032,11 +15131,12 @@ class _MovingGifState extends State<_MovingGif> {
       );
       for (var i = 0; i < codec.frameCount && mounted; i++) {
         final f = await codec.getNextFrame();
+        final img = widget.scontorna ? await _scontorna(f.image) : f.image;
         if (!mounted) {
-          f.image.dispose();
+          img.dispose();
           break;
         }
-        frames.add(f.image);
+        frames.add(img);
         ends.add(total + scala.max(f.duration.inMilliseconds, 20));
       }
       codec.dispose();
@@ -15105,7 +15205,7 @@ typedef _ShareTile = ({String name, String? gif, String set, String? delta, bool
 /// L'esercizio nelle card: la GIF al posto del nome, serie sotto, record (oro) o miglioramento (verde) nell'angolo.
 /// [cols] = riquadri sulla riga: da 4 in su sono stretti e il miglioramento scende accanto alla serie.
 Widget _shareExTile(_ShareTile t, Color accent, double height, int cols) {
-  final narrow = cols >= 4, badge = t.record || t.delta != null;
+  final narrow = cols >= 4 || _shareNuda, badge = t.record || t.delta != null;
   final g = exerciseGifPath(t.name, t.gif);
   // senza GIF (esercizio personalizzato) resta il nome: se no non si capisce cos'è
   final name = Center(
@@ -15116,14 +15216,14 @@ Widget _shareExTile(_ShareTile t, Color accent, double height, int cols) {
         maxLines: 3,
         overflow: TextOverflow.ellipsis,
         textAlign: TextAlign.center,
-        style: const TextStyle(color: Colors.black87, fontSize: 10, fontWeight: FontWeight.w700, height: 1.1),
+        style: TextStyle(color: _shareNuda ? Colors.white : Colors.black87, fontSize: _shareNuda ? 13 : 10, fontWeight: FontWeight.w700, height: 1.1),
       ),
     ),
   );
   return Container(
-    height: height,
-    clipBehavior: Clip.antiAlias,
-    decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12)),
+    height: height + (_shareNuda ? 16 : 0),
+    clipBehavior: _shareNuda ? Clip.none : Clip.antiAlias,
+    decoration: _shareNuda ? null : BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12)),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -15136,6 +15236,7 @@ Widget _shareExTile(_ShareTile t, Color accent, double height, int cols) {
                   : _shareGif(
                       g,
                       (height * 3).round(),
+                      scontorna: _shareNuda,
                       // si scosta dalla pillola nell'angolo
                       alignment: AlignmentDirectional(badge && cols == 3 ? -0.7 : 0, 0),
                       errorBuilder: (_, __, ___) => name,
@@ -15160,14 +15261,15 @@ Widget _shareExTile(_ShareTile t, Color accent, double height, int cols) {
           ),
         ),
         Container(
-          height: narrow ? 30 : 18,
-          color: const Color(0xFF1C1C1E),
+          height: _shareNuda ? 34 : narrow ? 30 : 18,
+          color: _shareNuda ? null : const Color(0xFF1C1C1E),
           padding: const EdgeInsets.symmetric(horizontal: 3),
           child: FittedBox(
             fit: BoxFit.scaleDown,
+            alignment: _shareNuda ? Alignment.topCenter : Alignment.center,
             child: Column(
               children: [
-                Text(t.set, style: TextStyle(color: accent, fontSize: 12, fontWeight: FontWeight.w800)),
+                Text(t.set, style: TextStyle(color: _shareNuda ? Colors.white : accent, fontSize: _shareNuda ? 14 : 12, fontWeight: FontWeight.w800)),
                 if (narrow && badge)
                   Row(
                     children: [
@@ -15385,7 +15487,7 @@ class _StreakShareSheetState extends State<_StreakShareSheet> with _ShareStudio 
                     fit: BoxFit.scaleDown,
                     child: Text(
                       AppL.getItOnPlay,
-                      style: const TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.w600),
+                      style: TextStyle(color: _shareNuda ? Colors.white : Colors.white70, fontSize: 12, fontWeight: FontWeight.w600),
                     ),
                   ),
                 ),
@@ -15395,7 +15497,7 @@ class _StreakShareSheetState extends State<_StreakShareSheet> with _ShareStudio 
           const SizedBox(height: 8),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-            decoration: BoxDecoration(
+            decoration: _shareNuda ? null : BoxDecoration(
               color: const Color(0xFF1C1C1E),
               borderRadius: BorderRadius.circular(16),
               border: Border.all(color: const Color(0xFFFF6B00).withAlpha(140)),
@@ -15541,6 +15643,7 @@ class _ProgressShareSheetState extends State<_ProgressShareSheet> with _ShareStu
                 sel: values.length - 1,
                 accent: accent,
                 dark: true,
+                ombra: _shareNuda,
               ),
             ),
       tiles: [
@@ -15705,8 +15808,8 @@ class _ExerciseShareSheetState extends State<_ExerciseShareSheet> with _ShareStu
             Container(
               height: 180,
               clipBehavior: Clip.antiAlias,
-              decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12)),
-              child: _shareGif(g, 360, errorBuilder: (_, __, ___) => const SizedBox.shrink()),
+              decoration: BoxDecoration(color: _shareNuda ? null : Colors.white, borderRadius: BorderRadius.circular(12)),
+              child: _shareGif(g, 360, scontorna: _shareNuda, errorBuilder: (_, __, ___) => const SizedBox.shrink()),
             ),
           ],
           const SizedBox(height: 10),
@@ -15741,6 +15844,7 @@ class _ExerciseShareSheetState extends State<_ExerciseShareSheet> with _ShareStu
                   sel: v.length - 1,
                   accent: accent,
                   dark: true,
+                  ombra: _shareNuda,
                 ),
               ),
             ),
@@ -17380,7 +17484,9 @@ class PTChartPainter extends CustomPainter {
   final Color accent;
   final bool dark;
   final String? fontFamily;
+  final bool ombra; // sopra una foto, senza riquadro
   PTChartPainter({
+    this.ombra = false,
     required this.values,
     this.record,
     required this.dates,
@@ -17401,7 +17507,7 @@ class PTChartPainter extends CustomPainter {
     final step = n == 1 ? 0.0 : (size.width - padX * 2) / (n - 1);
     double x(int i) => n == 1 ? size.width / 2 : padX + step * i;
     double y(double v) => h * (1 - ((v - lo) / (hi - lo)).clamp(0.0, 1.0));
-    final muted = dark ? Colors.white60 : Colors.black54;
+    final muted = ombra ? Colors.white : dark ? Colors.white60 : Colors.black54;
 
     final grid = Paint()..color = (dark ? Colors.white : Colors.black).withAlpha(18)..strokeWidth = 1;
     for (final f in [0.0, 0.5, 1.0]) {
@@ -17436,6 +17542,16 @@ class PTChartPainter extends CustomPainter {
           colors: [accent.withAlpha(50), accent.withAlpha(0)],
         ).createShader(Rect.fromLTWH(0, 0, size.width, h)),
     );
+    if (ombra) {
+      canvas.drawPath(
+        line,
+        Paint()
+          ..color = Colors.black54
+          ..strokeWidth = 4
+          ..style = PaintingStyle.stroke
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2),
+      );
+    }
     canvas.drawPath(
       line,
       Paint()
@@ -17465,6 +17581,7 @@ class PTChartPainter extends CustomPainter {
             color: i == sel ? accent : muted,
             fontSize: 10,
             fontFamily: fontFamily,
+            shadows: ombra ? _ombraNuda : null,
             fontWeight: i == sel ? FontWeight.w700 : FontWeight.w400,
           ),
         ),
@@ -17481,6 +17598,7 @@ class PTChartPainter extends CustomPainter {
       old.values != values ||
       old.accent != accent ||
       old.dark != dark ||
+      old.ombra != ombra ||
       old.fontFamily != fontFamily;
 }
 

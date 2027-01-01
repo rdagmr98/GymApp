@@ -664,6 +664,83 @@ void main() {
     expect(sc.isDrawerOpen, isFalse);
   });
 
+  testWidgets('senza sfondo: PNG trasparente ed elementi sulla foto', (tester) async {
+    SharedPreferences.setMockInitialValues({'share_coach': true, 'share_nuda': true});
+    await tester.binding.setSurfaceSize(const Size(390, 1100));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final points = [
+      for (int i = 0; i < 8; i++)
+        (id: 'c_$i', date: DateTime(2026, 9, 20).add(Duration(days: i * 7)), score: 100.0 + i * 2.6, dayName: 'M$i'),
+    ];
+    Future<void> decodifica() async {
+      for (var i = 0; i < 8; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 60)));
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(tester.takeException(), isNull);
+    }
+
+    for (final (nome, tipo, foglio) in [
+      (
+        'allenamento',
+        '_WorkoutShareSheet',
+        testWorkoutShareSheet(
+          exercises: const [
+            {'exercise': 'bench-press', 'series': [{'w': 42.5, 'r': 10}]},
+            {'exercise': 'deadlift', 'series': [{'w': 115.0, 'r': 6}]},
+            {'exercise': 'pull-up', 'series': [{'w': 0.0, 'r': 12}]},
+            {'exercise': 'dumbbell-lateral-raise', 'series': [{'w': 14.0, 'r': 14}]},
+            {'exercise': 'French press bilanciere EZ', 'series': [{'w': 35.0, 'r': 10}]},
+          ],
+          previousResults: const {'bench-press': [{'w': 40.0, 'r': 10}]},
+          records: const [(exercise: 'deadlift', w: 115.0, r: 6)],
+          durationMinutes: 58,
+          streak: 6,
+          accent: const Color(0xFF00F2FF),
+          streakDoneNames: const {'A'},
+          progressPercent: 2,
+          allSessionNames: const ['A', 'B'],
+        )
+      ),
+      (
+        'streak',
+        '_StreakShareSheet',
+        testStreakShareSheet(streak: 12, allSessionNames: const ['A', 'B', 'C'], streakDoneNames: const {'A', 'B'}, accent: const Color(0xFF00F2FF))
+      ),
+      (
+        'progressi',
+        '_ProgressShareSheet',
+        testProgressShareSheet(streak: 8, points: points, accent: const Color(0xFF00F2FF), top: const [
+          (name: 'bench-press', values: [80, 85], delta: 14.2, bodyweight: false, lastW: 85.0, lastR: 7),
+        ])
+      ),
+    ]) {
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(_wrapSheet(foglio));
+      await decodifica();
+      expect(find.text(AppL.shareStickerHint), findsOneWidget);
+      await _captureStoryPng(tester, 'build/share_previews/nuda_$nome.png');
+      // gli angoli e più di metà dell'immagine devono essere trasparenti
+      final vuoti = await tester.runAsync(() async {
+        final img = await (tester.renderObject(_card()) as RenderRepaintBoundary).toImage();
+        final d = (await img.toByteData())!.buffer.asUint8List();
+        expect(d[3], 0);
+        expect(d[d.length - 1], 0);
+        return [for (var i = 3; i < d.length; i += 4) if (d[i] == 0) 1].length / (d.length / 4);
+      });
+      expect(vuoti, greaterThan(0.4), reason: nome);
+      final dir = Platform.environment['FOTO'];
+      final bytes = File(dir == null ? 'assets/coach_f/ciao.webp' : '$dir/3.jpg').readAsBytesSync();
+      final st = tester.state(find.byWidgetPredicate((w) => '${w.runtimeType}' == tipo)) as dynamic;
+      st.setState(() => st.photo = bytes);
+      await decodifica();
+      await _captureStoryPng(tester, 'build/share_previews/nuda_${nome}_foto.png');
+    }
+    await tester.tap(find.byIcon(Icons.rectangle_rounded));
+    await tester.pumpAndSettle();
+    expect((await SharedPreferences.getInstance()).getBool('share_nuda'), isFalse);
+  });
+
   testWidgets('coach sulla card, foto col filtro, serie migliorata', (tester) async {
     for (final (nome, donna, record) in [('uomo', false, false), ('donna', true, true)]) {
       SharedPreferences.setMockInitialValues({'share_coach': true, 'share_filtro': 1});

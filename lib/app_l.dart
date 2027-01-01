@@ -368,6 +368,11 @@ class AppL {
     'shareCamera': {'it': 'Fotocamera', 'en': 'Camera', 'es': 'Cámara', 'fr': 'Caméra', 'de': 'Kamera', 'pt': 'Câmera'},
     'shareGallery': {'it': 'Galleria', 'en': 'Gallery', 'es': 'Galería', 'fr': 'Galerie', 'de': 'Galerie', 'pt': 'Galeria'},
     'shareSave': {'it': 'Salva', 'en': 'Save', 'es': 'Guardar', 'fr': 'Enregistrer', 'de': 'Speichern', 'pt': 'Salvar'},
+    'shareWithBg': {'it': 'Con sfondo', 'en': 'With background', 'es': 'Con fondo', 'pt': 'Com fundo', 'fr': 'Avec fond', 'de': 'Mit Hintergrund', 'el': 'Με φόντο', 'ar': 'مع خلفية', 'pl': 'Z tłem', 'ro': 'Cu fundal', 'hu': 'Háttérrel'},
+    'shareNoBg': {'it': 'Senza sfondo', 'en': 'No background', 'es': 'Sin fondo', 'pt': 'Sem fundo', 'fr': 'Sans fond', 'de': 'Ohne Hintergrund', 'el': 'Χωρίς φόντο', 'ar': 'بدون خلفية', 'pl': 'Bez tła', 'ro': 'Fără fundal', 'hu': 'Háttér nélkül'},
+    'shareCopy': {'it': 'Copia', 'en': 'Copy', 'es': 'Copiar', 'pt': 'Copiar', 'fr': 'Copier', 'de': 'Kopieren', 'el': 'Αντιγραφή', 'ar': 'نسخ', 'pl': 'Kopiuj', 'ro': 'Copiază', 'hu': 'Másolás'},
+    'shareCopied': {'it': 'Copiata', 'en': 'Copied', 'es': 'Copiada', 'pt': 'Copiada', 'fr': 'Copiée', 'de': 'Kopiert', 'el': 'Αντιγράφηκε', 'ar': 'تم النسخ', 'pl': 'Skopiowano', 'ro': 'Copiată', 'hu': 'Másolva'},
+    'shareStickerHint': {'it': 'Aggiungi una foto, oppure copia e incolla nella tua storia', 'en': 'Add a photo, or copy and paste it into your story', 'es': 'Añade una foto, o copia y pega en tu historia', 'pt': 'Adicione uma foto, ou copie e cole no seu story', 'fr': 'Ajoute une photo, ou copie et colle dans ta story', 'de': 'Foto hinzufügen oder kopieren und in deine Story einfügen', 'el': 'Πρόσθεσε φωτογραφία ή αντέγραψε και επικόλλησε στο story σου', 'ar': 'أضف صورة، أو انسخها والصقها في قصتك', 'pl': 'Dodaj zdjęcie albo skopiuj i wklej do swojej relacji', 'ro': 'Adaugă o poză sau copiază și lipește în story-ul tău', 'hu': 'Adj hozzá fotót, vagy másold és illeszd be a történetedbe'},
     'shareSaved': {'it': 'Salvata', 'en': 'Saved', 'es': 'Guardada', 'fr': 'Enregistrée', 'de': 'Gespeichert', 'pt': 'Salva'},
     'shareDragHint': {'it': 'Trascina la card, pizzica per ridimensionarla', 'en': 'Drag the card, pinch to resize it', 'es': 'Arrastra la tarjeta, pellizca para cambiar su tamaño', 'fr': 'Fais glisser la carte, pince pour la redimensionner', 'de': 'Karte ziehen, mit zwei Fingern skalieren', 'pt': 'Arraste o cartão, belisque para redimensionar'},
     'cameraUnavailable': {'it': 'Fotocamera non disponibile: controlla il permesso nelle impostazioni', 'en': 'Camera unavailable: check the permission in settings', 'es': 'Cámara no disponible: revisa el permiso en ajustes', 'fr': 'Caméra indisponible : vérifie l’autorisation dans les réglages', 'de': 'Kamera nicht verfügbar: Berechtigung in den Einstellungen prüfen', 'pt': 'Câmera indisponível: verifique a permissão nas configurações'},
@@ -775,6 +780,11 @@ class AppL {
   static String get shareGallery => _t('shareGallery');
   static String get shareRemovePhoto => _t('shareRemovePhoto');
   static String get shareSave => _t('shareSave');
+  static String get shareWithBg => _t('shareWithBg');
+  static String get shareNoBg => _t('shareNoBg');
+  static String get shareCopy => _t('shareCopy');
+  static String get shareCopied => _t('shareCopied');
+  static String get shareStickerHint => _t('shareStickerHint');
   static String get shareSaved => _t('shareSaved');
   static String get shareDragHint => _t('shareDragHint');
   static String get cameraUnavailable => _t('cameraUnavailable');

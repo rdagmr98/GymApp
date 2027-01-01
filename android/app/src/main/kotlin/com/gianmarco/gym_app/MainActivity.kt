@@ -516,6 +516,18 @@ class MainActivity : FlutterActivity() {
                             runOnUiThread { result.error("VIDEO_ERROR", e.toString(), null) }
                         }
                     }
+                    "copyImage" -> {
+                        // adesivo trasparente negli appunti: si incolla nella storia
+                        try {
+                            val uri = androidx.core.content.FileProvider.getUriForFile(
+                                this, "$packageName.gymshare", File(call.argument<String>("path")!!))
+                            (getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
+                                .setPrimaryClip(android.content.ClipData.newUri(contentResolver, "GymApp", uri))
+                            result.success(true)
+                        } catch (e: Exception) {
+                            result.success(false)
+                        }
+                    }
                     "shareInstagram" -> {
                         // sharecard dritta in Instagram (Feed, Storie, Direct li sceglie Instagram); false = non installato
                         try {
