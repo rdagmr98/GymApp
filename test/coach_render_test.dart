@@ -182,6 +182,13 @@ void main() {
       await tester.tap(find.text(AppL.mySchedule).first);
       await play(tester);
       await foto(tester, 'scheda4');
+      // menu del giorno: maniglia, testata e righe come nelle impostazioni
+      await tester.tap(find.byIcon(Icons.more_vert_rounded).first);
+      await play(tester);
+      expect(find.text(AppL.renameSession), findsOneWidget);
+      await foto(tester, 'menu_giorno4');
+      await tester.tapAt(const Offset(20, 20));
+      await play(tester);
       await tester.tap(find.text('Petto · Tricipiti').first);
       await play(tester);
       expect(find.text('${AppL.supersetPrefix} 1'), findsNWidgets(2));

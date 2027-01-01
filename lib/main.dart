@@ -206,6 +206,49 @@ Widget _pill(BuildContext context, String text,
   return onTap == null ? box : GestureDetector(onTap: onTap, child: box);
 }
 
+/// Scelta che si tocca (filtri, preset, voci da mostrare): angoli da pulsante. Le pillole tonde di [_pill] sono
+/// valori da leggere. [onTap] null = spenta.
+Widget _scelta(BuildContext context, String label, bool on, VoidCallback? onTap) {
+  final dark = _isDarkCtx(context);
+  final accent = Theme.of(context).colorScheme.primary;
+  return Semantics(
+    button: true,
+    selected: on,
+    child: GestureDetector(
+      onTap: onTap,
+      child: Opacity(
+        opacity: onTap == null ? 0.35 : 1,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 200),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          decoration: BoxDecoration(
+            color: on ? accent.withAlpha(40) : (dark ? Colors.white.withAlpha(16) : Colors.black.withAlpha(10)),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: on ? accent : (dark ? Colors.white12 : Colors.black12)),
+          ),
+          child: Text(
+            label,
+            style: TextStyle(color: on && dark ? accent : (dark ? Colors.white70 : Colors.black87), fontSize: 13, fontWeight: FontWeight.w600),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// Maniglia in cima a ogni foglio: porta con sé il suo spazio, il contenuto parte subito sotto.
+Widget _maniglia(BuildContext context) => Center(
+  child: Container(
+    width: 36,
+    height: 4,
+    margin: const EdgeInsets.symmetric(vertical: 12),
+    decoration: BoxDecoration(
+      color: _isDarkCtx(context) ? Colors.white24 : Colors.black26,
+      borderRadius: BorderRadius.circular(2),
+    ),
+  ),
+);
+
 /// Serie dell'esercizio a pallini: fatte piene, la prossima allungata; tutte verdi a esercizio finito.
 Widget _setDots(BuildContext context, int done, int tot) {
   final accent = Theme.of(context).colorScheme.primary;
@@ -522,7 +565,20 @@ ThemeData _withGymButtons(ThemeData t, Color accent) {
   final text = t.textTheme.labelLarge!.merge(const TextStyle(fontWeight: FontWeight.w800, fontSize: 15, letterSpacing: 0.2));
   const pad = EdgeInsets.symmetric(horizontal: 18, vertical: 12);
   const minSize = Size(64, 48);
+  final foglio = t.brightness == Brightness.dark ? const Color(0xFF1C1C1E) : Colors.white;
   return t.copyWith(
+    // fogli e finestre: sfondo e raggio qui, mai nelle singole chiamate (i fogli con card dentro usano 0xFF0E0E10)
+    bottomSheetTheme: BottomSheetThemeData(
+      backgroundColor: foglio,
+      surfaceTintColor: Colors.transparent,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+    ),
+    dialogTheme: DialogThemeData(
+      backgroundColor: foglio,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      titleTextStyle: t.textTheme.titleLarge!.merge(_titoloFoglio),
+    ),
     appBarTheme: t.appBarTheme.copyWith(titleTextStyle: t.textTheme.titleLarge!.merge(t.appBarTheme.titleTextStyle)),
     elevatedButtonTheme: ElevatedButtonThemeData(
       style: ElevatedButton.styleFrom(
@@ -561,6 +617,9 @@ ThemeData _withGymButtons(ThemeData t, Color accent) {
   );
 }
 
+/// Titolo di fogli e finestre.
+const _titoloFoglio = TextStyle(fontSize: 18, height: 1.2, fontWeight: FontWeight.w800);
+
 // Titoli delle intestazioni: uno stile solo, nessun override locale.
 const _gymAppBarTitle = TextStyle(fontSize: 18, fontWeight: FontWeight.w800, letterSpacing: -0.2);
 
@@ -570,6 +629,7 @@ ThemeData gymLightTheme(Color accent) => _withGymButtons(
       primaryColor: accent,
       colorScheme: ColorScheme.light(
         primary: accent,
+        outline: Colors.black26, // bordi di campi e selettori, leggeri come quelli delle card
         surface: Colors.white,
         onSurface: Colors.black87,
       ),
@@ -611,6 +671,7 @@ ThemeData gymDarkTheme(Color accent) => _withGymButtons(
         primaryColor: accent,
         colorScheme: ColorScheme.dark(
           primary: accent,
+          outline: Colors.white24, // bordi di campi e selettori, leggeri come quelli delle card
           surface: const Color(0xFF1C1C1E),
         ),
         appBarTheme: AppBarTheme(
@@ -710,8 +771,6 @@ Future<void> maybeShowVoluntaryDonationReminder(BuildContext context, {bool reco
   await showDialog<void>(
     context: context,
     builder: (c) => AlertDialog(
-      backgroundColor: isDark ? const Color(0xFF1C1C1E) : Colors.white,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       title: Text(
         milestone
             ? AppL.workoutsCount(done)
@@ -2030,20 +2089,6 @@ void showExerciseDetail(BuildContext context, {required String name, String? gif
   final info = exerciseInfoFor(name, gifFilename);
   final gifPath = exerciseGifPath(name, gifFilename);
 
-  Widget chip(String label, IconData icon, Color color) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-    decoration: BoxDecoration(
-      color: color.withAlpha(20),
-      border: Border.all(color: color.withAlpha(60)),
-      borderRadius: BorderRadius.circular(20),
-    ),
-    child: Row(mainAxisSize: MainAxisSize.min, children: [
-      Icon(icon, size: 13, color: color),
-      const SizedBox(width: 4),
-      Text(label, style: TextStyle(color: color, fontSize: 11)),
-    ]),
-  );
-
   Widget muscleLine(IconData icon, String label, String value) => Padding(
     padding: const EdgeInsets.only(bottom: 6),
     child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -2058,7 +2103,6 @@ void showExerciseDetail(BuildContext context, {required String name, String? gif
     context: context,
     backgroundColor: dark ? const Color(0xFF0E0E10) : Colors.white,
     isScrollControlled: true,
-    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
     builder: (c) => DraggableScrollableSheet(
       initialChildSize: 0.8,
       maxChildSize: 0.95,
@@ -2071,14 +2115,7 @@ void showExerciseDetail(BuildContext context, {required String name, String? gif
           SliverPadding(
             padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
             sliver: SliverList(delegate: SliverChildListDelegate([
-          Center(
-            child: Container(
-              margin: const EdgeInsets.symmetric(vertical: 12),
-              width: 36,
-              height: 4,
-              decoration: BoxDecoration(color: dark ? Colors.white12 : Colors.black12, borderRadius: BorderRadius.circular(12)),
-            ),
-          ),
+          _maniglia(context),
           Text(
             localizedExerciseName(name),
             style: TextStyle(color: fg, fontSize: 24, height: 1.15, fontWeight: FontWeight.w800),
@@ -2093,9 +2130,9 @@ void showExerciseDetail(BuildContext context, {required String name, String? gif
           if (ex != null) ...[
             const SizedBox(height: 12),
             Wrap(spacing: 8, runSpacing: 6, children: [
-              chip('${ex.targetSets} ${AppL.sets.toLowerCase()}', Icons.repeat_rounded, accent),
-              chip('${ex.repsList.isNotEmpty ? ex.repsList.join('-') : '?'} ${AppL.reps.toLowerCase()}', Icons.numbers_rounded, accent),
-              if (ex.recoveryTime > 0) chip('${ex.recoveryTime}s ${AppL.recoverySuffix}', Icons.timer_outlined, muted),
+              _pill(context, '${ex.targetSets} ${AppL.sets.toLowerCase()}', icon: Icons.repeat_rounded, fontSize: 12),
+              _pill(context, '${ex.repsList.isNotEmpty ? ex.repsList.join('-') : '?'} ${AppL.reps.toLowerCase()}', icon: Icons.numbers_rounded, fontSize: 12),
+              if (ex.recoveryTime > 0) _pill(context, '${ex.recoveryTime}s ${AppL.recoverySuffix}', icon: Icons.timer_outlined, fontSize: 12),
             ]),
           ],
           const SizedBox(height: 14),
@@ -2419,9 +2456,10 @@ Future<bool> pickMuscleImage(BuildContext context, WorkoutDay day) async {
     isScrollControlled: true,
     builder: (c) => SafeArea(
       child: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(AppL.workoutImage, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+          _maniglia(c),
+          Text(AppL.workoutImage, style: _titoloFoglio),
           const SizedBox(height: 12),
           GridView.count(
             shrinkWrap: true,
@@ -3074,16 +3112,13 @@ class _ClientMainPageState extends State<ClientMainPage>
     final accent = Theme.of(context).colorScheme.primary;
     showModalBottomSheet(
       context: context,
-      backgroundColor: _isDarkCtx(context) ? const Color(0xFF1C1C1E) : Colors.white,
       isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
       builder: (_) => Padding(
-        padding: const EdgeInsets.fromLTRB(24, 24, 24, 40),
+        padding: const EdgeInsets.fromLTRB(24, 0, 24, 40),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            _maniglia(context),
             Icon(Icons.workspace_premium_outlined, size: 56),
             const SizedBox(height: 16),
             Text(
@@ -3523,7 +3558,7 @@ class _ClientMainPageState extends State<ClientMainPage>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
+        if (title.isEmpty) const SizedBox(height: 12) else Padding(
           padding: const EdgeInsets.fromLTRB(14, 16, 14, 6),
           child: Text(
             title.toUpperCase(),
@@ -3743,8 +3778,6 @@ class _ClientMainPageState extends State<ClientMainPage>
     showDialog(
       context: context,
       builder: (c) => AlertDialog(
-        backgroundColor: dark ? const Color(0xFF1C1C1E) : Colors.white,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: Text(
           AppL.importProgressTitle,
           style: TextStyle(color: dark ? Colors.white : Colors.black87, fontSize: 16),
@@ -3823,25 +3856,17 @@ class _ClientMainPageState extends State<ClientMainPage>
     ];
     showModalBottomSheet(
       context: ctx,
-      backgroundColor: Theme.of(ctx).colorScheme.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
       builder: (_) => StatefulBuilder(
         builder: (bCtx, setSheetState) {
           return SafeArea(
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(AppL.alarmSound,
-                      style: TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 16,
-                        color: Theme.of(bCtx).colorScheme.onSurface,
-                      )),
+                  _maniglia(bCtx),
+                  Text(AppL.alarmSound, style: _titoloFoglio),
                   const SizedBox(height: 12),
                   ...options.map((opt) {
                     final isSelected = _stAlarmType == opt.$1;
@@ -4207,7 +4232,6 @@ class _ClientMainPageState extends State<ClientMainPage>
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
-        backgroundColor: _isDarkCtx(c) ? const Color(0xFF1C1C1E) : Colors.white,
         title: Text(AppL.resumeWorkoutTitle),
         content: Text(day.dayName),
         actions: [
@@ -4684,69 +4708,14 @@ class _ClientMainPageState extends State<ClientMainPage>
       context: context,
       backgroundColor: _isDarkCtx(context) ? const Color(0xFF0E0E10) : Colors.white,
       isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
       builder: (c) => SizedBox(
         height: MediaQuery.of(context).size.height * 0.85,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             // Handle bar
-            Center(
-              child: Padding(
-                padding: const EdgeInsets.only(top: 12, bottom: 4),
-                child: Container(
-                  width: 36,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: _isDarkCtx(context) ? Colors.white12 : Colors.black12,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
-              ),
-            ),
-            // Header: nome + link esercizi
-            Padding(
-              padding: const EdgeInsets.fromLTRB(24, 10, 16, 8),
-              child: Row(
-                children: [
-                  if (day.muscleImage != null)
-                    GestureDetector(
-                      onTap: () {
-                        Navigator.pop(c);
-                        _showImageFullscreen(context, day.muscleImage!, day.dayName);
-                      },
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(12),
-                        child: Image.asset(
-                          muscleAssetPath(day.muscleImage),
-                          cacheWidth: 256,
-                          width: 52,
-                          height: 44,
-                          fit: BoxFit.contain,
-                        ),
-                      ),
-                    ),
-                  if (day.muscleImage != null) const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      day.dayName,
-                      style: TextStyle(
-                        color: _isDarkCtx(context) ? Colors.white : Colors.black87,
-                        fontSize: 20,
-                        height: 1.15,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ),
-                  Text(
-                    '${day.exercises.length} ${AppL.exercises.toLowerCase()}',
-                    style: TextStyle(color: _isDarkCtx(context) ? Colors.white60 : Colors.black54, fontSize: 12),
-                  ),
-                ],
-              ),
-            ),
+            _maniglia(context),
+            _testataGiorno(c, day),
             Divider(color: _isDarkCtx(context) ? Colors.white12 : Colors.black87.withAlpha(10), height: 1),
             Expanded(
               child: _belowFold(
@@ -4969,43 +4938,24 @@ class _ClientMainPageState extends State<ClientMainPage>
   }
 
   void _showGraph(String name) {
-    final accent = Theme.of(context).colorScheme.primary;
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: _isDarkCtx(context) ? const Color(0xFF0E0E10) : Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
       builder: (c) => SizedBox(
         height: MediaQuery.of(context).size.height * 0.72,
         child: _belowFold(
-          padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
+          padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
           ad: _buildGraphNativeAd(),
           children: [
-            Center(
-              child: Container(
-                width: 36,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: _isDarkCtx(context) ? Colors.white12 : Colors.black12,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-              ),
-            ),
-            const SizedBox(height: 20),
+            _maniglia(context),
+            const SizedBox(height: 8),
             Row(
               children: [
-                Icon(Icons.insights_rounded, color: accent, size: 20),
-                const SizedBox(width: 10),
                 Expanded(
                   child: Text(
                     name,
-                    style: TextStyle(
-                      color: _isDarkCtx(context) ? Colors.white : Colors.black87,
-                      fontSize: 15,
-                      fontWeight: FontWeight.w700,
-                    ),
+                    style: _titoloFoglio,
                     overflow: TextOverflow.ellipsis,
                   ),
                 ),
@@ -5083,10 +5033,6 @@ class _ClientMainPageState extends State<ClientMainPage>
       await showDialog<void>(
         context: context,
         builder: (c) => AlertDialog(
-          backgroundColor: _isDarkCtx(context) ? const Color(0xFF1C1C1E) : Colors.white,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
-          ),
           title: Text(
             AppL.iPhoneWebAppTitle,
             textAlign: TextAlign.center,
@@ -5126,7 +5072,6 @@ class _ClientMainPageState extends State<ClientMainPage>
     if ((!isMiui && !isSamsung) || !mounted) return;
 
     final isDark = _isDarkCtx(context);
-    final bgColor = isDark ? const Color(0xFF1C1C1E) : Colors.white;
     final textColor = isDark ? Colors.white70 : Colors.black87;
 
     final String title;
@@ -5149,8 +5094,6 @@ class _ClientMainPageState extends State<ClientMainPage>
     await showDialog<void>(
       context: context,
       builder: (c) => AlertDialog(
-        backgroundColor: bgColor,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         title: Text(title, textAlign: TextAlign.center),
         content: Text(message,
           textAlign: TextAlign.center,
@@ -5220,7 +5163,7 @@ class _ClientMainPageState extends State<ClientMainPage>
         );
         return AlertDialog(
           insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
-          title: Text(AppL.wheelAskTitle, textAlign: TextAlign.center, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
+          title: Text(AppL.wheelAskTitle, textAlign: TextAlign.center, style: _titoloFoglio),
           content: SizedBox(
             width: 400,
             child: SingleChildScrollView(
@@ -5434,8 +5377,6 @@ class _ClientMainPageState extends State<ClientMainPage>
     showDialog(
       context: context,
       builder: (c) => AlertDialog(
-        backgroundColor: _isDarkCtx(context) ? const Color(0xFF1C1C1E) : Colors.white,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         title: Column(
           children: [
             Icon(Icons.local_fire_department_rounded, size: 36, color: Colors.orange),
@@ -5547,38 +5488,31 @@ class _ClientMainPageState extends State<ClientMainPage>
   // ponytail: senza server si condivide la scheda (l'amico la apre e fate lo stesso allenamento) e si invita;
   // sfida e allenamento dal vivo aspettano il backend (vault: Allenarsi con un amico)
   void _allenatiConAmico() {
-    final dark = _isDarkCtx(context);
-    final accent = appAccentNotifier.value;
-    Widget row(BuildContext c, IconData icon, String title, String sub, VoidCallback onTap) => ListTile(
-          contentPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-          leading: Icon(icon, color: accent),
-          title: Text(title, style: TextStyle(fontWeight: FontWeight.w600, color: dark ? Colors.white : Colors.black87)),
-          subtitle: Text(sub, style: TextStyle(fontSize: 12, color: dark ? Colors.white54 : Colors.black54)),
-          onTap: () {
-            Navigator.pop(c);
-            onTap();
-          },
-        );
     showModalBottomSheet(
       context: context,
-      backgroundColor: dark ? const Color(0xFF1C1C1E) : Colors.white,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-      builder: (c) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 20, 16, 8),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(AppL.trainWithFriend, style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: accent)),
-              const SizedBox(height: 8),
-              row(c, Icons.share_rounded, AppL.shareMySchedule, AppL.shareMyScheduleSub,
-                  () => condividiScheda(context, myRoutine)),
-              row(c, Icons.person_add_alt_1_rounded, AppL.inviteFriend, AppL.inviteFriendSub, invitaAmico),
-            ],
+      builder: (c) {
+        VoidCallback chiudi(VoidCallback poi) => () {
+              Navigator.pop(c);
+              poi();
+            };
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _maniglia(c),
+                Text(AppL.trainWithFriend, style: _titoloFoglio),
+                _settingsGroup('', [
+                  _navSettingRow(Icons.share_rounded, AppL.shareMySchedule, chiudi(() => condividiScheda(context, myRoutine)), sub: AppL.shareMyScheduleSub),
+                  _navSettingRow(Icons.person_add_alt_1_rounded, AppL.inviteFriend, chiudi(invitaAmico), sub: AppL.inviteFriendSub),
+                ]),
+              ],
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 
@@ -5863,107 +5797,82 @@ class _ClientMainPageState extends State<ClientMainPage>
     await saveRoutineKeepingHistory(prefs, jsonEncode(myRoutine.map((d) => d.toJson()).toList()));
   }
 
-  /// Pressione lunga su un giorno di La mia scheda: rinomina (lo storico segue) o sposta.
+  /// Testata dei fogli di un giorno (esercizi e menu): immagine, nome, numero di esercizi.
+  Widget _testataGiorno(BuildContext c, WorkoutDay day) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
+        child: Row(children: [
+          if (day.muscleImage != null) ...[
+            GestureDetector(
+              onTap: () {
+                Navigator.pop(c);
+                _showImageFullscreen(context, day.muscleImage!, day.dayName);
+              },
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: Image.asset(muscleAssetPath(day.muscleImage), cacheWidth: 256, width: 48, height: 48, fit: BoxFit.cover),
+              ),
+            ),
+            const SizedBox(width: 12),
+          ],
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(localizeMixedLabel(day.dayName), maxLines: 2, overflow: TextOverflow.ellipsis, style: _titoloFoglio),
+              const SizedBox(height: 2),
+              Text(
+                '${day.exercises.length} ${AppL.exercises.toLowerCase()}',
+                style: TextStyle(color: _isDarkCtx(c) ? Colors.white60 : Colors.black54, fontSize: 12),
+              ),
+            ]),
+          ),
+        ]),
+      );
+
+  /// Menu di un giorno di La mia scheda (tre puntini o pressione lunga), con le righe delle impostazioni.
   void _showDayActions(int i) {
+    final day = myRoutine[i];
     showModalBottomSheet(
       context: context,
       useSafeArea: true,
-      backgroundColor: _isDarkCtx(context) ? const Color(0xFF1C1C1E) : Colors.white,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-      builder: (c) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
-              child: Row(children: [
-                if (myRoutine[i].muscleImage != null)
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(12),
-                    child: Image.asset(muscleAssetPath(myRoutine[i].muscleImage), cacheWidth: 256, width: 48, height: 48, fit: BoxFit.cover),
-                  ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(
-                      localizeMixedLabel(myRoutine[i].dayName),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
-                    ),
-                    Text(
-                      '${myRoutine[i].exercises.length} ${AppL.exercises.toLowerCase()}',
-                      style: TextStyle(color: _isDarkCtx(context) ? Colors.white60 : Colors.black54, fontSize: 12),
-                    ),
+      isScrollControlled: true,
+      builder: (c) {
+        Widget riga(IconData icon, String label, VoidCallback poi) => _navSettingRow(icon, label, () {
+              Navigator.pop(c);
+              poi();
+            });
+        return SafeArea(
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _maniglia(c),
+                _testataGiorno(c, day),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                  child: Column(children: [
+                    _settingsGroup('', [
+                      riga(Icons.play_arrow_rounded, AppL.startWorkout, () => _mostraAdEAvviaAllenamento(day)),
+                      riga(Icons.insights_rounded, '${AppL.exercises} · ${AppL.progress}', () => _showWorkoutProgress(day)),
+                    ]),
+                    _settingsGroup('', [
+                      riga(Icons.edit_note_rounded, AppL.editOrCreate, _apriCostruttoreScheda),
+                      riga(Icons.edit_rounded, AppL.renameSession, () => _renameSession(i)),
+                      riga(Icons.image_outlined, AppL.changeImage, () async {
+                        if (await pickMuscleImage(context, day)) {
+                          await _saveMyRoutine();
+                          _loadData();
+                        }
+                      }),
+                      if (i > 0) riga(Icons.arrow_upward_rounded, AppL.moveUp, () => _moveDay(i, -1)),
+                      if (i < myRoutine.length - 1) riga(Icons.arrow_downward_rounded, AppL.moveDown, () => _moveDay(i, 1)),
+                    ]),
                   ]),
                 ),
-              ]),
+              ],
             ),
-            const Divider(height: 1),
-            ListTile(
-              leading: Icon(Icons.play_arrow_rounded, color: appAccentNotifier.value),
-              title: Text(AppL.startWorkout, style: const TextStyle(fontWeight: FontWeight.w700)),
-              onTap: () {
-                Navigator.pop(c);
-                _mostraAdEAvviaAllenamento(myRoutine[i]);
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.insights_rounded),
-              title: Text('${AppL.exercises} · ${AppL.progress}'),
-              onTap: () {
-                Navigator.pop(c);
-                _showWorkoutProgress(myRoutine[i]);
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.edit_note_rounded),
-              title: Text(AppL.editOrCreate),
-              onTap: () {
-                Navigator.pop(c);
-                _apriCostruttoreScheda();
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.image_outlined),
-              title: Text(AppL.changeImage),
-              onTap: () async {
-                Navigator.pop(c);
-                if (await pickMuscleImage(context, myRoutine[i])) {
-                  await _saveMyRoutine();
-                  _loadData();
-                }
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.edit_rounded),
-              title: Text(AppL.renameSession),
-              onTap: () {
-                Navigator.pop(c);
-                _renameSession(i);
-              },
-            ),
-            if (i > 0)
-              ListTile(
-                leading: const Icon(Icons.arrow_upward_rounded),
-                title: Text(AppL.moveUp),
-                onTap: () {
-                  Navigator.pop(c);
-                  _moveDay(i, -1);
-                },
-              ),
-            if (i < myRoutine.length - 1)
-              ListTile(
-                leading: const Icon(Icons.arrow_downward_rounded),
-                title: Text(AppL.moveDown),
-                onTap: () {
-                  Navigator.pop(c);
-                  _moveDay(i, 1);
-                },
-              ),
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     );
   }
 
@@ -5979,7 +5888,6 @@ class _ClientMainPageState extends State<ClientMainPage>
     final result = await showDialog<String>(
       context: context,
       builder: (_) => AlertDialog(
-        backgroundColor: _isDarkCtx(context) ? const Color(0xFF1C1C1E) : Colors.white,
         title: Text(
           AppL.renameSession,
           style: TextStyle(color: _isDarkCtx(context) ? Colors.white : Colors.black87),
@@ -6093,8 +6001,6 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
       context: context,
       builder: (c) => StatefulBuilder(
         builder: (c, setS) => AlertDialog(
-          backgroundColor: dark ? const Color(0xFF1C1C1E) : Colors.white,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
           title: Text(
             list.map((e) => localizedExerciseName(e.name)).join(', '),
             maxLines: 3,
@@ -6317,8 +6223,6 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
     final name = await showDialog<String>(
       context: context,
       builder: (c) => AlertDialog(
-        backgroundColor: dark ? const Color(0xFF1C1C1E) : Colors.white,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: Text(AppL.workoutNameStep, style: TextStyle(color: dark ? Colors.white : Colors.black87)),
         content: TextField(
           controller: nameCtrl,
@@ -6355,7 +6259,6 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
     final ok = await showDialog<bool>(
       context: context,
       builder: (_) => AlertDialog(
-        backgroundColor: _isDarkCtx(context) ? const Color(0xFF1C1C1E) : Colors.white,
         title: Text(
           AppL.deleteDay,
           style: TextStyle(color: _isDarkCtx(context) ? Colors.white : Colors.black87),
@@ -6435,7 +6338,7 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
-        title: Text(AppL.coachLinkTitle, style: const TextStyle(fontSize: 17)),
+        title: Text(AppL.coachLinkTitle),
         content: Text(AppL.coachLinkBody),
         actions: [
           TextButton(onPressed: () => Navigator.pop(c, false), child: Text(AppL.coachLinkNo)),
@@ -6488,8 +6391,6 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
     showDialog(
       context: context,
       builder: (c) => AlertDialog(
-        backgroundColor: dark ? const Color(0xFF1C1C1E) : Colors.white,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: Text(
           AppL.loadCoachScheduleTitle,
           style: TextStyle(color: dark ? Colors.white : Colors.black87, fontSize: 16),
@@ -6542,11 +6443,7 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
     bool? fSplit, fMono;
     showModalBottomSheet(
       context: context,
-      backgroundColor: _isDarkCtx(context) ? const Color(0xFF1C1C1E) : Colors.white,
       isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
       builder: (c) => StatefulBuilder(builder: (c, setS) {
         final list = all.where((t) => fits(t, fLv, fDays, fSplit, fMono)).toList();
         // ripremere il chip scelto toglie il filtro; un chip che non darebbe nessuna scheda (es. full body
@@ -6557,19 +6454,12 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
                 for (final o in opts)
                   Padding(
                     padding: const EdgeInsets.only(right: 6, bottom: 6),
-                    child: ChoiceChip(
-                      label: Text(o.$2),
-                      selected: sel == o.$1,
-                      showCheckmark: false,
-                      visualDensity: VisualDensity.compact,
-                      selectedColor: accent.withAlpha(50),
-                      onSelected: sel == o.$1 || ok(o.$1) ? (_) => setS(() => set(sel == o.$1 ? null : o.$1)) : null,
-                    ),
+                    child: _scelta(c, o.$2, sel == o.$1, sel == o.$1 || ok(o.$1) ? () => setS(() => set(sel == o.$1 ? null : o.$1)) : null),
                   ),
               ]),
             );
         return Container(
-          padding: EdgeInsets.fromLTRB(24, 24, 24, 12 + _bottomNavInset(c)),
+          padding: EdgeInsets.fromLTRB(24, 0, 24, 12 + _bottomNavInset(c)),
           constraints: BoxConstraints(
             maxHeight: MediaQuery.of(c).size.height * 0.85,
           ),
@@ -6577,23 +6467,9 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                children: [
-                  Text(
-                    AppL.templateChoose,
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
-                      color: accent,
-                    ),
-                  ),
-                  const Spacer(),
-                  IconButton(
-                    icon: Icon(Icons.close, color: _isDarkCtx(context) ? Colors.white60 : Colors.black54),
-                    onPressed: () => Navigator.pop(c),
-                  ),
-                ],
-              ),
+              _maniglia(c),
+              Text(AppL.templateChoose, style: _titoloFoglio),
+              const SizedBox(height: 4),
               Text(
                 AppL.templateDesc,
                 style: TextStyle(color: _isDarkCtx(context) ? Colors.white60 : Colors.black54, fontSize: 12),
@@ -6723,8 +6599,6 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
     showDialog(
       context: context,
       builder: (c) => AlertDialog(
-        backgroundColor: _isDarkCtx(context) ? const Color(0xFF1C1C1E) : Colors.white,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: Text(
           '"${localizeMixedLabel(template['name'] as String)}"?',
           style: TextStyle(color: _isDarkCtx(context) ? Colors.white : Colors.black87, fontSize: 16),
@@ -6880,10 +6754,6 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
     return showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      backgroundColor: _isDarkCtx(context) ? const Color(0xFF1C1C1E) : Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
       builder: (c) => StatefulBuilder(
         builder: (ctx, setS) {
           void updateSets(String val) {
@@ -6928,26 +6798,12 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
               builder: (_, scrollCtrl) => Column(children: [
                 Expanded(child: ListView(
                 controller: scrollCtrl,
-                padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
                 children: [
-                  Center(
-                    child: Container(
-                      width: 40,
-                      height: 4,
-                      margin: const EdgeInsets.only(bottom: 16),
-                      decoration: BoxDecoration(
-                        color: _isDarkCtx(context) ? Colors.white24 : Colors.black26,
-                        borderRadius: BorderRadius.circular(2),
-                      ),
-                    ),
-                  ),
+                  _maniglia(context),
                   Text(
                     editIdx != null ? AppL.editExercise : AppL.exercises,
-                    style: TextStyle(
-                      color: accent,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 16,
-                    ),
+                    style: _titoloFoglio,
                   ),
                   const SizedBox(height: 16),
 
@@ -7166,29 +7022,21 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
                   if (!isCardioMode) ...[
                   // — Preset serie x reps e recupero
                   Wrap(
-                    runSpacing: 6,
+                    spacing: 8,
+                    runSpacing: 8,
                     children: [
                       for (final p in const [[3, 10], [4, 8], [3, 12], [5, 5]])
-                        _archiveChip(
-                          label: '${p[0]}×${p[1]}',
-                          selected: currentSets == p[0] &&
-                              repsCtrls.every((r) => r.text == '${p[1]}'),
-                          onTap: () => applyPreset(p[0], p[1]),
-                          accent: accent,
-                        ),
+                        _scelta(context, '${p[0]}×${p[1]}', currentSets == p[0] &&
+                              repsCtrls.every((r) => r.text == '${p[1]}'), () => applyPreset(p[0], p[1])),
                     ],
                   ),
                   const SizedBox(height: 6),
                   Wrap(
-                    runSpacing: 6,
+                    spacing: 8,
+                    runSpacing: 8,
                     children: [
                       for (final v in const [60, 90, 120, 180])
-                        _archiveChip(
-                          label: '$v s',
-                          selected: recoveryCtrl.text == '$v',
-                          onTap: () => setS(() => recoveryCtrl.text = '$v'),
-                          accent: accent,
-                        ),
+                        _scelta(context, '$v s', recoveryCtrl.text == '$v', () => setS(() => recoveryCtrl.text = '$v')),
                     ],
                   ),
 
@@ -7466,11 +7314,7 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
 
     showModalBottomSheet(
       context: context,
-      backgroundColor: _isDarkCtx(context) ? const Color(0xFF1C1C1E) : Colors.white,
       isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
       builder: (c) => StatefulBuilder(
         builder: (ctx, setA) {
           final cats =
@@ -7501,27 +7345,17 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
 
           return Container(
             height: MediaQuery.of(ctx).size.height * 0.85,
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Center(
-                  child: Container(
-                    width: 40,
-                    height: 4,
-                    margin: const EdgeInsets.only(bottom: 12),
-                    decoration: BoxDecoration(
-                      color: _isDarkCtx(context) ? Colors.white24 : Colors.black26,
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                ),
+                _maniglia(context),
                 if (title != null || onCustom != null)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 8),
                     child: Row(children: [
                       Expanded(
-                        child: Text(title ?? '', style: TextStyle(color: appAccentNotifier.value, fontSize: 16, fontWeight: FontWeight.w900)),
+                        child: Text(title ?? '', style: _titoloFoglio),
                       ),
                       // esercizio che non è nel catalogo: il modulo completo
                       if (onCustom != null)
@@ -7568,21 +7402,11 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
                 SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
                   child: Row(
+                    spacing: 8,
                     children: [
-                      _archiveChip(
-                        label: AppL.all,
-                        selected: selectedCategory == null,
-                        onTap: () => setA(() => selectedCategory = null),
-                        accent: appAccentNotifier.value,
-                      ),
+                      _scelta(context, AppL.all, selectedCategory == null, () => setA(() => selectedCategory = null)),
                       ...cats.map(
-                        (cat) => _archiveChip(
-                          label:
-                              bodyPartName(cat),
-                          selected: selectedCategory == cat,
-                          onTap: () => setA(() => selectedCategory = cat),
-                          accent: appAccentNotifier.value,
-                        ),
+                        (cat) => _scelta(context, bodyPartName(cat), selectedCategory == cat, () => setA(() => selectedCategory = cat)),
                       ),
                     ],
                   ),
@@ -7601,34 +7425,20 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
                 SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
                   child: Row(
+                    spacing: 8,
                     children: [
-                      _archiveChip(
-                        label: 'Corpo libero',
-                        selected: selectedEquipment == 'corpo_libero',
-                        onTap: () => setA(
+                      _scelta(context, 'Corpo libero', selectedEquipment == 'corpo_libero', () => setA(
                           () => selectedEquipment =
                               selectedEquipment == 'corpo_libero' ? null : 'corpo_libero',
-                        ),
-                        accent: appAccentNotifier.value,
-                      ),
-                      _archiveChip(
-                        label: 'Manubri',
-                        selected: selectedEquipment == 'manubri',
-                        onTap: () => setA(
+                        )),
+                      _scelta(context, 'Manubri', selectedEquipment == 'manubri', () => setA(
                           () => selectedEquipment =
                               selectedEquipment == 'manubri' ? null : 'manubri',
-                        ),
-                        accent: appAccentNotifier.value,
-                      ),
-                      _archiveChip(
-                        label: 'Bilanciere',
-                        selected: selectedEquipment == 'bilanciere',
-                        onTap: () => setA(
+                        )),
+                      _scelta(context, 'Bilanciere', selectedEquipment == 'bilanciere', () => setA(
                           () => selectedEquipment =
                               selectedEquipment == 'bilanciere' ? null : 'bilanciere',
-                        ),
-                        accent: appAccentNotifier.value,
-                      ),
+                        )),
                     ],
                   ),
                 ),
@@ -7779,37 +7589,6 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
     );
   }
 
-  Widget _archiveChip({
-    required String label,
-    required bool selected,
-    required VoidCallback onTap,
-    required Color accent,
-  }) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        margin: const EdgeInsets.only(right: 8),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-        decoration: BoxDecoration(
-          color: selected ? accent.withAlpha(40) : (_isDarkCtx(context) ? Colors.white10 : Colors.black.withAlpha(8)),
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(
-            color: selected ? accent : (_isDarkCtx(context) ? Colors.white24 : Colors.black26),
-            width: selected ? 1.5 : 1,
-          ),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            color: selected ? accent : (_isDarkCtx(context) ? Colors.white60 : Colors.black54),
-            fontSize: 12,
-            fontWeight: selected ? FontWeight.bold : FontWeight.normal,
-          ),
-        ),
-      ),
-    );
-  }
-
   void _eliminaEsercizio(int dayIdx, int exIdx) {
     final day = _days[dayIdx];
     final gruppi = [for (final e in day.exercises) e.supersetGroup];
@@ -7877,9 +7656,9 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                     decoration: BoxDecoration(
-                      color: accent.withAlpha(20),
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: accent.withAlpha(60)),
+                      color: dark ? Colors.white.withAlpha(16) : Colors.black.withAlpha(10),
+                      borderRadius: BorderRadius.circular(100),
+                      border: Border.all(color: dark ? Colors.white12 : Colors.black12),
                     ),
                     child: Row(mainAxisSize: MainAxisSize.min, children: [
                       Icon(kBodyPartIcons[e.key] ?? Icons.fitness_center_rounded, size: 14, color: accent),
@@ -7921,7 +7700,6 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
     showDialog(
       context: context,
       builder: (_) => AlertDialog(
-        backgroundColor: _isDarkCtx(context) ? const Color(0xFF1C1C1E) : Colors.white,
         title: Text(
           AppL.renameSession,
           style: TextStyle(color: _isDarkCtx(context) ? Colors.white : Colors.black87),
@@ -8643,11 +8421,12 @@ class _WorkoutEngineState extends State<WorkoutEngine>
             child: SizedBox(
               height: MediaQuery.of(c).size.height * 0.75,
               child: ListView(
-                padding: EdgeInsets.only(top: 18, bottom: 16 + _bottomNavInset(c)),
+                padding: EdgeInsets.only(bottom: 16 + _bottomNavInset(c)),
                 children: [
+                  _maniglia(c),
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 20),
-                    child: Text(AppL.swapEx, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+                    child: Text(AppL.swapEx, style: _titoloFoglio),
                   ),
                   Padding(
                     padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
@@ -10842,14 +10621,10 @@ class _WorkoutEngineState extends State<WorkoutEngine>
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      backgroundColor: _isDarkCtx(context) ? const Color(0xFF1C1C1E) : Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
       builder: (ctx) => Padding(
         padding: EdgeInsets.fromLTRB(
           24,
-          20,
+          0,
           24,
           24 + _bottomNavInset(ctx),
         ),
@@ -10861,15 +10636,8 @@ class _WorkoutEngineState extends State<WorkoutEngine>
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Container(
-                      width: 40,
-                      height: 4,
-                      decoration: BoxDecoration(
-                        color: _isDarkCtx(context) ? Colors.white24 : Colors.black26,
-                        borderRadius: BorderRadius.circular(2),
-                      ),
-                    ),
-                    const SizedBox(height: 16),
+                    _maniglia(context),
+                    const SizedBox(height: 4),
                     Text(
                       localizedExerciseName(currentEx.name),
                       textAlign: TextAlign.center,
@@ -11791,8 +11559,6 @@ class _WorkoutEngineState extends State<WorkoutEngine>
     final result = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: dark ? const Color(0xFF1C1C1E) : Colors.white,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         contentPadding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
         title: Column(
           mainAxisSize: MainAxisSize.min,
@@ -12176,11 +11942,12 @@ class _WorkoutEngineState extends State<WorkoutEngine>
       context: context,
       isScrollControlled: true,
       builder: (ctx) => Padding(
-        padding: EdgeInsets.fromLTRB(20, 20, 20, MediaQuery.of(ctx).viewInsets.bottom + 20),
+        padding: EdgeInsets.fromLTRB(20, 0, 20, MediaQuery.of(ctx).viewInsets.bottom + 20),
         child: SingleChildScrollView(child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            _maniglia(ctx),
             _CoachDice('spiega', ex.notePT.trim().isEmpty ? AppL.coachWriteNote : ex.notePT.trim(), height: 96, size: 15),
             const SizedBox(height: 14),
             TextField(
@@ -14080,7 +13847,6 @@ class _WorkoutShareSheetState extends State<_WorkoutShareSheet> with _ShareStudi
 
   @override
   Widget build(BuildContext context) {
-    final accent = widget.accent;
     return Container(
       decoration: BoxDecoration(
         color: _isDarkCtx(context) ? const Color(0xFF1C1C1E) : Colors.white,
@@ -14088,7 +13854,7 @@ class _WorkoutShareSheetState extends State<_WorkoutShareSheet> with _ShareStudi
       ),
       padding: EdgeInsets.fromLTRB(
         16,
-        16,
+        0,
         16,
         _bottomNavInset(context) + MediaQuery.of(context).viewInsets.bottom + 24,
       ),
@@ -14096,14 +13862,11 @@ class _WorkoutShareSheetState extends State<_WorkoutShareSheet> with _ShareStudi
         child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Container(
-            width: 40, height: 4,
-            decoration: BoxDecoration(color: _isDarkCtx(context) ? Colors.white24 : Colors.black26, borderRadius: BorderRadius.circular(2)),
-          ),
-          const SizedBox(height: 16),
+          _maniglia(context),
+          const SizedBox(height: 4),
           Text(
             AppL.shareWorkout,
-            style: TextStyle(color: _isDarkCtx(context) ? Colors.white : Colors.black87, fontWeight: FontWeight.w700, fontSize: 16),
+            style: _titoloFoglio,
           ),
           const SizedBox(height: 14),
           shareStage(context),
@@ -14116,67 +13879,19 @@ class _WorkoutShareSheetState extends State<_WorkoutShareSheet> with _ShareStudi
             runSpacing: 8,
             alignment: WrapAlignment.center,
             children: [
-              _toggleChip(
-                AppL.exercises,
-                _showExercises,
-                () => setState(() => _showExercises = !_showExercises),
-                accent,
-              ),
+              _scelta(context, AppL.exercises, _showExercises, () => setState(() => _showExercises = !_showExercises)),
               if (_shareDurationLabel(widget.durationMinutes).isNotEmpty)
-                _toggleChip(
-                  AppL.workoutDuration,
-                  _showDuration,
-                  () => setState(() => _showDuration = !_showDuration),
-                  accent,
-                ),
-              _toggleChip(
-                'Streak',
-                _showStreak,
-                () => setState(() => _showStreak = !_showStreak),
-                accent,
-              ),
-              _toggleChip(
-                AppL.microcycleBadges,
-                _showWeeklyBadges,
-                () => setState(() => _showWeeklyBadges = !_showWeeklyBadges),
-                accent,
-              ),
+                _scelta(context, AppL.workoutDuration, _showDuration, () => setState(() => _showDuration = !_showDuration)),
+              _scelta(context, 'Streak', _showStreak, () => setState(() => _showStreak = !_showStreak)),
+              _scelta(context, AppL.microcycleBadges, _showWeeklyBadges, () => setState(() => _showWeeklyBadges = !_showWeeklyBadges)),
               if (widget.progressPercent != null)
-                _toggleChip(
-                  AppL.vsPrevious,
-                  _showSessionProgress,
-                  () => setState(() => _showSessionProgress = !_showSessionProgress),
-                  accent,
-                ),
+                _scelta(context, AppL.vsPrevious, _showSessionProgress, () => setState(() => _showSessionProgress = !_showSessionProgress)),
             ],
           ),
           const SizedBox(height: 16),
           shareActions(context, widget.accent, 'gymapp_workout'),
         ],
       ),
-      ),
-    );
-  }
-
-  Widget _toggleChip(String label, bool active, VoidCallback onTap, Color c) {
-    return GestureDetector(
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-        decoration: BoxDecoration(
-          color: active ? c.withAlpha(40) : (_isDarkCtx(context) ? Colors.white10 : Colors.black.withAlpha(10)),
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: active ? c : (_isDarkCtx(context) ? Colors.white24 : Colors.black26)),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            color: active ? c : (_isDarkCtx(context) ? Colors.white54 : Colors.black54),
-            fontSize: 12,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
       ),
     );
   }
@@ -15554,7 +15269,7 @@ class _StreakShareSheetState extends State<_StreakShareSheet> with _ShareStudio 
       ),
       padding: EdgeInsets.fromLTRB(
         16,
-        16,
+        0,
         16,
         _bottomNavInset(context) + MediaQuery.of(context).viewInsets.bottom + 24,
       ),
@@ -15562,14 +15277,11 @@ class _StreakShareSheetState extends State<_StreakShareSheet> with _ShareStudio 
         child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Container(
-            width: 40, height: 4,
-            decoration: BoxDecoration(color: _isDarkCtx(context) ? Colors.white24 : Colors.black26, borderRadius: BorderRadius.circular(2)),
-          ),
-          const SizedBox(height: 16),
+          _maniglia(context),
+          const SizedBox(height: 4),
           Text(
             AppL.shareStreakFire,
-            style: TextStyle(color: _isDarkCtx(context) ? Colors.white : Colors.black87, fontWeight: FontWeight.w700, fontSize: 16),
+            style: _titoloFoglio,
           ),
           const SizedBox(height: 14),
           shareStage(context),
@@ -15666,29 +15378,6 @@ class _ProgressShareSheetState extends State<_ProgressShareSheet> with _ShareStu
     );
   }
 
-  Widget _toggleChip({required String label, required bool active, required VoidCallback onTap}) {
-    return GestureDetector(
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-        decoration: BoxDecoration(
-          color: active ? widget.accent.withAlpha(40) : (_isDarkCtx(context) ? Colors.white10 : Colors.black.withAlpha(10)),
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: active ? widget.accent : (_isDarkCtx(context) ? Colors.white24 : Colors.black26)),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: 12,
-            color: active ? widget.accent : (_isDarkCtx(context) ? Colors.white54 : Colors.black54),
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     return Container(
@@ -15698,7 +15387,7 @@ class _ProgressShareSheetState extends State<_ProgressShareSheet> with _ShareStu
       ),
       padding: EdgeInsets.fromLTRB(
         16,
-        16,
+        0,
         16,
         _bottomNavInset(context) + MediaQuery.of(context).viewInsets.bottom + 24,
       ),
@@ -15706,22 +15395,11 @@ class _ProgressShareSheetState extends State<_ProgressShareSheet> with _ShareStu
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Container(
-              width: 40,
-              height: 4,
-              decoration: BoxDecoration(
-                color: _isDarkCtx(context) ? Colors.white24 : Colors.black26,
-                borderRadius: BorderRadius.circular(2),
-              ),
-            ),
-            const SizedBox(height: 16),
+            _maniglia(context),
+            const SizedBox(height: 4),
             Text(
               AppL.shareProgress,
-              style: TextStyle(
-                color: _isDarkCtx(context) ? Colors.white : Colors.black87,
-                fontWeight: FontWeight.w700,
-                fontSize: 16,
-              ),
+              style: _titoloFoglio,
             ),
             const SizedBox(height: 14),
             shareStage(context),
@@ -15733,27 +15411,11 @@ class _ProgressShareSheetState extends State<_ProgressShareSheet> with _ShareStu
               runSpacing: 8,
               alignment: WrapAlignment.center,
               children: [
-                _toggleChip(
-                  label: AppL.sessions,
-                  active: _includeSessionCount,
-                  onTap: () => setState(() => _includeSessionCount = !_includeSessionCount),
-                ),
-                _toggleChip(
-                  label: 'Streak',
-                  active: _includeStreak,
-                  onTap: () => setState(() => _includeStreak = !_includeStreak),
-                ),
-                _toggleChip(
-                  label: 'Trend',
-                  active: _includeTrend,
-                  onTap: () => setState(() => _includeTrend = !_includeTrend),
-                ),
+                _scelta(context, AppL.sessions, _includeSessionCount, () => setState(() => _includeSessionCount = !_includeSessionCount)),
+                _scelta(context, 'Streak', _includeStreak, () => setState(() => _includeStreak = !_includeStreak)),
+                _scelta(context, 'Trend', _includeTrend, () => setState(() => _includeTrend = !_includeTrend)),
                 if (widget.top.isNotEmpty)
-                  _toggleChip(
-                    label: AppL.exercises,
-                    active: _includeTop,
-                    onTap: () => setState(() => _includeTop = !_includeTop),
-                  ),
+                  _scelta(context, AppL.exercises, _includeTop, () => setState(() => _includeTop = !_includeTop)),
               ],
             ),
             const SizedBox(height: 16),
@@ -15868,17 +15530,13 @@ class _ExerciseShareSheetState extends State<_ExerciseShareSheet> with _ShareStu
         color: dark ? const Color(0xFF1C1C1E) : Colors.white,
         borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
       ),
-      padding: EdgeInsets.fromLTRB(16, 16, 16, _bottomNavInset(context) + 24),
+      padding: EdgeInsets.fromLTRB(16, 0, 16, _bottomNavInset(context) + 24),
       child: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Container(
-              width: 40,
-              height: 4,
-              decoration: BoxDecoration(color: dark ? Colors.white24 : Colors.black26, borderRadius: BorderRadius.circular(2)),
-            ),
-            const SizedBox(height: 20),
+            _maniglia(context),
+            const SizedBox(height: 8),
             shareStage(context),
             const SizedBox(height: 14),
             layoutPicker(context, widget.accent),
@@ -16321,7 +15979,6 @@ class _DrumPickersState extends State<_DrumPickers>
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: _isDarkCtx(context) ? const Color(0xFF1A1A1E) : Colors.white,
         title: Text(
           isKg ? AppL.insertKg : AppL.insertReps,
           style: TextStyle(color: _isDarkCtx(context) ? Colors.white : Colors.black87),
@@ -17335,7 +16992,7 @@ class _PTGraphWidgetState extends State<PTGraphWidget> {
               style: TextStyle(color: muted, fontSize: 11),
             ),
           ),
-          if (sig != null) _sigChip(sig, weeks),
+          if (sig != null) _segnale(sig, weeks),
         ]),
         const SizedBox(height: 10),
         SizedBox(
@@ -17396,10 +17053,10 @@ class _PTGraphWidgetState extends State<PTGraphWidget> {
               for (final s in logs[sel]['series'] as List)
                 Row(mainAxisSize: MainAxisSize.min, children: [
                   if (!allBodyweight && ((s['w'] ?? 0) as num) > 0) ...[
-                    _pill(context, '${_fmt(conv(((s['w'] ?? 0) as num).toDouble()))} $unit', fontSize: 11),
+                    _pill(context, '${_fmt(conv(((s['w'] ?? 0) as num).toDouble()))} $unit', fontSize: 10.5),
                     const SizedBox(width: 4),
                   ],
-                  _pill(context, '${((s['r'] ?? 0) as num).toInt()} reps', fontSize: 11),
+                  _pill(context, '${((s['r'] ?? 0) as num).toInt()} reps', fontSize: 10.5),
                 ]),
             ]),
           ]),
@@ -17770,7 +17427,6 @@ class _CancellazioneScreenState extends State<CancellazioneScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (_) => AlertDialog(
-        backgroundColor: dark ? const Color(0xFF1C1C1E) : Colors.white,
         title: Text(
           '${AppL.deleteSelected} (${_selected.length})?',
           style: TextStyle(color: dark ? Colors.white : Colors.black87),
@@ -17817,7 +17473,6 @@ class _CancellazioneScreenState extends State<CancellazioneScreen> {
     final ok1 = await showDialog<bool>(
       context: context,
       builder: (_) => AlertDialog(
-        backgroundColor: _isDarkCtx(context) ? const Color(0xFF1C1C1E) : Colors.white,
         title: Text(
           AppL.fullResetTitle,
           style: TextStyle(color: _isDarkCtx(context) ? Colors.white : Colors.black87),
@@ -17845,7 +17500,6 @@ class _CancellazioneScreenState extends State<CancellazioneScreen> {
     final ok2 = await showDialog<bool>(
       context: context,
       builder: (_) => AlertDialog(
-        backgroundColor: _isDarkCtx(context) ? const Color(0xFF1C1C1E) : Colors.white,
         title: Text(
           AppL.areYouSure,
           style: TextStyle(color: _isDarkCtx(context) ? Colors.white : Colors.black87),
@@ -18253,7 +17907,6 @@ class _DettaglioEsercizioScreenState extends State<_DettaglioEsercizioScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (_) => AlertDialog(
-        backgroundColor: _isDarkCtx(context) ? const Color(0xFF1C1C1E) : Colors.white,
         title: Text(
           AppL.deleteSession,
           style: TextStyle(color: _isDarkCtx(context) ? Colors.white : Colors.black87),
@@ -18294,7 +17947,6 @@ class _DettaglioEsercizioScreenState extends State<_DettaglioEsercizioScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (_) => AlertDialog(
-        backgroundColor: _isDarkCtx(context) ? const Color(0xFF1C1C1E) : Colors.white,
         title: Text(
           AppL.deleteSeries,
           style: TextStyle(color: _isDarkCtx(context) ? Colors.white : Colors.black87),
@@ -18337,7 +17989,6 @@ class _DettaglioEsercizioScreenState extends State<_DettaglioEsercizioScreen> {
     showDialog(
       context: context,
       builder: (_) => AlertDialog(
-        backgroundColor: dark ? const Color(0xFF1C1C1E) : Colors.white,
         title: Text(
           '${AppL.setLabel} ${serieIdx + 1}',
           style: TextStyle(color: dark ? Colors.white : Colors.black87),
@@ -18644,7 +18295,7 @@ int _stallWeeks(List<double> v, List<double>? est, List<DateTime> dates) {
 }
 
 /// Stato dell'esercizio, uno solo e il più importante: lo stesso nelle liste e sopra il grafico.
-Widget _sigChip(ExSignal s, int weeks) {
+Widget _segnale(ExSignal s, int weeks) {
   final (c, icon) = switch (s) {
     ExSignal.record => (_kUp, Icons.emoji_events_rounded),
     ExSignal.drop || ExSignal.decline => (_kDown, Icons.trending_down_rounded),
@@ -18652,18 +18303,18 @@ Widget _sigChip(ExSignal s, int weeks) {
     ExSignal.irregular => (Colors.orange, Icons.swap_vert_rounded),
     ExSignal.outlier => (Colors.orange, Icons.error_outline_rounded),
   };
-  return Container(
-    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-    decoration: BoxDecoration(color: c.withAlpha(30), borderRadius: BorderRadius.circular(20)),
-    child: Row(mainAxisSize: MainAxisSize.min, children: [
-      Icon(icon, size: 12, color: c),
-      const SizedBox(width: 3),
-      Text(
+  return Row(mainAxisSize: MainAxisSize.min, children: [
+    Icon(icon, size: 14, color: c),
+    const SizedBox(width: 4),
+    Flexible(
+      child: Text(
         s == ExSignal.stall && weeks > 0 ? AppL.stallSince.replaceAll('{n}', '$weeks') : _sigLabel(s),
-        style: TextStyle(color: c, fontSize: 10.5, fontWeight: FontWeight.w700),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(color: c, fontSize: 12, fontWeight: FontWeight.w700),
       ),
-    ]),
-  );
+    ),
+  ]);
 }
 
 String _sigLabel(ExSignal s) => switch (s) {
@@ -18898,25 +18549,19 @@ class _OverallProgressPageState extends State<_OverallProgressPage> {
       context: context,
       isScrollControlled: true,
       backgroundColor: _isDarkCtx(context) ? const Color(0xFF0E0E10) : Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
       builder: (c) => SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              _maniglia(c),
               Text(
                 localizedExerciseName(name),
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: _isDarkCtx(c) ? Colors.white : Colors.black87,
-                  fontSize: 16,
-                  fontWeight: FontWeight.w700,
-                ),
+                style: _titoloFoglio,
               ),
               const SizedBox(height: 4),
               Text(
@@ -18957,8 +18602,7 @@ class _OverallProgressPageState extends State<_OverallProgressPage> {
   Widget build(BuildContext context) {
     final accent = widget.accent;
     final dark = _isDarkCtx(context);
-    final bg = dark ? const Color(0xFF0E0E10) : Colors.white;
-    final card = dark ? const Color(0xFF1C1C1E) : const Color(0xFFF4F4F6);
+    final card = dark ? const Color(0xFF1C1C1E) : Colors.white;
     final fg = dark ? Colors.white : Colors.black87;
     final muted = dark ? Colors.white60 : Colors.black54;
     final unit = _unit;
@@ -19058,23 +18702,17 @@ class _OverallProgressPageState extends State<_OverallProgressPage> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Row(children: [
-                        Expanded(
-                          child: Text(
-                            localizedExerciseName(t.name),
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(color: fg, fontSize: 14, fontWeight: FontWeight.w600, height: 1.15),
-                          ),
-                        ),
-                        if (t.signals.firstOrNull case final x?) ...[
-                          const SizedBox(width: 6),
-                          ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 112),
-                            child: FittedBox(fit: BoxFit.scaleDown, child: _sigChip(x, t.stallWeeks)),
-                          ),
-                        ],
-                      ]),
+                      Text(
+                        localizedExerciseName(t.name),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: fg, fontSize: 14, fontWeight: FontWeight.w600, height: 1.15),
+                      ),
+                      // stato in testo colorato: le pillole sono solo per kg e reps
+                      if (t.signals.firstOrNull case final x?) ...[
+                        const SizedBox(height: 3),
+                        _segnale(x, t.stallWeeks),
+                      ],
                       const SizedBox(height: 7),
                       Row(children: [
                         Expanded(
@@ -19084,20 +18722,20 @@ class _OverallProgressPageState extends State<_OverallProgressPage> {
                               fit: BoxFit.scaleDown,
                               child: Row(children: [
                                 if (!t.bodyweight) ...[
-                                  _pill(context, '${_PTGraphWidgetState._fmt(_conv(t.lastW))} $unit', fontSize: 11),
+                                  _pill(context, '${_PTGraphWidgetState._fmt(_conv(t.lastW))} $unit', fontSize: 10.5),
                                   const SizedBox(width: 6),
                                 ],
-                                _pill(context, '${t.lastR} reps', fontSize: 11),
+                                _pill(context, '${t.lastR} reps', fontSize: 10.5),
                               ]),
                             ),
                           ),
                         ),
                         // sullo schermo esterno del Fold lo spazio serve alle pillole
                         if (MediaQuery.sizeOf(context).width >= 360 && t.values.length > 1) ...[
-                          const SizedBox(width: 8),
-                          SizedBox(width: 44, height: 22, child: CustomPaint(painter: _SparkPainter(t.values, accent))),
+                          const SizedBox(width: 6),
+                          SizedBox(width: 28, height: 20, child: CustomPaint(painter: _SparkPainter(t.values, accent))),
                         ],
-                        const SizedBox(width: 8),
+                        const SizedBox(width: 6),
                         Text(
                           t.values.length < 2 ? '—' : '${t.delta >= 0 ? '+' : ''}${t.delta.toStringAsFixed(0)}%',
                           style: TextStyle(
@@ -19148,6 +18786,7 @@ class _OverallProgressPageState extends State<_OverallProgressPage> {
           useSafeArea: true,
           builder: (c) => SafeArea(
             child: Column(mainAxisSize: MainAxisSize.min, children: [
+              _maniglia(c),
               for (final x in s)
                 ListTile(
                   leading: Icon(Icons.fitness_center_rounded, color: accent),
@@ -19232,7 +18871,6 @@ class _OverallProgressPageState extends State<_OverallProgressPage> {
     }
 
     return Scaffold(
-      backgroundColor: bg,
       appBar: widget.embedded ? null : AppBar(
         title: Text(AppL.overallProgress),
       ),
@@ -19275,7 +18913,8 @@ class _OverallProgressPageState extends State<_OverallProgressPage> {
                           t,
                           style: TextStyle(
                             color: _tab == i ? Colors.black : fg,
-                            fontSize: 13,
+                            // una misura per tutte: rimpicciolite una a una sembravano voci diverse
+                            fontSize: MediaQuery.sizeOf(context).width < 360 ? 10.5 : 13,
                             fontWeight: _tab == i ? FontWeight.w800 : FontWeight.w600,
                           ),
                         ),
@@ -19293,21 +18932,11 @@ class _OverallProgressPageState extends State<_OverallProgressPage> {
                   padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                   child: Row(
                     children: [
-                      _filterChip(
-                        label: AppL.all,
-                        selected: _filterDay == null,
-                        accent: accent,
-                        onTap: () => _setFilter(null),
-                      ),
+                      _scelta(context, AppL.all, _filterDay == null, () => _setFilter(null)),
                       for (final d in dayNames)
                         Padding(
                           padding: const EdgeInsets.only(left: 8),
-                          child: _filterChip(
-                            label: localizeMixedLabel(d),
-                            selected: _filterDay == d,
-                            accent: accent,
-                            onTap: () => _setFilter(_filterDay == d ? null : d),
-                          ),
+                          child: _scelta(context, localizeMixedLabel(d), _filterDay == d, () => _setFilter(_filterDay == d ? null : d)),
                         ),
                     ],
                   ),
@@ -19397,37 +19026,6 @@ class _OverallProgressPageState extends State<_OverallProgressPage> {
     );
   }
 
-  Widget _filterChip({
-    required String label,
-    required bool selected,
-    required Color accent,
-    required VoidCallback onTap,
-  }) {
-    return GestureDetector(
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-        decoration: BoxDecoration(
-          color: selected ? accent.withAlpha(40) : (_isDarkCtx(context) ? const Color(0xFF1C1C1E) : Colors.grey.shade200),
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(
-            color: selected ? accent : (_isDarkCtx(context) ? Colors.white12 : Colors.grey.shade400),
-            width: selected ? 1.5 : 1,
-          ),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            color: selected ? accent : (_isDarkCtx(context) ? Colors.white60 : Colors.black54),
-            fontSize: 12,
-            fontWeight: selected ? FontWeight.w700 : FontWeight.normal,
-          ),
-        ),
-      ),
-    );
-  }
-
   Widget _buildStatsRow(List<_SessionPoint> points, Color accent) {
     final dark = _isDarkCtx(context);
     final muted = dark ? Colors.white60 : Colors.black54;
@@ -19458,7 +19056,7 @@ class _OverallProgressPageState extends State<_OverallProgressPage> {
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
         decoration: BoxDecoration(
-          color: dark ? const Color(0xFF1C1C1E) : const Color(0xFFF4F4F6),
+          color: dark ? const Color(0xFF1C1C1E) : Colors.white,
           borderRadius: BorderRadius.circular(12),
         ),
         child: Column(children: [
@@ -19609,26 +19207,14 @@ class _CatalogoEserciziState extends State<_CatalogoEsercizi> {
   String _q = '';
   late final List<String> _cats = <String>{for (final e in kAllExercises) e.category}.toList();
 
-  Widget _chip(String label, bool selected, VoidCallback onTap, Color accent, bool dark) => Padding(
+  Widget _chip(String label, bool selected, VoidCallback onTap) => Padding(
     padding: const EdgeInsets.only(right: 8),
-    child: ChoiceChip(
-      label: Text(label),
-      selected: selected,
-      onSelected: (_) => onTap(),
-      showCheckmark: false,
-      selectedColor: accent.withAlpha(40),
-      side: BorderSide(color: selected ? accent : (dark ? Colors.white24 : Colors.black26)),
-      labelStyle: TextStyle(
-        color: selected ? accent : (dark ? Colors.white70 : Colors.black87),
-        fontWeight: selected ? FontWeight.w800 : FontWeight.w500,
-      ),
-    ),
+    child: Center(child: _scelta(context, label, selected, onTap)),
   );
 
   @override
   Widget build(BuildContext context) {
     final dark = _isDarkCtx(context);
-    final accent = appAccentNotifier.value;
     final Iterable<ExerciseInfo> pool =
         _cat == null ? kAllExercises : kAllExercises.where((e) => exerciseAllCategories(e).contains(_cat));
     final list = _q.trim().length >= 2 ? searchExercises(_q, pool: pool) : pool.toList();
@@ -19659,8 +19245,8 @@ class _CatalogoEserciziState extends State<_CatalogoEsercizi> {
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(horizontal: 16),
             children: [
-              _chip(AppL.all, _cat == null, () => setState(() => _cat = null), accent, dark),
-              for (final c in _cats) _chip(bodyPartName(c), _cat == c, () => setState(() => _cat = c), accent, dark),
+              _chip(AppL.all, _cat == null, () => setState(() => _cat = null)),
+              for (final c in _cats) _chip(bodyPartName(c), _cat == c, () => setState(() => _cat = c)),
             ],
           ),
         ),
