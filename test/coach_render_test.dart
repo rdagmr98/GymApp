@@ -156,6 +156,8 @@ void main() {
         WorkoutDay(dayName: n, exercises: [for (final e in nomi.take(q)) ExerciseConfig(name: e.name, targetSets: 3, repsList: [10, 10, 10], recoveryTime: 90, gifFilename: e.gifSlug)]),
     ];
 
+    settimana.first.exercises[0].supersetGroup = settimana.first.exercises[1].supersetGroup = 1;
+
     testWidgets('home e sezioni $tag', (tester) async {
       final fatto = [
         for (final (g, w) in [(1, 60.0), (8, 65.0)])
@@ -180,6 +182,10 @@ void main() {
       await tester.tap(find.text(AppL.mySchedule).first);
       await play(tester);
       await foto(tester, 'scheda4');
+      await tester.tap(find.text('Petto · Tricipiti').first);
+      await play(tester);
+      expect(find.text('${AppL.supersetPrefix} 1'), findsNWidgets(2));
+      await foto(tester, 'giorno4');
       await apri({'client_routine': jsonEncode([giorno.toJson()]), 'client_history': jsonEncode(fatto)});
       expect(find.textContaining(AppL.coachToday.split('▶').first, findRichText: true), findsWidgets);
       await foto(tester, 'home');
@@ -356,7 +362,9 @@ void main() {
     testWidgets('mai davanti alla pubblicità $tag', (tester) async {
       await pumpAt(tester, size, _app(Scaffold(body: testCoachDavanti(const SizedBox(height: 300, key: Key('ad')))), b: b), scale: scale);
       final coach = find.byWidgetPredicate((w) => w is Image && '${w.image}'.contains('assets/coach/'));
-      expect(tester.getRect(coach).bottom, lessThan(size.height));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(tester.getRect(coach).bottom, lessThan(size.height), reason: 'resta con la pubblicità già carica ma non in vista');
       await tester.drag(find.byType(SingleChildScrollView), const Offset(0, -150));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));

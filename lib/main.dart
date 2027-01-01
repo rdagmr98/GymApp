@@ -69,7 +69,7 @@ Widget _belowFold({
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         ConstrainedBox(
-          constraints: BoxConstraints(minHeight: scala.max(0.0, box.maxHeight - padding.vertical)),
+          constraints: BoxConstraints(minHeight: scala.max(0.0, box.maxHeight - padding.top)),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
         ),
         _SottoPiega(ad),
@@ -2079,16 +2079,10 @@ void showExerciseDetail(BuildContext context, {required String name, String? gif
               decoration: BoxDecoration(color: dark ? Colors.white12 : Colors.black12, borderRadius: BorderRadius.circular(12)),
             ),
           ),
-          Row(children: [
-            Container(width: 3, height: 22, decoration: BoxDecoration(color: accent, borderRadius: BorderRadius.circular(2))),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                localizedExerciseName(name).toUpperCase(),
-                style: TextStyle(color: accent, fontSize: 16, fontWeight: FontWeight.w900, letterSpacing: 1.5),
-              ),
-            ),
-          ]),
+          Text(
+            localizedExerciseName(name),
+            style: TextStyle(color: fg, fontSize: 24, height: 1.15, fontWeight: FontWeight.w800),
+          ),
           if (info != null && (AppL.lang == 'en' ? info.nameEn : info.name).toLowerCase() != localizedExerciseName(name).toLowerCase()) ...[
             const SizedBox(height: 4),
             Text(
@@ -4733,25 +4727,16 @@ class _ClientMainPageState extends State<ClientMainPage>
                           fit: BoxFit.contain,
                         ),
                       ),
-                    )
-                  else
-                    Container(
-                      width: 3,
-                      height: 22,
-                      decoration: BoxDecoration(
-                        color: accent,
-                        borderRadius: BorderRadius.circular(2),
-                      ),
                     ),
-                  const SizedBox(width: 10),
+                  if (day.muscleImage != null) const SizedBox(width: 12),
                   Expanded(
                     child: Text(
-                      day.dayName.toUpperCase(),
+                      day.dayName,
                       style: TextStyle(
-                        color: accent,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: 1,
+                        color: _isDarkCtx(context) ? Colors.white : Colors.black87,
+                        fontSize: 20,
+                        height: 1.15,
+                        fontWeight: FontWeight.w800,
                       ),
                     ),
                   ),
@@ -4888,17 +4873,8 @@ class _ClientMainPageState extends State<ClientMainPage>
       final gif = exerciseGifPath(ex.name, ex.gifFilename);
       return InkWell(
         onTap: () => showExerciseDetail(context, name: ex.name, gifFilename: ex.gifFilename, ex: ex),
-        child: IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Container(
-                width: 4,
-                color: ex.supersetGroup > 0 ? Colors.deepPurpleAccent : Colors.transparent,
-              ),
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 8, 16, 8),
+        child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
                   child: Row(
                     children: [
                       ClipRRect(
@@ -4936,6 +4912,15 @@ class _ClientMainPageState extends State<ClientMainPage>
                               _repsSchemeText(ex),
                               style: TextStyle(color: dark ? Colors.white60 : Colors.black54, fontSize: 12),
                             ),
+                            if (ex.supersetGroup > 0)
+                              Text(
+                                '${AppL.supersetPrefix} ${ex.supersetGroup}',
+                                style: TextStyle(
+                                  color: dark ? const Color(0xFFB39DFF) : Colors.deepPurple,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
                           ],
                         ),
                       ),
@@ -4980,10 +4965,6 @@ class _ClientMainPageState extends State<ClientMainPage>
                     ],
                   ),
                 ),
-              ),
-            ],
-          ),
-        ),
       );
   }
 
@@ -5783,15 +5764,14 @@ class _ClientMainPageState extends State<ClientMainPage>
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        d.dayName.toUpperCase(),
+                        d.dayName,
                         overflow: TextOverflow.ellipsis,
                         maxLines: 2,
                         style: TextStyle(
-                          color: isSuggested ? accent : (dark ? Colors.white : Colors.black87),
-                          fontSize: 16,
+                          color: dark ? (isSuggested ? accent : Colors.white) : Colors.black87,
+                          fontSize: 18,
                           height: 1.15,
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: 0.5,
+                          fontWeight: FontWeight.w800,
                         ),
                       ),
                       const SizedBox(height: 4),
@@ -8287,17 +8267,7 @@ class _ScheduleBuilderScreenState extends State<ScheduleBuilderScreen>
                             child: Column(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                Container(
-                                  decoration: BoxDecoration(
-                                    border: Border(
-                                      left: BorderSide(
-                                        color: ex.supersetGroup > 0 ? Colors.deepPurpleAccent : Colors.transparent,
-                                        width: 4,
-                                      ),
-                                    ),
-                                  ),
-                                  child: exerciseTile,
-                                ),
+                                exerciseTile,
                                 if (exIdx < day.exercises.length - 1) _collegaRow(dayIdx, exIdx),
                               ],
                             ),
@@ -10901,11 +10871,12 @@ class _WorkoutEngineState extends State<WorkoutEngine>
                     ),
                     const SizedBox(height: 16),
                     Text(
-                      localizedExerciseName(currentEx.name).toUpperCase(),
+                      localizedExerciseName(currentEx.name),
+                      textAlign: TextAlign.center,
                       style: TextStyle(
-                        color: _isDarkCtx(context) ? Colors.white54 : Colors.black54,
-                        fontSize: 12,
-                        letterSpacing: 1,
+                        color: _isDarkCtx(context) ? Colors.white : Colors.black87,
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
                       ),
                     ),
                     const SizedBox(height: 8),
@@ -11827,15 +11798,14 @@ class _WorkoutEngineState extends State<WorkoutEngine>
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(
-              localizedExerciseName(ex.name).toUpperCase(),
+              localizedExerciseName(ex.name),
               textAlign: TextAlign.center,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                color: dark ? Colors.white54 : Colors.black54,
-                fontSize: 11,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 1.2,
+                color: dark ? Colors.white60 : Colors.black54,
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
               ),
             ),
             const SizedBox(height: 4),
@@ -11972,14 +11942,13 @@ class _WorkoutEngineState extends State<WorkoutEngine>
             Padding(
               padding: const EdgeInsets.fromLTRB(24, 10, 24, 2),
               child: Text(
-                localizedExerciseName(widget.day.exercises[i].name).toUpperCase(),
+                localizedExerciseName(widget.day.exercises[i].name),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   color: muted,
-                  fontSize: 11,
+                  fontSize: 14,
                   fontWeight: FontWeight.w700,
-                  letterSpacing: 1.2,
                 ),
               ),
             ),
@@ -13371,6 +13340,9 @@ class _CoachFraseState extends State<_CoachFrase> {
       : Padding(padding: const EdgeInsets.fromLTRB(16, 10, 16, 0), child: widget.sopra);
 }
 
+/// Quanto restano fumetto e dito prima di togliersi.
+const _kCoachParla = Duration(seconds: 4);
+
 /// Quante volte il dito ha già indicato ogni cosa: dopo due si sa dov'è e non torna più da solo.
 final _ditoVisto = <String, int>{};
 bool ditoServe(String id) => (_ditoVisto[id] ?? 0) < 2;
@@ -13408,10 +13380,13 @@ class _SottoPiega extends StatefulWidget {
   final Widget child;
   const _SottoPiega(this.child);
   static final _vivi = <_SottoPiegaState>{};
-  /// Bordo alto del primo nativo, in coordinate schermo.
-  static double get inizio => _vivi.fold(double.infinity, (m, s) {
-        final b = s.context.findRenderObject();
-        return b is RenderBox && b.attached && b.hasSize && b.size.height > 0 ? scala.min(m, b.localToGlobal(Offset.zero).dy) : m;
+  /// Un nativo è entrato nella parte visibile della sua lista? Sotto la lista può esserci un pulsante fisso (Progressi):
+  /// confrontarlo col fondo della pagina faceva sparire il coach appena l'annuncio si caricava.
+  static bool get inVista => _vivi.any((s) {
+        final b = s.context.findRenderObject(), v = Scrollable.maybeOf(s.context)?.context.findRenderObject();
+        if (b is! RenderBox || !b.attached || !b.hasSize || b.size.height == 0) return false;
+        if (v is! RenderBox || !v.hasSize) return false;
+        return b.localToGlobal(Offset.zero).dy < v.localToGlobal(v.size.bottomLeft(Offset.zero)).dy - 1;
       });
   @override
   State<_SottoPiega> createState() => _SottoPiegaState();
@@ -13479,7 +13454,7 @@ class _CoachDavantiState extends State<_CoachDavanti> {
     final id = ora?.$3, dito = _parla && id != null && ditoServe(id);
     if (dito) segnaDito(id);
     _CoachFrase.mirato.value = dito ? id : null;
-    if (_parla) _zitto = Timer(Duration(seconds: dito ? 8 : 5), _taci);
+    if (_parla) _zitto = Timer(_kCoachParla, _taci);
     if (mounted) setState(() {});
   }
 
@@ -13488,7 +13463,7 @@ class _CoachDavantiState extends State<_CoachDavanti> {
     _zitto?.cancel();
     if (_parla) return _taci();
     _CoachFrase.mirato.value = _CoachFrase.ora.value?.$3;
-    _zitto = Timer(const Duration(seconds: 8), _taci);
+    _zitto = Timer(_kCoachParla, _taci);
     setState(() => _parla = true);
   }
 
@@ -13500,9 +13475,8 @@ class _CoachDavantiState extends State<_CoachDavanti> {
   bool _scorre(Notification n) {
     if (n is ScrollUpdateNotification || n is ScrollMetricsNotification) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        final box = mounted ? context.findRenderObject() as RenderBox? : null;
-        if (box == null || !box.hasSize) return;
-        final via = _SottoPiega.inizio < box.localToGlobal(box.size.bottomLeft(Offset.zero)).dy - 1;
+        if (!mounted) return;
+        final via = _SottoPiega.inVista;
         if (via != _via) setState(() => _via = via);
       });
     }
@@ -15921,7 +15895,8 @@ class _ExerciseShareSheetState extends State<_ExerciseShareSheet> with _ShareStu
 Widget testCoachDavanti(Widget ad) => _CoachDavanti(
       child: Column(children: [
         const _CoachFrase('ciao', 'Prova'),
-        Expanded(child: _belowFold(ad: ad, children: const [])),
+        Expanded(child: _belowFold(padding: const EdgeInsets.fromLTRB(16, 8, 16, 24), ad: ad, children: const [])),
+        const SizedBox(height: 84), // il pulsante fisso di Progressi
       ]),
     );
 
@@ -16899,8 +16874,22 @@ class _TapHereState extends State<_TapHere> with SingleTickerProviderStateMixin 
   late final AnimationController _c =
       AnimationController(vsync: this, duration: const Duration(milliseconds: 700));
 
+  Timer? _basta;
+  bool _finito = false; // il dito ha già indicato abbastanza
+  bool get _on => widget.on && !_finito;
+
   void _sync() {
     if (!widget.on) {
+      _basta?.cancel();
+      _basta = null;
+      _finito = false;
+    } else if (widget.dito && !(ModalRoute.isCurrentOf(context) ?? true)) {
+      _basta?.cancel(); // sotto un popup il tempo non corre: riparte quando la pagina torna in vista
+      _basta = null;
+    } else if (widget.dito && !_finito) {
+      _basta ??= Timer(_kCoachParla, () => setState(() { _finito = true; _c.stop(); }));
+    }
+    if (!_on) {
       _c.stop();
     } else if (!_c.isAnimating) {
       _c.repeat(reverse: true);
@@ -16908,8 +16897,8 @@ class _TapHereState extends State<_TapHere> with SingleTickerProviderStateMixin 
   }
 
   @override
-  void initState() {
-    super.initState();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
     _sync();
   }
 
@@ -16921,6 +16910,7 @@ class _TapHereState extends State<_TapHere> with SingleTickerProviderStateMixin 
 
   @override
   void dispose() {
+    _basta?.cancel();
     _c.dispose();
     super.dispose();
   }
@@ -16936,7 +16926,7 @@ class _TapHereState extends State<_TapHere> with SingleTickerProviderStateMixin 
         return Stack(fit: StackFit.passthrough, clipBehavior: Clip.none, children: [
           DecoratedBox(
             position: DecorationPosition.foreground,
-            decoration: widget.on
+            decoration: _on
                 ? BoxDecoration(
                     borderRadius: BorderRadius.circular(widget.radius),
                     border: Border.all(color: accent.withAlpha((80 + 175 * _c.value).round()), width: 3),
@@ -16944,7 +16934,7 @@ class _TapHereState extends State<_TapHere> with SingleTickerProviderStateMixin 
                 : const BoxDecoration(),
             child: child,
           ),
-          if (widget.on && widget.swipe)
+          if (_on && widget.swipe)
             Positioned.fill(
               child: IgnorePointer(
                 child: Align(
@@ -16960,7 +16950,7 @@ class _TapHereState extends State<_TapHere> with SingleTickerProviderStateMixin 
                 ),
               ),
             ),
-          if (widget.on && widget.dito)
+          if (_on && widget.dito)
             PositionedDirectional(
               end: -6,
               bottom: -16,
@@ -16977,7 +16967,7 @@ class _TapHereState extends State<_TapHere> with SingleTickerProviderStateMixin 
                 ),
               ),
             )
-          else if (widget.on && (widget.hint != null || !widget.swipe))
+          else if (_on && (widget.hint != null || !widget.swipe))
             Positioned(
               left: 0,
               right: 0,
@@ -18063,25 +18053,15 @@ class _CancellazioneScreenState extends State<CancellazioneScreen> {
                               }),
                               child: Row(
                                 children: [
-                                  Container(
-                                    width: 3,
-                                    height: 16,
-                                    margin: const EdgeInsets.only(right: 8),
-                                    decoration: BoxDecoration(
-                                      color: accent,
-                                      borderRadius: BorderRadius.circular(2),
-                                    ),
-                                  ),
                                   Expanded(
                                     child: Text(
-                                      dayName.toUpperCase(),
+                                      dayName,
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: TextStyle(
-                                        color: fg.withAlpha(200),
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w700,
-                                        letterSpacing: 1.5,
+                                        color: fg,
+                                        fontSize: 16,
+                                        fontWeight: FontWeight.w800,
                                       ),
                                     ),
                                   ),
